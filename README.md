@@ -19,8 +19,10 @@ APRS without an external TNC.** The owner’s bench radio is running **MAIN
 and a dedicated APRS layout.
 
 This repository contains original source, patch descriptions, tests and research
-notes. **Bring your own supported official updater.** No Icom updater, firmware
-image, raw updater capture or personal radio dump is distributed here.
+notes. **Bring your own official E8 updater EXE** as the source of stock bytes;
+it is unpacked, never run. Install with the native Linux installer, no Wine.
+No Icom updater, firmware image, raw updater capture or personal radio dump is
+distributed here.
 
 ## What works
 
@@ -51,7 +53,7 @@ update listener. [Platform validation](docs/PLATFORM-VALIDATION.md)
 | Need | Read |
 |---|---|
 | Build locally from an official updater | [Build guide](docs/BUILD.md) |
-| Install, operate and restore | [Operator guide](docs/INSTALL.md) |
+| Install (native, recommended), operate and restore | [Operator guide](docs/INSTALL.md) |
 | Test the native MAIN updater and live UI | [Platform validation](docs/PLATFORM-VALIDATION.md) |
 | Contribute or run tests without a radio | [Contributing](CONTRIBUTING.md) |
 | Technical addresses, hooks and RAM | [Architecture map](OVERVIEW.md) |

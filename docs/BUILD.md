@@ -16,8 +16,10 @@ No vendor download, installer, image or raw capture is included.
 - RX610 compile flags include `-mcpu=rx610 -mbig-endian-data`; objcopy must
   support `elf32-rx-be-ns`. Code bytes are word-swapped; data bytes are not.
 - GNU `arm-none-eabi` GCC and binutils for the optional CONTROLLER build.
-- Windows or a configured Wine prefix is needed only to run the resulting
-  vendor updater. Building never opens a serial port or starts Wine.
+- No Windows or Wine is needed. The official EXE is unpacked for stock bytes,
+  never run; install with the native writers in [INSTALL.md](INSTALL.md).
+  Wine is only for the optional official-updater recovery path. Building
+  never opens a serial port.
 
 `bash tools/target/check_rx_toolchain.sh` inspects the toolchain and prints
 freestanding GNU RX configure/build commands. Target makefiles generally

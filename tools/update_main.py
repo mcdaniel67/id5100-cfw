@@ -385,7 +385,7 @@ def main():
     verify.add_argument("candidate", type=Path)
     verify.add_argument("--baud", type=int, default=9600)
     verify.add_argument("--full", action="store_true")
-    writer = commands.add_parser("write", help="experimental: program MAIN in QUICK mode")
+    writer = commands.add_parser("write", help="program MAIN from QUICK, or from normal mode with --enter-with")
     writer.add_argument("candidate", type=Path)
     writer.add_argument("--enter-with", type=Path, help="enter QUICK from normal mode using the RAM utility")
     writer.add_argument("--baud", type=int, default=9600, help="normal debug baud for remote entry")

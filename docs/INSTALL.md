@@ -26,32 +26,59 @@ applied or saved through their respective commands. The current build uses
 ## Build before touching the radio
 
 Complete the [candidate checks](BUILD.md). Preserve the owner's codeplug/settings
-backup privately and keep the unmodified official updater available. One
-process owns serial at a time; one Wine updater at a time. Close coordinated
-debug clients before the owner starts the updater.
+backup privately and keep the unmodified official updater for stock recovery.
+One process owns the serial port at a time. Close debug clients, watches and
+any other updater before installing.
 
 Never patch/write `0xFFFFBF00+`, the boot block, descriptor/signature or boot
-version strings, or stock EEPROM. The [current native Linux procedure
-and rollback](PLATFORM-VALIDATION.md#confirmation-key-bench-build) cover MAIN
-and CONTROLLER. Use the physical QUICK path below for a MAIN fallback.
+version strings, or stock EEPROM.
 
-## Owner flash
+## Install with the native installer (recommended)
 
-- Read installed MAIN version before leaving normal operation:
-  `python3 tools/dbg.py --baud 9600 peek 0xFFF00480 8`.
-- Verify the new trigger differs, independent audit passes, and installer CPU
-  selection is MAIN for the radio identity. A successful build alone is not
-  this check.
-- Owner turns the radio off and enters update mode with **QUICK + power**.
-  Use the stock update procedure and the correct DATA-jack serial cable.
-- Launch the exact reviewed local artifact; on the owner's Linux bench:
+Use `tools/update_main.py` for MAIN and `tools/update_head.py` for the head.
+They run on Linux with no Wine or Windows, refuse unselected or protected
+writes, send only changed app blocks, and verify every frame acknowledgment and
+the closing image sum. Both native writers have installed MAIN and CONTROLLER
+on the bench radio. The Icom EXE is only the source of stock bytes; it is not run.
+
+Pass `--port` if your cable is not the default in `tools/update_probe.py`.
+Pin the artifact hash and preview the selection first. A dry run only sends the
+identity query and must report `selected: MAIN` and `protected_blocks_sent: 0`.
 
 ```sh
-WINEPREFIX="$HOME/.wine-rtsystems" wine work/releases/panel-1.58/platform-main-1.58.exe
+candidate=work/patcher/platform-integrated-1.58.exe
+expected=$(sha256sum "$candidate" | cut -d' ' -f1)   # record this receipt
+python3 tools/update_main.py dry-run "$candidate" --expect-sha256 "$expected"
 ```
 
-The Wine prefix and COM mapping are specific to the owner's bench. Select
-the correct COM port and perform the update and reboot.
+**First install from stock:** the radio has no debug link yet. Power off,
+then power on holding **QUICK** to enter update mode, connect the DATA-jack
+cable, and write:
+
+```sh
+python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected"
+```
+
+**Upgrading a radio already running this firmware:** leave it at Home,
+disarmed, with no RAM module loaded (`dbg.py unload`). The staged RAM entry
+utility (`target/modules/build/update-entry.bin`) switches to the stock update
+listener without physical QUICK:
+
+```sh
+python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected" \
+    --enter-with target/modules/build/update-entry.bin
+python3 tools/dbg.py ping
+python3 tools/update_main.py readback "$candidate"        # --full for all 1 MiB
+```
+
+If the head is not stock, pass `--from-head <installed CONTROLLER version>`.
+Head builds use `tools/update_head.py` after MAIN readback passes; see the
+[two-CPU bench procedure](PLATFORM-VALIDATION.md#confirmation-key-bench-build).
+The transfer takes several minutes. If it is interrupted, the radio falls back
+to the resident boot server; recover as described under stock restore below.
+
+The official Icom updater can still install a patched artifact under Wine,
+but that path is no longer recommended for normal installs.
 
 ## After reboot
 
@@ -68,8 +95,9 @@ releases that have passed this drill.
 
 ## Stock restore and limits
 
-MAIN stock restore through the original updater/boot server has historical
-hardware proof: [boot block](../notes/BOOT-BLOCK.md) and
+MAIN stock restore through the unmodified official updater and the resident
+boot server has hardware proof; keep that path as the recovery fallback
+until a native stock restore is separately demonstrated: [boot block](../notes/BOOT-BLOCK.md) and
 [install path](../notes/INSTALL-PATH.md). Keep the original supported updater,
 use its owner-driven update procedure and confirm its MAIN version/identity
 after restoring. This does not qualify every power-loss failure scenario.
