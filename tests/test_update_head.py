@@ -9,23 +9,23 @@ import wirecodec as wire
 
 
 class HeadProtocolTests(unittest.TestCase):
-    def test_retries_model_on_silence_then_advances_once(self):
+    def test_retries_model_on_silence_or_stray_byte_then_advances_once(self):
         sent = []
-        replies = iter((b"\xaa", b"", b"\x55", b"\0", b"\x46", b"\xaa", b"\xaa"))
+        replies = iter((b"\xaa", b"", b"\xfe", b"\x55", b"\0", b"\x46", b"\xaa", b"\xaa"))
 
-        def exchange(label, data, count, wait):
+        def exchange(label, data, count, wait, flush=False):
             sent.append(data)
             return next(replies)
 
         head.handshake(b"1.22-000", 0xb9, exchange)
-        self.assertEqual(sent, [wire.model_frame(2), b"ICOM3484F", b"ICOM3484F", b"\0",
+        self.assertEqual(sent, [wire.model_frame(2), b"ICOM3484F", b"ICOM3484F", b"ICOM3484F", b"\0",
                                 b"\xb9", b"\x1e", b"1.22-000"])
 
     def test_late_handshake_timeout_stops_before_version_and_loader(self):
         sent = []
         replies = iter((b"\xaa", b"\x55", b""))
 
-        def exchange(label, data, count, wait):
+        def exchange(label, data, count, wait, flush=False):
             sent.append(label)
             return next(replies)
 
@@ -39,7 +39,7 @@ class HeadProtocolTests(unittest.TestCase):
         image[-1] = 7
         labels = []
 
-        def exchange(label, data, count, wait):
+        def exchange(label, data, count, wait, flush=False):
             labels.append(label)
             if label == "loader preprocessing":
                 return b"\xaa"

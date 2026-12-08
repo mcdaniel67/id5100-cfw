@@ -21,7 +21,7 @@ firmware research, not an Icom product.
 
 **The radio sends its measured GPS position over RF to APRS-IS and receives
 APRS without an external TNC.** The owner’s bench radio is running **MAIN
-1.59-E00** with the stock head, with an APRS entry on the home screen and a
+1.59-E00 with head 1.25**, with an APRS entry on the home screen and a
 dedicated APRS layout (head build 1.25 adds the panel layout).
 
 This repository contains original source, patch descriptions, tests and research

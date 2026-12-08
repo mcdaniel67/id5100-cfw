@@ -31,10 +31,11 @@ def handshake(version, seed, exchange):
     expect(exchange, "CONTROLLER select", wire.model_frame(2), b"\xaa", 8)
     # MAIN selects the relay before the head has switched from its app parser.
     # Before sync the head accepts only the model string, so repeat only this
-    # packet and only on silence. Every subsequent step runs immediately.
+    # packet, on silence or a stray byte (stale app traffic can sit in the
+    # input queue). Every subsequent step runs immediately.
     for _ in range(8):
-        reply = exchange("head model", b"ICOM3484F", 1, 1)
-        if reply:
+        reply = exchange("head model", b"ICOM3484F", 1, 1, flush=True)
+        if reply == b"\x55":
             break
     if reply != b"\x55":
         raise ValueError(f"head model: expected 55, received {reply.hex(' ') or 'timeout'}")
@@ -108,7 +109,9 @@ def run(candidate, utility, path, expected_sha256, write, from_head):
             raise ValueError(f"refused: live identity differs for {differences}, expected only CONTROLLER")
         print("Live identity: " + ", ".join(record.decode("ascii") for record in identity.values()), flush=True)
 
-        def exchange(label, sent, length, wait):
+        def exchange(label, sent, length, wait, flush=False):
+            if flush:
+                termios.tcflush(port.fd, termios.TCIFLUSH)
             started = time.monotonic()
             update_main.write_all(port.fd, sent, wait)
             reply = update_main.read_exact(port.fd, length, wait)

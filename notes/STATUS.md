@@ -6,7 +6,7 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.59-E00 with the stock CONTROLLER 1.21-000**
+The bench radio runs **MAIN 1.59-E00 with head CONTROLLER 1.25-000**
 and NI7O4 debug at 9600 baud. On 2026-12-08 it was found on MAIN 1.36-E00
 (NI7O2), installed to 1.58 from physical QUICK with the native writer, then
 to 1.59 over the cable with `--enter-with`. Each write: 3,415 frames and the
@@ -15,8 +15,12 @@ disarmed and fault-free after reboot. APRS opens from F3. 1.59 artifact
 sha256 `ad386fb7…e467` (`work/releases/main-1.59/`).
 
 The 1.58 MAIN plus 1.25 head pair (panel layout, Menu/OK/Apply controls) was
-installed on this radio earlier with both native tools; the head is not on it
-now. The previous MAIN 1.57 and head 1.24 pair is pinned as the rollback
+installed on the truck radio on 2026-12-05 with both native tools. On
+2026-12-08 the bench radio's head went from stock 1.21 to 1.25 over the cable
+(`--enter-with` from 1.59): 4,129 writes and the checksum acknowledged,
+identity 1.59-E00 / 1.25-000, disarmed and fault-free after. Head bytes are
+identical to the truck's 1.25; package sha256 `0c453e87…1626`
+(`work/releases/panel-1.59/`). The previous MAIN 1.57 and head 1.24 pair is pinned as the rollback
 ([rollback](../docs/INSTALL.md#rollback)). The individual confirmation and
 Back paths still need a recorded panel test.
 
