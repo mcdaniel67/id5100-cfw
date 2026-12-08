@@ -6,11 +6,13 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.58-E00 with the stock CONTROLLER 1.21-000**
+The bench radio runs **MAIN 1.59-E00 with the stock CONTROLLER 1.21-000**
 and NI7O4 debug at 9600 baud. On 2026-12-08 it was found on MAIN 1.36-E00
-(NI7O2) and installed from physical QUICK with the native writer: 3,415
-frames and the closing sum acknowledged, 0 protected blocks, readback matched
-34,560 bytes, disarmed and fault-free after reboot. APRS opens from F3.
+(NI7O2), installed to 1.58 from physical QUICK with the native writer, then
+to 1.59 over the cable with `--enter-with`. Each write: 3,415 frames and the
+closing sum acknowledged, 0 protected blocks, readback matched 34,560 bytes,
+disarmed and fault-free after reboot. APRS opens from F3. 1.59 artifact
+sha256 `ad386fb7…e467` (`work/releases/main-1.59/`).
 
 The 1.58 MAIN plus 1.25 head pair (panel layout, Menu/OK/Apply controls) was
 installed on this radio earlier with both native tools; the head is not on it
@@ -24,7 +26,13 @@ radio. An owner-authorized keyed hang (144.390, low power, dummy load) held
 the main loop 3.22 s with no reset; the stock TX path (`12422`=`C0`) and
 request (`11FF0`=`40`) were unchanged afterwards, and the module's release
 cleared them. RAM evidence only; the RF indicator was not recorded. Receipts:
-`work/hangtest/20261208-*`. 1.59 adds the dead-man (roadmap C).
+`work/hangtest/20261208-*`.
+
+**Dead-man, 1.59 (2026-12-08):** an unkeyed 2.32 s hang did not reset; the
+CMT0 IRQ measured it as 2330 ms, so the IRQ runs through a foreground hang.
+An owner-authorized keyed 11-unit hang (144.390, low, dummy load) ended in a
+reset: 4.51 s silent including boot, back on 1.59 at 3.3 s uptime, disarmed,
+fault-free, TX path `00`. How fast RF dropped at the reset was not recorded.
 
 ## Operating evidence
 
@@ -64,10 +72,10 @@ release or close the device gaps below.
   Both-band busy inhibition can block on the other band.
 - Last Heard is implemented. Distance and bearing still need hardware
   validation. Messages and SmartBeaconing remain future work.
-- A main-loop hang while keyed holds TX on 1.58 (bench, above); nothing in
-  stock releases it. Do not leave AUTO armed unattended before the 1.59
-  dead-man has passed its bench test. The dead-man needs interrupts enabled;
-  a hang with interrupts masked stays uncovered.
+- A main-loop hang while keyed holds TX on 1.58 and earlier. 1.59 resets
+  MAIN after 1 s keyed without a foreground pass (bench, above). A hang with
+  interrupts masked is not covered, and keyed foreground gaps during normal
+  bursts and voice TX still need measuring (`main_loop.max_keyed_gap_ms`).
 - GPS loss/recovery, voice/menu/mode changes, long busy periods, debug cable
   loss, cold/warm boots and driving need a documented acceptance matrix/soak.
 - MAIN recovery was demonstrated after a failed Wine install. The resident

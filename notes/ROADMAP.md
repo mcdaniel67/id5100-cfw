@@ -54,10 +54,11 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
       the last foreground pass; keyed (`12422` bit 7 or `11FDD`) for 1 s
       without a pass forces the proven watchdog reset. Stall maxima in
       `combined.py status` (`main_loop`).
-- [ ] Bench it (needs TX authorization): `hang_bench.py keyed --units 11`
-      must end in `radio_reset: true` about 1 s into the hang, carrier off,
-      radio back disarmed. Unkeyed `spin --units 8` must still not reset.
-      Check `max_keyed_gap_ms` after normal bursts stays far below 1000.
+- [x] Bench, 2026-12-08: unkeyed 8 units no reset (IRQ saw 2330 ms);
+      keyed 11 units reset, back disarmed and fault-free. RF drop timing
+      not recorded.
+- [ ] Measure `max_keyed_gap_ms` across normal bursts and voice TX; it must
+      stay far below 1000.
 - [ ] Fault classes: pre-RF faults (key and route timeout) retry after a
       cooldown with an hourly cap; RF-on faults (deadline, stall, TX lost,
       clock, RX) stay latched until the operator clears them.
