@@ -1,0 +1,25 @@
+# Historical regression fixture; not a supported install manifest.
+schema = 1
+name = "marker-ni7o-main-1.23"
+description = """
+Build the harmless NI7O MAIN banner marker with an intentional MAIN-only
+version trigger. The version field controls updater selection; the banner is
+the payload under test. Neither patch resizes the image.
+"""
+base_sha256 = "081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f"
+
+[[patch]]
+image = "M_app"
+at = "0xf00480"
+expect = "31 2e 32 32 2d 45 30 30"
+replace = "31 2e 32 33 2d 45 30 30"
+role = "install-trigger"
+reason = "complete MAIN version field: select MAIN when the radio reports stock E8"
+
+[[patch]]
+image = "M_app"
+at = "0xf004d2"
+expect = "20 20 20 20 20 20 20 20 20"
+replace = "20 4e 49 37 4f 20 20 20 20"
+role = "payload"
+reason = "harmless visible payload: callsign NI7O in the MAIN OS banner filler"

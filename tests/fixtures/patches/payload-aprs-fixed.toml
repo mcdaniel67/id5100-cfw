@@ -1,0 +1,34 @@
+# Historical regression fixture; not a supported install manifest.
+schema = 1
+name = "payload-aprs-fixed"
+description = """
+MAIN-only APRS payload: the fixed-beacon cave module at 0xFFFCDD00, the TPU3
+TGI3A handler-table slot repointed at its entry, and the MAIN version install
+trigger that makes a stock radio select MAIN. The module tail-calls the stock
+handler 0xFFF2451B whenever its state magic is absent, so an unarmed radio runs
+stock code.
+"""
+base_sha256 = "081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f"
+
+[[patch]]
+image = "M_app"
+at = "0xfff00480"
+expect = "31 2e 32 32 2d 45 30 30"
+replace = "31 2e 32 33 2d 45 30 30"
+role = "install-trigger"
+reason = "complete MAIN version field: select MAIN when the radio reports stock E8"
+
+[[patch]]
+image = "M_app"
+at = "0xfffcdd00"
+file = "../../../target/build/aprs_fixed.bin"
+role = "cave-payload"
+reason = "fixed-beacon module in verified cave A, padded to one 256-byte flash unit"
+
+[[patch]]
+image = "M_app"
+at = "0xfff001e8"
+expect = "ff f2 45 1b"
+replace = "ff fc dd 00"
+role = "handler-vector"
+reason = "TPU3 TGI3A flash slot: point at the cave entry, tail-call stock 0xFFF2451B"

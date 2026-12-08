@@ -1,0 +1,31 @@
+# Owner-supplied vendor material and local research
+/original/
+/extracted/
+/work/
+/.claude/
+/.codex/
+.env
+.env.*
+*.id5100
+*.icf
+
+# Updater captures contain vendor firmware, even when stored as text.
+/tools/harness/capture-*
+*.log
+*.stream
+*.payload
+
+# Generated artifacts, dumps, captures and compiler output
+__pycache__/
+*.py[cod]
+build/
+build-*/
+*.bin
+*.elf
+*.exe
+*.wav
+*.u8
+*.syms
+*.map
+*.o
+*.d

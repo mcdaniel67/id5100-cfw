@@ -1,0 +1,27 @@
+# Historical regression fixture; not a supported install manifest.
+schema = 1
+name = "marker-ni7o-banner"
+description = """
+Write NI7O into the MAIN (ICOM3484M) build banner. The banner sits at MAIN
+flash 0xf004ab and reads:
+
+    *--------------*Smalight OS     for RX600(BIG)  Ver3.10         *--------------*
+
+The patch replaces the nine spaces after "Ver3.10" with a space, "NI7O" and
+four spaces, so the banner reads "...  Ver3.10 NI7O    *---" and every
+surrounding byte keeps its offset. It is
+detectable offline with
+
+    strings work/patcher/marker-ni7o.exe | grep NI7O
+
+and is not a version, model, region or checksum field.
+"""
+base_sha256 = "081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f"
+
+[[patch]]
+image = "M_app"
+at = "0xf004d2"
+expect = "20 20 20 20 20 20 20 20 20"
+replace = "20 4e 49 37 4f 20 20 20 20"
+role = "payload"
+reason = "offline build marker: callsign NI7O in the MAIN OS banner filler"

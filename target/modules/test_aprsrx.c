@@ -1,0 +1,338 @@
+/* Host test for the aprsrx demodulator (target/modules/aprsrx/afsk.c).
+ *
+ * Builds AX.25 UI frames, HDLC-encodes them (flags, bit stuffing, NRZI),
+ * synthesises continuous-phase Bell 202 at a configurable baud error,
+ * optionally pre-emphasises (mic-input senders), runs the audio through a
+ * simulation of the radio's WXALT RC ladder (R503 10k/C717 10n, R498 100k/
+ * C709 1n; notes/APRS-RX.md §1), adds channel noise, quantises to the 10-bit
+ * ADC around mid-scale, and counts what the demodulator recovers.
+ *
+ * Two channel models (struct chan .model, default CHAN_TAP):
+ *   CHAN_TAP   the measured idle spectrum of the real tap: white noise through
+ *              tapnoise.h, whose FIR comes from 31 live ring snaps
+ *              (tools/aprs_rx_noise.py). Sub-300 Hz sits ~19 dB above the tone
+ *              band and little survives above 2.4 kHz, so this is the model
+ *              that penalises a front end with a weak low-frequency skirt.
+ *   CHAN_WHITE the older white-noise + gentle-random-walk model, kept as
+ *              named scenarios so earlier runs stay comparable.
+ * APRSRX_CHAN=white|tap overrides the default; APRSRX_TAP=<scale> sets the tap
+ * level (1.0 = measured idle).
+ *
+ * Exit status is non-zero if any scenario falls below its floor. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "aprsrx/afsk.h"
+#include "tapnoise.h"
+
+static struct afsk D;
+
+/* ---- tiny PRNG + Gaussian ---- */
+static uint32_t rng = 1;
+static double urand(void) { rng = rng * 1664525u + 1013904223u; return ((rng >> 8) + 0.5) / 16777216.0; }
+static double grand(void) { return sqrt(-2 * log(urand())) * cos(2 * M_PI * urand()); }
+
+/* ---- AX.25 UI frame ---- */
+static unsigned put_addr(uint8_t *p, const char *call, int ssid, int last)
+{
+    int i;
+    for (i = 0; i < 6; i++) p[i] = (uint8_t)((call[i] && call[i] != '-' ? call[i] : ' ') << 1);
+    for (i = 0; call[i] && i < 6; i++) ;
+    p[6] = (uint8_t)(0x60 | (ssid << 1) | (last ? 1 : 0));
+    return 7;
+}
+
+static unsigned make_frame(uint8_t *f, int n)
+{
+    char info[96];
+    unsigned len = 0;
+    len += put_addr(f + len, "APZ5RX", 0, 0);
+    len += put_addr(f + len, "NI7O  ", 9, 0);
+    len += put_addr(f + len, "WIDE2 ", 1, 1);
+    f[len++] = 0x03; f[len++] = 0xF0;
+    snprintf(info, sizeof info, "!4736.80N/12219.95W>test frame %04d ni7o.com receive path", n);
+    memcpy(f + len, info, strlen(info));
+    len += (unsigned)strlen(info);
+    {
+        uint16_t c = afsk_crc(f, len);
+        f[len++] = (uint8_t)c; f[len++] = (uint8_t)(c >> 8);
+    }
+    return len;
+}
+
+/* ---- bitstream: flags + stuffed frame + flags, NRZI applied later ---- */
+static uint8_t bits[40000];
+static unsigned nbits;
+static void bit(unsigned b) { bits[nbits++] = (uint8_t)b; }
+static void flag(void) { unsigned k; for (k = 0; k < 8; k++) bit((0x7E >> k) & 1); }
+static void frame_bits(const uint8_t *f, unsigned n, unsigned pre, unsigned post)
+{
+    unsigned i, k, ones = 0;
+    while (pre--) flag();
+    for (i = 0; i < n; i++)
+        for (k = 0; k < 8; k++) {
+            unsigned b = (f[i] >> k) & 1;
+            bit(b);
+            if (b) { if (++ones == 5) { bit(0); ones = 0; } } else ones = 0;
+        }
+    while (post--) flag();
+}
+
+/* ---- channel ---- */
+enum { CHAN_DEFAULT = 0, CHAN_WHITE = 1, CHAN_TAP = 2 };
+
+struct chan {
+    double baud;        /* sender baud */
+    double amp;         /* peak amplitude at the detector, in ADC LSB (before RC loss) */
+    double noise;       /* noise sigma in LSB, white at the detector (before RC) */
+    int    preemph;     /* 1 = 6 dB/oct pre-emphasis on the sender (mic input) */
+    double twist_db;    /* extra space-tone gain at the sender */
+    int    model;       /* CHAN_TAP (0/default) or CHAN_WHITE */
+    double tap;         /* CHAN_TAP noise level, 0 = default (opt_tap) */
+};
+
+static int opt_model = CHAN_TAP;    /* APRSRX_CHAN=white switches the default */
+static double opt_tap = 1.0;        /* APRSRX_TAP=<scale>; 1.0 = idle, TAPN_BUSY_X = picks */
+static double cur_tap = 1.0;        /* resolved level for this run */
+
+/* Measured-tap noise: white noise through the tap's median idle spectrum. */
+static short tap_hist[TAPN_N];
+static unsigned tap_pos;
+static void tap_reset(void) { memset(tap_hist, 0, sizeof tap_hist); tap_pos = 0; }
+static double tap_noise(void)
+{
+    long acc = 0;
+    unsigned i, j = tap_pos;
+    tap_hist[tap_pos] = (short)lrint(grand() * 8000.0);
+    tap_pos = (uint16_t)((tap_pos + 1u) % TAPN_N);
+    for (i = 0; i < TAPN_N; i++) {
+        acc += (long)tapn_q15[i] * tap_hist[j];
+        j = (uint16_t)((j + 1u) % TAPN_N);
+    }
+    /* history is grand()*8000 in a short, so undo both scales */
+    return TAPN_GAIN * cur_tap * (double)acc / (32768.0 * 8000.0);
+}
+
+static double rc_v1, rc_v2, rc_v3, lf;      /* RC ladder node voltages, LF junk */
+static int cur_model;                       /* resolved channel model for this run */
+static double rc_step(double vin)
+{
+    /* 64x oversampled Euler on the three-node ladder: R503/C717, R498/C709,
+     * R905/C1202 (CPU-pin filter). R3*C3 = 4.7 us needs the small step. */
+    const double R1 = 10e3, C1 = 10e-9, R2 = 100e3, C2 = 1e-9, R3 = 1e3, C3 = 4.7e-9,
+                 dt = 1.0 / (9600.0 * 64);
+    int s;
+    for (s = 0; s < 64; s++) {
+        double i1 = (vin - rc_v1) / R1, i2 = (rc_v1 - rc_v2) / R2, i3 = (rc_v2 - rc_v3) / R3;
+        rc_v1 += dt * (i1 - i2) / C1;
+        rc_v2 += dt * (i2 - i3) / C2;
+        rc_v3 += dt * i3 / C3;
+    }
+    if (cur_model == CHAN_TAP)                  /* measured idle spectrum, ADC side */
+        return rc_v3 + tap_noise();
+    /* low-frequency wander seen on the radio (FM quieting, carrier offset) */
+    lf = getenv("NOLF") ? 0 : lf * 0.999 + 0.6 * grand();
+    return rc_v3 + lf;
+}
+
+#define ADC_MAX (9600 * 120)
+static int16_t adc[ADC_MAX];
+static unsigned nadc;
+
+static void adc_put(double v)
+{
+    v = 512 + v;
+    if (v < 0) v = 0;
+    if (v > 1023) v = 1023;
+    if (nadc < ADC_MAX) adc[nadc++] = (int16_t)floor(v + 0.5);
+}
+
+static void synth(const struct chan *c, int frames, int quiet_bits)
+{
+    static uint8_t f[400];
+    double phase = 0, prev = 0, bitpos = 0, spb = 9600.0 / c->baud;
+    unsigned i, b, nrzi = 1;
+    int n;
+
+    cur_model = c->model ? c->model : opt_model;
+    cur_tap = c->tap > 0 ? c->tap : opt_tap;
+    rc_v1 = rc_v2 = rc_v3 = lf = 0;
+    tap_reset();
+    nbits = 0;
+    nadc = 0;
+    for (n = 0; n < frames; n++) {
+        unsigned len = make_frame(f, n);
+        frame_bits(f, len, 12, 2);
+        for (i = 0; i < (unsigned)quiet_bits; i++) bit(i & 1);   /* idle junk between frames */
+    }
+    for (b = 0; b < nbits; b++) {
+        double f0, s, emph;
+        if (bits[b] == 0) nrzi ^= 1;
+        f0 = nrzi ? 1200.0 : 2200.0;
+        while (bitpos < spb) {
+            phase += 2 * M_PI * f0 / 9600.0;
+            s = sin(phase);
+            if (!nrzi) s *= pow(10, c->twist_db / 20);
+            emph = c->preemph ? s - 0.8 * prev : s;   /* crude +6 dB/oct */
+            prev = s;
+            adc_put(rc_step(c->amp * emph + c->noise * grand() * 2.6));
+            bitpos += 1;
+        }
+        bitpos -= spb;
+    }
+    for (i = 0; i < 200; i++) adc_put(0);
+}
+
+static void write_wav(const char *path)
+{
+    FILE *w = fopen(path, "wb");
+    uint32_t n = nadc * 2u, v;
+    unsigned i;
+    if (!w) return;
+#define LE32(x) do { v = (x); fputc((int)(v & 255), w); fputc((int)(v >> 8 & 255), w); fputc((int)(v >> 16 & 255), w); fputc((int)(v >> 24), w); } while (0)
+#define LE16(x) do { v = (x); fputc((int)(v & 255), w); fputc((int)(v >> 8 & 255), w); } while (0)
+    fwrite("RIFF", 1, 4, w); LE32(36 + n); fwrite("WAVEfmt ", 1, 8, w);
+    LE32(16); LE16(1); LE16(1); LE32(9600); LE32(19200); LE16(2); LE16(16);
+    fwrite("data", 1, 4, w); LE32(n);
+    for (i = 0; i < nadc; i++) LE16((uint16_t)(int16_t)((adc[i] - 512) * 32));
+    fclose(w);
+}
+
+static unsigned decode(void)
+{
+    unsigned i, got0;
+    afsk_init(&D);
+    got0 = D.st.frames;
+    for (i = 0; i < nadc; i++) afsk_sample(&D, adc[i]);
+    return D.st.frames - got0;
+}
+
+static unsigned run(const struct chan *c, int frames, int quiet_bits)
+{
+    synth(c, frames, quiet_bits);
+    return decode();
+}
+
+static int check(const char *name, const struct chan *c, int frames, int floor_pct)
+{
+    unsigned got = run(c, frames, 37);
+    const char *dir = getenv("APRSRX_WAV_DIR");
+    if (dir) {
+        char path[512], *q;
+        snprintf(path, sizeof path, "%s/%s.wav", dir, name);
+        for (q = path + strlen(dir) + 1; *q; q++) if (*q == ' ' || *q == ',' || *q == '%' || *q == '(' || *q == ')') *q = '_';
+        write_wav(path);
+    }
+    int pct = (int)(100 * got / (unsigned)frames);
+    printf("  %-34s %3u/%-3d (%3d%%, floor %3d%%)  crc_bad %u flags %u\n",
+           name, got, frames, pct, floor_pct, D.st.crc_bad, D.st.flags);
+    return pct >= floor_pct ? 0 : 1;
+}
+
+/* Scenarios. Floors are set a little under the measured baseline so the test
+ * catches a regression without failing on one unlucky frame; the tap ones are
+ * tuned to what real traffic looks like on this tap (a 150 LSB sender arrives
+ * at the ADC at ~25 LSB peak, a weak one at ~5). */
+struct scen { const char *name; struct chan c; int frames; int floor_pct; };
+
+static const struct scen scenes[] = {
+    /* measured tap channel: the default model */
+    { "tap clean, amp 150",          { 1200, 150, 0, 0,  0, CHAN_TAP, 0 }, 40, 95 },
+    { "tap clean, amp 50",           { 1200,  50, 0, 0,  0, CHAN_TAP, 0 }, 40, 90 },
+    { "tap clean, amp 40",           { 1200,  40, 0, 0,  0, CHAN_TAP, 0 }, 40, 80 },
+    { "tap amp 25 (quantisation edge)", { 1200, 25, 0, 0, 0, CHAN_TAP, 0 }, 40,  0 },
+    { "tap space -6 dB (RC twist)",  { 1200, 150, 0, 0, -6, CHAN_TAP, 0 }, 40, 95 },
+    { "tap space +6 dB",             { 1200, 150, 0, 0,  6, CHAN_TAP, 0 }, 40, 95 },
+    { "tap pre-emphasised sender",   { 1200, 150, 0, 1,  0, CHAN_TAP, 0 }, 40, 95 },
+    { "tap baud -1%",                { 1188, 150, 0, 0,  0, CHAN_TAP, 0 }, 40, 95 },
+    { "tap baud +1%",                { 1212, 150, 0, 0,  0, CHAN_TAP, 0 }, 40, 95 },
+    { "tap amp 150, junk x3",        { 1200, 150, 0, 0,  0, CHAN_TAP, 3.0 }, 40, 90 },
+    { "tap amp 150, junk x9 (busy)", { 1200, 150, 0, 0,  0, CHAN_TAP, TAPN_BUSY_X }, 40,  0 },
+    { "tap amp 50, +1%, pre-emph",   { 1212,  50, 0, 1,  0, CHAN_TAP, 0 }, 40, 70 },
+    /* legacy white channel, kept as named scenarios for comparability */
+    { "white clean, 150 LSB",        { 1200, 150, 0, 0,  0, CHAN_WHITE, 0 }, 40, 100 },
+    { "white clean, 25 LSB",         { 1200,  25, 0, 0,  0, CHAN_WHITE, 0 }, 40,  95 },
+    { "white baud -1%",              { 1188, 150, 0, 0,  0, CHAN_WHITE, 0 }, 40, 100 },
+    { "white baud +1%",              { 1212, 150, 0, 0,  0, CHAN_WHITE, 0 }, 40, 100 },
+    { "white pre-emphasised",        { 1200, 150, 0, 1,  0, CHAN_WHITE, 0 }, 40, 100 },
+    { "white space -6 dB",           { 1200, 150, 0, 0, -6, CHAN_WHITE, 0 }, 40,  95 },
+    { "white space +6 dB",           { 1200, 150, 0, 0,  6, CHAN_WHITE, 0 }, 40,  95 },
+    { "white noise sigma 8",         { 1200, 150, 8, 0,  0, CHAN_WHITE, 0 }, 40,  95 },
+    { "white noise sigma 12",        { 1200, 150, 12, 0, 0, CHAN_WHITE, 0 }, 40,  80 },
+    { "white noise sigma 16",        { 1200, 150, 16, 0, 0, CHAN_WHITE, 0 }, 40,  40 },
+    { "white noise 12, space -6 dB", { 1200, 150, 12, 0, -6, CHAN_WHITE, 0 }, 40, 60 },
+    { "white noise 12, +1%, pre-emph", { 1212, 150, 12, 1, 0, CHAN_WHITE, 0 }, 40, 60 },
+};
+
+/* Investigation gridded A/B (APRSRX_MATRIX=1): amplitude, noise x twist and
+ * baud-error grids, 20 frames each. Every run is deterministic, so two builds
+ * given the same scenario list see identical ADC samples — this is the offline
+ * half of the plan's paired decode (notes/APRS-RX.md). */
+static void matrix(void)
+{
+    static const int amps[] = { 10, 15, 25, 50, 150 };
+    static const int sig[] = { 0, 8, 12, 16 };
+    struct chan m;
+    int i, t, b;
+
+    for (i = 0; i < 5; i++) {
+        m = (struct chan){ 1200, amps[i], 0, 0, 0, 0, 0 };
+        printf("amp %3d sigma 0            %2u/20\n", amps[i], run(&m, 20, 37));
+    }
+    for (i = 0; i < 4; i++)
+        for (t = -9; t <= 9; t += 3) {
+            m = (struct chan){ 1200, 150, sig[i], 0, t, 0, 0 };
+            printf("sigma %2d twist %+d        %2u/20\n", sig[i], t, run(&m, 20, 37));
+        }
+    for (b = -24; b <= 24; b += 6) {
+        m = (struct chan){ 1200 + b, 150, 10, 1, -3, 0, 0 };
+        printf("baud %+4d sigma 10 preemph %2u/20\n", b, run(&m, 20, 37));
+    }
+}
+
+int main(void)
+{
+    if (getenv("APRSRX_MATRIX")) { matrix(); return 0; }
+    if (getenv("APRSRX_SWEEP")) {   /* twist sweep, for tuning */
+        int t; struct chan c0;
+        for (t = -9; t <= 9; t += 3) {
+            c0 = (struct chan){ 1200, 150, 0, 0, t, 0, 0 };
+            printf("twist %+d dB: %u/20\n", t, run(&c0, 20, 37));
+        }
+        return 0;
+    }
+    int bad = 0;
+    unsigned k;
+
+    /* CRC known answer: "123456789" -> 0x906E */
+    if (afsk_crc((const uint8_t *)"123456789", 9) != 0x906E) { printf("FAIL crc\n"); return 1; }
+    if (getenv("APRSRX_CHAN")) opt_model = strcmp(getenv("APRSRX_CHAN"), "white") ? CHAN_TAP : CHAN_WHITE;
+    if (getenv("APRSRX_TAP")) opt_tap = atof(getenv("APRSRX_TAP"));
+
+    printf("aprsrx demod: channel %s%s\n",
+           opt_model == CHAN_TAP ? "tap (measured idle spectrum)" : "white (legacy)",
+           opt_model == CHAN_TAP ? "" : " + random-walk wander");
+    for (k = 0; k < sizeof scenes / sizeof scenes[0]; k++) {
+        struct chan c = scenes[k].c;
+        if (!c.model) c.model = opt_model;
+        bad += check(scenes[k].name, &c, scenes[k].frames, scenes[k].floor_pct);
+    }
+
+    /* robustness: pure noise must not produce CRC-good frames */
+    {
+        unsigned i;
+        afsk_init(&D);
+        for (i = 0; i < 9600u * 60u; i++) afsk_sample(&D, (int32_t)(512 + 80 * grand()));
+        printf("  60 s of noise: %u false frames\n", D.st.frames);
+        if (D.st.frames) bad++;
+    }
+    /* a gap reset mid-frame drops only that frame */
+    {
+        afsk_init(&D);
+        afsk_reset_link(&D);
+        if (D.olen != -1) bad++;
+    }
+    printf(bad ? "aprsrx: FAIL (%d)\n" : "aprsrx: all scenarios pass\n", bad);
+    return bad ? 1 : 0;
+}

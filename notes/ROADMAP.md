@@ -1,0 +1,90 @@
+# Roadmap
+
+Current checkpoint and evidence: [STATUS.md](STATUS.md).
+One prioritized work order lives here; topic notes explain designs and receipts.
+Source publication and general firmware qualification are separate milestones.
+
+Rule for this plan: refactors must rebuild the current image byte for byte and
+need no bench cycle. Behavior changes are batched into one new build so the
+radio is re-qualified once.
+
+## Completed: clean source publication
+
+Private repository [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw),
+MIT for original material, source-only history, host CI passing.
+Procedure and receipts: [publishing guide](../docs/PUBLISHING.md).
+
+## A. Desk work (no radio)
+
+- [ ] Host fault-injection tests for the integrated runner: key timeout, stall,
+      deadline, clock loss mid-burst, RX stop refusal while pending, settings
+      save while armed, 32-bit millisecond wrap.
+- [ ] CI cross-build with `rx-elf-gcc`, platform verifier and image audit, so
+      guard tests stop skipping.
+- [ ] Byte-identical refactors, each accepted by an unchanged 1.58 image:
+      one `stock_map.h` for every stock address read (with evidence note);
+      `beacon_run.c` reduced to the integrated variant; remove unused
+      `aprs_lifecycle.c`; move experiment modules to `target/lab/`.
+- [ ] Tags: `stable` on the 1.57 / 1.24 rollback pair, `next` on 1.58.
+
+## B. Bench session (owner present)
+
+- [ ] Read the MAIN watchdog registers live: is it a reset watchdog at runtime?
+- [ ] Hang-while-keyed test into a dummy load (**needs TX authorization**):
+      does anything outside our foreground code release TX?
+- [ ] Non-TX daily-use checks: Menu, OK, Apply, Back, stock Version, RMU1
+      load/unload, editor cancel, boot/reset, GPS loss and recovery.
+
+## C. Build 1.59 (one bench cycle)
+
+- [ ] ISR dead-man that drops TX when the foreground heartbeat stops, unless
+      session B proves stock already covers a hang.
+- [ ] Fault classes: pre-RF faults (key and route timeout) retry after a
+      cooldown with an hourly cap; RF-on faults (deadline, stall, TX lost,
+      clock, RX) stay latched until the operator clears them.
+- [ ] App CRC check in `plat_entry`; mismatch enters the stock boot server.
+      Prove it with a deliberately corrupted image.
+- [ ] Main-loop stall counter on the status page.
+- [ ] Full pre-flash checks ([BUILD](../docs/BUILD.md), [INSTALL](../docs/INSTALL.md)).
+
+## D. Qualify and release
+
+- [ ] Channel busy and re-busy, other-band activity, voice PTT during a burst,
+      RX load, debug disconnect. Record build and radio configuration.
+- [ ] Screen around an automatic burst, with UIV1 suspend/resume fields.
+- [ ] Review opposite-band carrier gating independently of stock TX ownership.
+- [ ] Settings persistence and cleanup under load; interrupted-write case.
+- [ ] Stationary soak and a drive with the dashboard configured.
+- [ ] Move `stable` to 1.59; tag the first source release with commit,
+      toolchain and artifact hashes and any unperformed checks.
+
+Existing host tests and past RF success do not replace these device checks.
+
+## Side lane: ACARS airband receive
+
+Receive only; no TX authorization involved. [ACARS](ACARS.md)
+
+- [x] Integer decoder and head page, host-tested on synthetic audio.
+- [ ] Demo: laptop decodes radio audio, `tools/acars/push.py` feeds the page.
+- [ ] Confirm bit convention and BCS on real traffic.
+- [x] In-radio RAM module: CMT3 + DTC sampler, decoder, page (host-tested).
+- [x] Bench: DTC sampler runs at 9604/s; AN11 carries no AM audio, so
+      in-radio decoding needs a hardware audio tap. [Result](ACARS.md)
+
+## E. Platform, after release
+
+1. Head recovery on the spare: debug-board attach under reset, matching full
+   backups, an independent restore drill. No head work before this passes.
+   [Head recovery](HEAD-UI.md)
+2. Rust head firmware on the spare (Cortex-M3), starting read-only and speaking
+   the stock link protocol. MAIN stays C: no usable Rust backend for RX.
+3. A second RMU1 app on the shared input and layout API.
+   [Bench procedure](../docs/PLATFORM-VALIDATION.md#main-ui-toolkit-panel-build)
+4. GPS speed, course and time for SmartBeaconing and stationary decay.
+5. Own-packet-heard feedback, clearer data-band and mute controls; then
+   messages, ACK/retry, QSY and KISS. [Comparison](APRS-QOL-COMPARISON.md)
+6. Bluetooth after the module interface settles. [Platform plan](PLAN-B.md)
+
+Out of scope: replacing stock MAIN firmware. The RF chain, per-unit
+calibration and the licensed vocoder are unmapped and would need full RF
+re-verification.

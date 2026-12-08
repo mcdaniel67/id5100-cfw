@@ -1,0 +1,182 @@
+"""Native MAIN transfer checks without a radio or vendor firmware."""
+import contextlib
+import io
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import patcher
+import update_main as update
+import wirecodec as wire
+
+
+class MainTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.image = bytearray(b"\xff" * wire.MAIN_APP_SIZE)
+        self.image[:256] = bytes(range(256))
+        self.image[update.PROTECTED + 16] = 0
+        self.image[-3] = 0
+        self.loader = bytes(range(19))
+        self.version = b"1.55-E00"
+        self.seed = 0x41
+        self.handshake = [
+            (b"\x34\x84\x00", b"\xaa"),
+            (b"ICOM3484M", b"\x55"),
+            (b"\0", b"\0"),
+            (b"A", b"\xbe"),
+            (b"\x1e", b"\xaa"),
+            (self.version, b"\xaa"),
+            (b"\0\x13", b"\0\x13"),
+        ]
+
+    def run_session(self, fail_after=None):
+        sent, pending = [], bytearray()
+        chain = wire.Session.from_handshake(0x1e, self.seed)
+        loader = chain.encode(self.loader)
+        loader_index = len(self.handshake)
+        received_frames = []
+
+        def send(data, wait):
+            index = len(sent)
+            sent.append(data)
+            self.assertGreater(wait, 0)
+            if index < len(self.handshake):
+                expected, reply = self.handshake[index]
+                self.assertEqual(data, expected)
+            elif index == loader_index:
+                self.assertEqual(data, loader)
+                reply = b"\xff" if index == fail_after else b"\xaa"
+            else:
+                frame = chain.decode(data)
+                received_frames.append(frame)
+                reply = b"\xfa" if index == fail_after else b"\xfb"
+                if frame == wire.END_FRAME:
+                    reply = b""
+            pending.extend(reply)
+
+        def receive(length, wait):
+            reply = bytes(pending[:length])
+            del pending[:length]
+            return reply
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            if fail_after is None:
+                result = update.transfer(self.image, self.loader, self.version, self.seed,
+                                         send, receive)
+                return result, received_frames
+            with self.assertRaisesRegex(ValueError, "received (fa|ff)"):
+                update.transfer(self.image, self.loader, self.version, self.seed, send, receive)
+            self.assertEqual(len(sent), fail_after + 1)
+            self.assertNotIn(wire.END_FRAME, received_frames)
+
+    def test_transfer_order_checksum_and_payload(self):
+        count, packets = self.run_session()
+        frames, tail = wire.deframe_stream(b"".join(packets))
+        self.assertEqual(count, 2)
+        self.assertEqual(len(frames), count)
+        self.assertEqual([f.offset for f in frames], [0, 0xfbf00])
+        self.assertEqual(wire.reconstruct_image(frames)[:update.BOOT], self.image[:update.BOOT])
+        captured = b"".join(update.main_frames(self.image, stock_replay=True))
+        stock_frames, _ = wire.deframe_stream(captured)
+        self.assertEqual([f.offset for f in stock_frames[:64]], list(range(0xfc000, 0x100000, 256)))
+        self.assertEqual(wire.reconstruct_image(stock_frames), bytes(self.image))
+        self.assertEqual(wire.parse_closing(b"".join(packets), tail)[0], sum(self.image) & 0xffff)
+
+    def test_rejection_stops_before_finish(self):
+        self.run_session(fail_after=7)  # loader preprocessing refused
+        self.run_session(fail_after=8)  # first data frame rejected
+        self.run_session(fail_after=10)  # checksum rejected
+
+    def test_wrong_release_hash_fails_before_serial_io(self):
+        with (patch.object(patcher, "load_artifact", return_value=(b"candidate", None, False)),
+              patch.object(update.update_probe, "open_port") as quick_port,
+              patch.object(update.dbg, "Port") as debug_port,
+              contextlib.redirect_stderr(io.StringIO()) as stderr):
+            for command, flags in (("dry-run", []), ("write", []),
+                                   ("write", ["--enter-with", "entry.bin"])):
+                args = ["update_main.py", command, "candidate.exe", "--expect-sha256", "0" * 64]
+                with self.subTest(command=command, flags=flags):
+                    with patch.object(sys, "argv", args + flags), self.assertRaises(SystemExit) as result:
+                        update.main()
+                    self.assertEqual(result.exception.code, 1)
+        self.assertIn("candidate artifact SHA-256 does not match", stderr.getvalue())
+        quick_port.assert_not_called()
+        debug_port.assert_not_called()
+
+
+    def test_wake_off_only_for_expected_candidate(self):
+        versions = {**patcher.STOCK_IDENTITY, "MAIN": self.version}
+        sent = []
+
+        def send(data, wait):
+            sent.append(data)
+
+        def receive(length, wait):
+            return b"\xaa"
+
+        self.assertFalse(update.close_update(None, versions, send, receive))
+        with self.assertRaisesRegex(ValueError, "unexpected versions"):
+            update.close_update(b"".join(patcher.STOCK_IDENTITY.values()), versions, send, receive)
+        self.assertFalse(sent)
+        self.assertTrue(update.close_update(b"".join(versions.values()), versions, send, receive))
+        self.assertEqual(sent, [wire.WAKE_MODE_OFF])
+
+
+class RemoteEntryTests(unittest.TestCase):
+    def test_guard_does_not_upload_or_reset(self):
+        port = Mock()
+        port.request.return_value = "pNI7O3"
+        with patch.object(update.dbg, "peek", side_effect=[b"1.54-E00", b"\0\x01\xd0\0"]), \
+             patch.object(update.dbg, "upload") as upload:
+            with self.assertRaisesRegex(ValueError, "active RAM module"):
+                update.enter_listener(port, Path("unused.bin"))
+            upload.assert_not_called()
+            port.request.assert_called_once_with("P")
+
+    def test_success_reads_expected_identity_after_reset(self):
+        port = Mock()
+        port.request.side_effect = ["pNI7O3", None]
+        utility = Mock()
+        utility.read_bytes.return_value = bytes(16)
+        identity = b"1.54-E001.01-E001.21-0001.14-000"
+        with patch.object(update.dbg, "peek", side_effect=[b"1.54-E00", bytes(4)]), \
+             patch.object(update.dbg, "upload") as upload, \
+             patch.object(update.update_probe, "configure_port") as configure, \
+             patch.object(update.update_probe, "probe", return_value=identity):
+            self.assertEqual(update.enter_listener(port, utility), identity)
+            upload.assert_called_once_with(port, bytes(16), update.ENTRY_AT)
+            port.request.assert_called_with(f"C{update.ENTRY_AT:08X}", timeout=1)
+            configure.assert_called_once_with(port.fd)
+
+    def test_main_entry_keeps_the_explicitly_selected_head_version(self):
+        port = Mock()
+        port.request.side_effect = ["pNI7O4", None]
+        utility = Mock()
+        utility.read_bytes.return_value = bytes(16)
+        identity = b"1.57-E001.01-E001.24-0001.14-000"
+        with patch.object(update.dbg, "peek", side_effect=[b"1.57-E00", bytes(4)]), \
+             patch.object(update.dbg, "upload"), \
+             patch.object(update.update_probe, "configure_port"), \
+             patch.object(update.update_probe, "probe", return_value=identity):
+            self.assertEqual(update.enter_listener(port, utility, b"1.58-E00",
+                                                   controller_version=b"1.24-000"), identity)
+
+
+class DryRunTests(unittest.TestCase):
+    def test_recovery_and_companion_guard(self):
+        versions = {**patcher.STOCK_IDENTITY, "MAIN": b"1.55-E00"}
+        main = b"\xff" * wire.MAIN_APP_SIZE
+        prepared = b"exe", SimpleNamespace(plaintext={"M_app": main}), main, versions
+
+        def block(versions):
+            return b"".join(versions[cpu] for cpu in patcher.IDENTITY_WIRE_ORDER)
+
+        self.assertEqual(update.plan(prepared, block(patcher.STOCK_IDENTITY))["selected"], "MAIN")
+        self.assertIsNone(update.plan(prepared, block(versions))["selected"])
+        self.assertEqual(update.plan(prepared, block(patcher.PLACEHOLDER_MASKS))["source"],
+                         "resident boot server")
+        with self.assertRaisesRegex(ValueError, "companion versions"):
+            update.plan(prepared, block({**versions, "DSP": b"1.15-000"}))

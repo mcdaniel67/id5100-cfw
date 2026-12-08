@@ -1,0 +1,291 @@
+#include <assert.h>
+#include <string.h>
+#include <stdio.h>
+#include "aprs_target.c"
+uint8_t aprs_ui_test_ram[0x20000] __attribute__((aligned(4)));
+static uint32_t mapped;
+static unsigned maps, pushes, push_fails;
+static unsigned test_module_on, module_calls, module_event;
+static int32_t module_value;
+const struct ram_ui_module *aprs_ui_test_module(void)
+{
+    static const struct ram_ui_module module = {{0, 0, 0, 0}, 0};
+    return test_module_on ? &module : 0;
+}
+uint32_t aprs_ui_test_module_input(uint32_t event, int32_t value)
+{
+    ++module_calls;
+    module_event = event;
+    module_value = value;
+    if (event == MODULE_UI_SELECT) return MODULE_UI_READ_STATUS;
+    return event == MODULE_UI_BACK ? MODULE_UI_PASS : MODULE_UI_CONSUMED;
+}
+void aprs_ui_test_module_page(uint8_t *buf, struct overlay *overlay)
+{
+    assert(!overlay);
+    buf[PAGE_HDR] = 'U';
+}
+void aprs_home_badge(char band) { (void)band; }
+uint32_t aprs_ui_test_map(uint32_t event) { (void)event; ++maps; return mapped; }
+void aprs_ui_test_push(uint16_t id, uint16_t state)
+{
+    assert(id == 0x56 && !state); ++pushes;
+    if (push_fails) return;
+    aprs_ui_test_ram[0x13984] = 0x56; aprs_ui_test_ram[0xce9] = 0x1d;
+    aprs_ui_test_ram[0x139d7] = 1;                /* stock push advanced the depth */
+}
+static void w32(unsigned a, uint32_t n)
+{
+    for (unsigned i = 0; i < 4; ++i) aprs_ui_test_ram[a+i] = (uint8_t)(n >> (24-i*8));
+}
+static void key(unsigned cls, unsigned code)
+{
+    aprs_ui_test_ram[0x12046] = aprs_ui_test_ram[0x12002] = (uint8_t)cls;
+    aprs_ui_test_ram[0x12047] = aprs_ui_test_ram[0x12003] = (uint8_t)code;
+}
+/* Screen id (u16, big-endian at 0x13983) and the stock stack depth. */
+static void screen(unsigned id, unsigned depth)
+{
+    aprs_ui_test_ram[0x13983] = (uint8_t)(id >> 8); aprs_ui_test_ram[0x13984] = (uint8_t)id;
+    aprs_ui_test_ram[0x139d7] = (uint8_t)depth;
+}
+static void release(void) { key(0, 0); aprs_ui_tick(); }
+static void reset(void)
+{
+    memset(aprs_ui_test_ram, 0, sizeof aprs_ui_test_ram); mapped = 0; maps = pushes = push_fails = 0;
+    w32(0x1c3f0, 0x53564331); w32(BEACON_STATUS_ADDR, BEACON_STATUS_MAGIC);
+    aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, rev)+1] = BEACON_STATUS_TIMED_REV;
+    aprs_ui_test_ram[0xce9] = 3; memcpy(aprs_ui_test_ram+0xe28, "F-3  ", 5);
+    aprs_settings_init();
+    aprs_ui_tick();
+}
+static void open_view(void)
+{
+    key(3, 0x17); assert(!aprs_ui_action(0x21));
+    assert(!aprs_ui_test_ram[0x1c3f8] && STATE->pending_open);
+    aprs_ui_tick(); assert(pushes == 1 && STATE->owned && STATE->opens == 1);
+    assert(STATE->open_depth == 1 && !STATE->suspended);
+    release(); aprs_ui_page(aprs_ui_test_ram+0xd1c);
+    for (unsigned i = 0; i < PAGE_COLS; ++i)
+        assert(aprs_ui_test_ram[0xd1cu + PAGE_HDR + PAGE_COLS + i] == ' ');
+}
+int main(void)
+{
+    uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
+    reset(); open_view();
+    title_page[0] = 9; title_page[1] = 85;
+    aprs_ui_page(title_page);
+    assert(ui_panel_kind(title_page) == PANEL_DASHBOARD);
+    EDITOR->page = EDITOR_HEARD;
+    aprs_ui_page(title_page);
+    assert(ui_panel_kind(title_page) == PANEL_LIST);
+    EDITOR->page = EDITOR_HEARD_DETAIL;
+    aprs_ui_page(title_page);
+    assert(ui_panel_kind(title_page) == PANEL_DETAIL);
+    EDITOR->page = EDITOR_VALUE;
+    aprs_ui_page(title_page);
+    assert(ui_panel_kind(title_page) == PANEL_EDITOR);
+    EDITOR->page = EDITOR_STATUS;
+    screen(0x56, 2);  /* An overlay may have pushed its own Version page. */
+    aprs_ui_page(title_page);
+    assert(!title_page[6] && !title_page[7]);
+    screen(0x56, 1); aprs_ui_page(title_page);
+    assert(title_page[6] == APRS_HEAD_TITLE_TAG_LO && title_page[7] == APRS_HEAD_TITLE_TAG_HI);
+    screen(0, 0); release(); aprs_ui_page(title_page);
+    assert(!title_page[6] && !title_page[7]);
+
+    reset(); open_view(); mapped = 0x90;
+    title_page[0] = 9; title_page[1] = 85;
+    memcpy(aprs_ui_test_ram + 0x12038, "124000", 6);
+    aprs_ui_page(title_page);
+    assert(ui_panel_action(title_page) == PANEL_NO_ACTION);
+    key(0x1d, PANEL_CONFIRM_KEY);
+    assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_STATUS);
+    release();
+    memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);
+    aprs_ui_page(title_page);
+    assert(ui_panel_action(title_page) == PANEL_MENU);
+    key(0x1d, PANEL_CONFIRM_KEY);
+    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_ACTIONS);
+    assert(!aprs_ui_test_ram[0x1c3f8]); /* Menu cannot arm or send a beacon. */
+    release();
+    EDITOR->selected = 2;
+    aprs_ui_page(title_page);
+    assert(ui_panel_action(title_page) == PANEL_SELECT);
+    key(0x1d, PANEL_CONFIRM_KEY);
+    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS);
+    aprs_ui_page(title_page);
+    assert(!aprs_ui_action(0x22) && EDITOR->page == EDITOR_SETTINGS);
+    release();
+    EDITOR->selected = 10;
+    key(0x1d, PANEL_CONFIRM_KEY);
+    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_VALUE);
+    release(); aprs_ui_page(title_page);
+    assert(ui_panel_action(title_page) == PANEL_APPLY);
+    key(0x1d, PANEL_CONFIRM_KEY);
+    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS);
+    assert(!aprs_ui_test_ram[0x1c3f8]);
+
+    reset(); open_view(); mapped = 0x90;
+    key(0x1d, 4); assert(!aprs_ui_action(0x21));
+    assert(aprs_ui_test_ram[0x1c3f8] == 'A' && STATE->commands == 1);
+    aprs_ui_test_ram[0x1c3f8] = 0;
+    assert(!aprs_ui_action(0x22) && !aprs_ui_action(0x21));
+    assert(!aprs_ui_test_ram[0x1c3f8] && STATE->commands == 1);
+    release();
+    /* The action shown is authoritative: host disarm cannot turn DISARM into ARM. */
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed), 1);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(STATE->displayed_command == 'D');
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed), 0);
+    key(0x1d, 4); assert(!aprs_ui_action(0x21));
+    assert(aprs_ui_test_ram[0x1c3f8] == 'D');
+    aprs_ui_test_ram[0x1c3f8] = 0; release();
+    /* An overridden/unfinished display cannot issue commands while owned. */
+    aprs_ui_test_ram[0xd1c + PAGE_HDR + PAGE_COLS] = 'X';
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]);
+    release(); aprs_ui_page(aprs_ui_test_ram+0xd1c);
+    w32(0x1c3f0, 0); key(0x1d, 4); assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]);
+    /* Back/MENU/PTT/other actions pass through; leaving never disarms or arms. */
+    key(0x1d, 8); assert(aprs_ui_action(0x21) == mapped);
+    screen(0, 0); release(); assert(!STATE->owned && !STATE->controls.open);
+    assert(!aprs_ui_test_ram[0x1c3f8]);
+
+    /* A stock screen pushed OVER ours is not the operator leaving: TX did this.
+     * Suspend, keep ownership, publish no command, draw nothing. */
+    reset(); open_view(); mapped = 0x90;
+    screen(0x21, 2); release();
+    assert(STATE->owned && STATE->suspended && STATE->suspends == 1 && STATE->resumes == 0);
+    assert(STATE->displayed_command == 0);
+    assert(STATE->last_screen == 0x21 && STATE->last_depth == 2);
+    memset(aprs_ui_test_ram+0xd1c, 'Z', PAGE_BYTES);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c);
+    assert(aprs_ui_test_ram[0xd1c] == 'Z');       /* no paint under the overlay */
+    key(0x1d, 4);
+    assert(aprs_ui_action(0x21) == mapped && !aprs_ui_test_ram[0x1c3f8]); /* stock's QUICK */
+    release();
+    /* The overlay pops back to our page: resume without re-opening anything. */
+    screen(0x56, 1); release();
+    assert(STATE->owned && !STATE->suspended && STATE->resumes == 1 && pushes == 1 && STATE->opens == 1);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(STATE->displayed_command == 'A');
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A');
+    aprs_ui_test_ram[0x1c3f8] = 0; release();
+    /* A screen replaced in place (same depth) is a real leave, not an overlay. */
+    screen(0x21, 1); release();
+    assert(!STATE->owned && !STATE->suspended && !STATE->controls.open);
+    /* A 0x56 that reappears at a DIFFERENT depth is not the entry we opened
+     * (stock can push its own Version page), so it must never be adopted. */
+    reset(); open_view();
+    screen(0x21, 2); release();
+    assert(STATE->owned && STATE->suspended);
+    screen(0x56, 2); release();                 /* deeper than our push */
+    assert(!STATE->owned && !STATE->suspended && STATE->resumes == 0 && !STATE->controls.open);
+    reset(); open_view();
+    screen(0x21, 2); release();
+    assert(STATE->owned && STATE->suspended);
+    screen(0x56, 0); release();                 /* shallower than our push */
+    assert(!STATE->owned && !STATE->suspended && STATE->resumes == 0 && !STATE->controls.open);
+    reset(); open_view();                        /* never-suspended mismatch */
+    screen(0x56, 2); release();
+    assert(!STATE->owned && !STATE->suspended && STATE->resumes == 0 && !STATE->controls.open);
+    /* Suspended, then the whole stack unwinds past ours: also a leave. */
+    reset(); open_view(); screen(0x22, 3); release();
+    assert(STATE->owned && STATE->suspended && STATE->last_screen == 0x22);
+    screen(2, 0); release();
+    assert(!STATE->owned && !STATE->suspended && !STATE->controls.open);
+
+    /* The original stock mapper always executes, and nonzero assignments survive. */
+    reset(); key(3, 0x17);
+    for (mapped = 1; mapped < 512; ++mapped) assert(aprs_ui_action(0x21) == mapped);
+    assert(maps == 511 && !STATE->pending_open && !pushes);
+    for (unsigned cls = 1; cls <= 4; ++cls) {
+        reset(); aprs_ui_test_ram[0xce9] = (uint8_t)cls;
+        key((uint8_t)cls, 0x17);
+        (void)aprs_ui_action(0x21);
+        aprs_ui_tick();
+        assert(STATE->owned && STATE->opens == 1);
+    }
+
+    reset(); aprs_ui_test_ram[0x139d7] = 5; key(3, 0x17);
+    assert(!aprs_ui_action(0x21) && !STATE->pending_open);
+    reset(); key(3, 0x17); aprs_ui_action(0x21);
+    aprs_ui_test_ram[0x13984] = 1; aprs_ui_tick(); assert(!pushes && !STATE->controls.open);
+    reset(); key(3, 0x17); aprs_ui_test_ram[0x12046] = aprs_ui_test_ram[0x12047] = 0;
+    assert(!aprs_ui_action(0x21) && !STATE->pending_open); /* stale latch */
+    reset(); push_fails = 1; key(3, 0x17); aprs_ui_action(0x21); aprs_ui_tick();
+    assert(pushes == 1 && !STATE->owned && !STATE->controls.open);
+    reset(); open_view(); mapped = 0x90; key(0x1d, 4);
+    /* A hold without a qualified press never arms; it is intentionally consumed. */
+    assert(!aprs_ui_action(0x22) && !aprs_ui_test_ram[0x1c3f8]);
+    aprs_ui_test_ram[0x12003] = 8;
+    assert(aprs_ui_action(0x21) == mapped && !aprs_ui_test_ram[0x1c3f8]);
+    key(0x1d, 4); aprs_ui_test_ram[0x12047] = 8;
+    assert(aprs_ui_action(0x21) == mapped && !aprs_ui_test_ram[0x1c3f8]);
+    release(); key(0x1d, 4);
+    aprs_ui_test_ram[0xd1c + PAGE_HDR + PAGE_COLS] = 'C';
+    assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]); /* paint pending */
+    /* MENU opens actions without arming; Beacon Now is a distinct N command. */
+    reset();open_view();key(0x1d,1);assert(!aprs_ui_action(0x21));
+    assert(EDITOR->page==EDITOR_ACTIONS && !aprs_ui_test_ram[0x1c3f8]);
+    release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);
+    assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8]=='N');
+    assert(EDITOR->page==EDITOR_STATUS && !aprs_ui_test_ram[BEACON_STATUS_ADDR+11]);
+    aprs_ui_test_ram[0x1c3f8]=0;
+    assert(!aprs_ui_action(0x22) && !aprs_ui_test_ram[0x1c3f8]);
+    release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,1);aprs_ui_action(0x21);
+    release();aprs_ui_test_ram[0x12049]=2;aprs_ui_tick();assert(EDITOR->selected==2);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
+    assert(EDITOR->page==EDITOR_SETTINGS);
+    EDITOR->selected=12;aprs_settings_state()->draft.interval_s=420;
+    w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed),1);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
+    assert(aprs_settings_state()->active.interval_s==180); /* armed draft cannot apply */
+    w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed),0);
+    aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
+    assert(aprs_settings_state()->active.interval_s==420);
+    reset(); open_view();
+    key(0x1d, 1); assert(!aprs_ui_action(0x21));
+    release(); aprs_ui_page(aprs_ui_test_ram+0xd1c);
+    key(0x1d, 7); assert(!aprs_ui_action(0x21));
+    assert(EDITOR->selected == 1);
+    assert(!aprs_ui_action(0x22) && EDITOR->selected == 1);
+    release();
+    key(0x1d, 6); assert(!aprs_ui_action(0x21));
+    assert(EDITOR->selected == 0 && !STATE->commands);
+
+    reset(); open_view(); mapped = 0x90;
+    test_module_on = 1;
+    w32(TICK_ADDR, 0x76543210u);
+    key(0x1d, 4);
+    assert(aprs_ui_action(0x21) == mapped && !module_calls);
+    release();
+    aprs_ui_page(aprs_ui_test_ram + 0xd1c);
+    assert(aprs_ui_test_ram[0xd1c + PAGE_HDR] == 'U');
+    assert(!memcmp(aprs_ui_test_ram + 0xd1c + PAGE_HDR + PAGE_COLS,
+                   MODULE_UI_MARKER, sizeof MODULE_UI_MARKER - 1u));
+    key(0x1d, 4);
+    assert(aprs_ui_action(0x21) == 0 && module_calls == 2);
+    assert(module_event == MODULE_UI_STATUS && module_value == 0x76543210);
+    assert(aprs_ui_action(0x22) == 0 && module_calls == 2);
+    assert(!aprs_ui_test_ram[0x1c3f8] && !STATE->commands);
+    release(); key(0x1d, 7);
+    assert(aprs_ui_action(0x21) == 0 && module_calls == 3);
+    assert(module_event == MODULE_UI_NEXT && module_value == 1);
+    release();
+    aprs_ui_test_ram[0x12049] = 253;
+    aprs_ui_tick();
+    assert(module_calls == 4 && module_event == MODULE_UI_PREVIOUS && module_value == 3);
+    key(0x1d, 8);
+    assert(aprs_ui_action(0x21) == mapped && module_calls == 5);
+    screen(0x21, 2); release(); key(0x1d, 4);
+    assert(aprs_ui_action(0x21) == mapped && module_calls == 5);
+    screen(0x56, 1); release();
+    test_module_on = 0;
+    aprs_ui_page(aprs_ui_test_ram + 0xd1c);
+    key(0x1d, 4);
+    assert(aprs_ui_action(0x21) == 0 && aprs_ui_test_ram[0x1c3f8] == 'A');
+    assert(module_calls == 5);
+
+    puts("APRS target UI: deferred stock navigation, displayed explicit commands, key consumption, "
+         "repeats, stock-overlay suspension/resume at exact depth and leave guards passed");
+    return 0;
+}

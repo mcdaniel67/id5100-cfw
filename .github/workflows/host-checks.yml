@@ -1,0 +1,24 @@
+name: Source and host checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 tools/check_repo.py --revision HEAD --history
+      - run: python3 -m unittest discover -s tests
+      - run: python3 -m unittest discover -s tools -p test_wirecodec.py
+      - run: make -C target/ui check
+      - run: make -C target/platform host-check
+      - run: make -C target/service host-check
+      - run: make -C target host-check
+      - run: make -C target/acars host-check

@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Pack the head title or layout renderer with its matching MAIN image."""
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import patcher
+
+BASE = 0x08000000
+HOOK = 0x0803EA3C
+CAVE = 0x08084C58
+PAINTER = 0x08048CBE
+PANEL_VECTOR = 0x0804C4E0
+STOCK_PAGE = 0x0803E9E9
+VERSION = 0x08084C04
+RUNTIME_VERSION = 0x080325EC
+RUNTIME_VERSION_STOCK = bytes.fromhex("31 20 8d f8 10 00 04 a8 32 21 41 70 31 21 81 70 30 21 c1 70 01 71 41 71")
+ORIGINAL_CALL = bytes.fromhex("0a f0 3f f9")
+TRAILER = 0xBF000
+STOCK = ROOT / "extracted/5100_fu_release_e8.exe"
+
+
+def command(*args):
+    return subprocess.check_output([str(arg) for arg in args], text=True, cwd=ROOT)
+
+
+def assemble(directory, panel):
+    elf = directory / "aprs-title.elf"
+    sources = []
+    if panel:
+        sources = ["-Wl,-u,aprs_panel_paint", ROOT / "target/ui/head_panel.c", ROOT / "target/ui/aprs_head_draw.c"]
+    command("arm-none-eabi-gcc", "-mcpu=cortex-m3", "-mthumb", "-nostdlib", "-Os", "-ffreestanding",
+            "-fno-builtin", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra", "-Werror",
+            "-Wl,--gc-sections,-u,title_hook",
+            "-Wl,-e,aprs_title", f"-Wl,-Ttext={CAVE:#x},--section-start=.head_hook={HOOK:#x}",
+            f"-Wl,--defsym=stock_title={PAINTER:#x}", ROOT / "target/ui/aprs_head_title.S", *sources, "-o", elf)
+    listing = command("arm-none-eabi-objdump", "-d", elf)
+    (directory / "head-hooks.txt").write_text(listing)
+    if not (re.search(rf"{HOOK:x}:.*\bbl\s+{CAVE:x}\b", listing) and
+            re.search(rf"\bb\.w\s+{PAINTER:x}\b", listing)):
+        raise ValueError("controller hook or stock tail branch did not assemble as expected")
+    result = []
+    for sections, name in ((("-j", ".head_hook"), "head-hook"), (("-j", ".text", "-j", ".rodata"), "head-title")):
+        binary = directory / f"{name}.bin"
+        command("arm-none-eabi-objcopy", "-O", "binary", *sections, elf, binary)
+        result.append(binary.read_bytes())
+    hook, shim = result
+    if len(hook) != len(ORIGINAL_CALL) or not 0 < len(shim) <= 0x08085000 - CAVE:
+        raise ValueError("controller hook or shim extends beyond its verified bounds")
+    target = None
+    if panel:
+        match = re.search(r"^([0-9a-f]+) <aprs_panel_paint>:", listing, re.MULTILINE)
+        if not match or not CAVE <= int(match[1], 16) < CAVE + len(shim):
+            raise ValueError("head panel callback was not linked into the audited payload")
+        target = int(match[1], 16) | 1
+    return hook, shim, target
+
+
+def extract(path):
+    raw, build, official = patcher.load_artifact(path)
+    return patcher.extract(raw, build, verify_hashes=official)
+
+
+def build(main_artifact, main_manifest, output, trigger, panel=False):
+    if main_artifact.resolve() == output.resolve():
+        raise ValueError("choose a different path for the combined image")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    hook, shim, target = assemble(output.parent, panel)
+    if not re.fullmatch(r"[0-9]\.[0-9]{2}-000", trigger):
+        raise ValueError("head version must have the stock regional suffix -000")
+    runtime = bytearray(RUNTIME_VERSION_STOCK)
+    runtime[0], runtime[8], runtime[12] = (ord(trigger[index]) for index in (0, 2, 3))
+    manifest = main_manifest.with_name(output.stem + ".toml")
+    entries = ((HOOK, ORIGINAL_CALL, hook, "payload", "call the APRS title shim"),
+               (CAVE, b"\xff" * len(shim), shim, "payload", "head rendering in verified controller cave"),
+               (VERSION, b"1.21-000", trigger.encode("ascii"), "install-trigger", "controller updater version"),
+               (RUNTIME_VERSION, RUNTIME_VERSION_STOCK, bytes(runtime), "payload", "controller startup serial version"))
+    if target is not None:
+        entries += ((PANEL_VECTOR, STOCK_PAGE.to_bytes(4, "little"), target.to_bytes(4, "little"),
+                     "payload", "use shared layout renderer for tagged Version pages"),)
+    with manifest.open("w") as file:
+        file.write(main_manifest.read_text())
+        for address, stock, replacement, role, reason in entries:
+            file.write(f'''\n[[patch]]
+image = "F_app"
+at = "{address:#010x}"
+expect = "{stock.hex(' ')}"
+replace = "{replacement.hex(' ')}"
+role = "{role}"
+reason = "{reason}"
+''')
+
+    (output.parent / "head-install-check.json").write_text(command(
+        sys.executable, ROOT / "tools/patcher.py", "install-check", STOCK, manifest))
+    # Compare the independently unpacked release to both of its inputs.
+    before = extract(main_artifact)
+    stock = extract(STOCK)
+    with TemporaryDirectory(dir=output.parent) as directory:
+        candidate = Path(directory) / output.name
+        report = patcher.build_artifact(STOCK, manifest, candidate)
+        head = audit(before, stock, extract(candidate), entries)
+        candidate.replace(output)
+
+    report["output"]["path"] = str(output)
+    output.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n")
+    (output.parent / "candidate-head.bin").write_bytes(head)
+    (output.parent / "head-diff.json").write_text(json.dumps({
+        "unchanged_images": sorted(name for name in before.plaintext if name != "F_app"),
+        "head_boot_and_trailer_identical": True,
+        "head_patches": [{"address": hex(address), "size": len(replacement), "reason": reason}
+                         for address, _old, replacement, _role, reason in entries],
+        "sha256": patcher.sha256(output.read_bytes()),
+    }, indent=2) + "\n")
+
+
+def audit(before, stock, after, entries):
+    for name, body in before.plaintext.items():
+        if name != "F_app" and body != after.plaintext[name]:
+            raise ValueError(f"combined release changed unrelated image {name}")
+    if before.plaintext["F_app"] != stock.plaintext["F_app"]:
+        raise ValueError("MAIN input must contain the stock controller")
+    head = after.plaintext["F_app"]
+    expected = bytearray(stock.plaintext["F_app"])
+    for address, _old, replacement, _role, _reason in entries:
+        offset = address - BASE
+        expected[offset:offset + len(replacement)] = replacement
+    stock_head = stock.plaintext["F_app"]
+    if (head != expected or head[:0x4000] != stock_head[:0x4000] or
+            head[TRAILER:] != stock_head[TRAILER:]):
+        raise ValueError("controller differs outside the audited patch, or recovery data changed")
+    return head
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("main_artifact", type=Path)
+    parser.add_argument("main_manifest", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--head-trigger", required=True)
+    parser.add_argument("--panel", action="store_true", help="add dashboard, list, detail and editor rendering")
+    args = parser.parse_args()
+    build(args.main_artifact.resolve(), args.main_manifest.resolve(), args.output.resolve(), args.head_trigger, args.panel)
+
+
+if __name__ == "__main__":
+    main()

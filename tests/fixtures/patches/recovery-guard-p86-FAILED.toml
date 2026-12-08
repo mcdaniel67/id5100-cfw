@@ -1,0 +1,60 @@
+# Historical regression fixture; not a supported install manifest.
+schema = 1
+name = "recovery-guard-ni7o-1.24"
+description = """
+The ID-5100's PTT+PF3 (notes/BOOT-BLOCK.md). Reset enters the app through
+the descriptor word 0xFFF0047C. This build points that word at a 37-byte
+guard in the last unit of cave A. Hold MIC_PTT (P86) through power-on and the
+guard jumps to Reset's own boot-server path (0xFFFFC66E), so the stock
+updater can reflash MAIN even when a later patch hangs the app. Released, it
+goes straight to the stock entry 0xFFF024D3.
+
+Every later feature manifest should carry the same two guard patches, so the
+escape hatch survives each install.
+
+The install trigger is 1.24-E00, which differs from stock 1.22 and the
+installed 1.23. This one build replaces the staged visible-ni7o-main-1.24.
+The two NI7O text markers are kept so the version page shows which image is
+running.
+"""
+base_sha256 = "081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f"
+
+[[patch]]
+image = "M_app"
+at = "0xf00480"
+expect = "31 2e 32 32 2d 45 30 30"
+replace = "31 2e 32 34 2d 45 30 30"
+role = "install-trigger"
+reason = "complete MAIN version field: differs from stock 1.22 and the installed 1.23"
+
+[[patch]]
+image = "M_app"
+at = "0xffffbe00"
+file = "../../../target/guard/build/recovery_guard.bin"
+sha256 = "030b90deb05d45a965f47b1b4f5e1e8dd29506c44f5b1246a61d465999fae8ec"
+role = "cave-payload"
+reason = "recovery guard, last 256-byte unit of cave A (verify_guard.py pins every instruction)"
+
+[[patch]]
+image = "M_app"
+at = "0xfff0047c"
+expect = "ff f0 24 d3"
+replace = "ff ff be 00"
+role = "handler-vector"
+reason = "boot descriptor slot +0x7C, read only by Reset at 0xFFFFC68A: app entry -> guard"
+
+[[patch]]
+image = "M_app"
+at = "0xfca6e3"
+expect = "31 2e 32 32"
+replace = "4e 49 37 4f"
+role = "payload"
+reason = "front-panel version page: FUN_fff0375b copies these 4 bytes after 'CPU M '"
+
+[[patch]]
+image = "M_app"
+at = "0xf004d2"
+expect = "20 20 20 20 20 20 20 20 20"
+replace = "20 4e 49 37 4f 20 20 20 20"
+role = "payload"
+reason = "build banner marker"

@@ -1,0 +1,17 @@
+# Historical regression fixture; not a supported install manifest.
+schema = 1
+name = "main-version-1.23-e00"
+description = """
+Change only MAIN's compared identity version from stock E8 1.22-E00 to
+1.23-E00. A radio reporting stock E8 therefore selects MAIN for an upgrade.
+There is no feature payload in this manifest.
+"""
+base_sha256 = "081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f"
+
+[[patch]]
+image = "M_app"
+at = "0xf00480"
+expect = "31 2e 32 32 2d 45 30 30"
+replace = "31 2e 32 33 2d 45 30 30"
+role = "install-trigger"
+reason = "complete MAIN version field: force exactly the MAIN E8 install cycle"
