@@ -37,9 +37,20 @@ Procedure and receipts: [publishing guide](../docs/PUBLISHING.md).
 
 ## B. Bench session (owner present)
 
-- [ ] Read the MAIN watchdog registers live: is it a reset watchdog at runtime?
-- [ ] Hang-while-keyed test into a dummy load (**needs TX authorization**):
-      does anything outside our foreground code release TX?
+Static prediction: the WDT is not running at runtime, so a hung main loop
+would hold TX ([FIRMWARE-ARCH](FIRMWARE-ARCH.md#64-timers-and-tasks)).
+Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
+`work/hangtest/`). Radio at Home, APRS disarmed, no other module loaded.
+
+- [ ] `hang_bench.py watchdog` (read-only): is it a reset watchdog at runtime?
+- [ ] `dbg.py load target/modules/build/hangtest.bin`, then
+      `hang_bench.py spin --units 8` (no RF): calibrates seconds per unit and
+      shows whether a hang resets the radio.
+- [ ] Hang-while-keyed into a dummy load (**needs TX authorization**):
+      `hang_bench.py keyed --units <~3 s> --dummy-load --authorized-by <owner>`.
+      Watch the TX indicator or wattmeter for the whole gap. `txpath_after`
+      still `C0` with no reset means nothing released TX. The module releases
+      afterwards; `hang_bench.py release` or a power cycle if anything sticks.
 - [ ] Non-TX daily-use checks: Menu, OK, Apply, Back, stock Version, RMU1
       load/unload, editor cancel, boot/reset, GPS loss and recovery.
 

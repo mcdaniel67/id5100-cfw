@@ -406,7 +406,14 @@ MIC_PTT (P86) ─► FFF39DFC ─► FFF44506 ─► 0x11FF0 |= 0x02
 
 ### 6.4 Timers and tasks
 
-* No CMT references at all: periodic work uses **TPU** channels and the WDT.
+* No CMT references at all: periodic work uses **TPU** channels.
+* **WDT is a reset tool, not a hang guard (static).** The app writes the WDT
+  (`TCSR` `0x88028`, `RSTCSR` `0x8802A`) only at the startup gate
+  (`FFF62F40`, clear `RSTCSR`) and in the deliberate reset routine
+  `FFF6438C` (interrupts off, `TCSR = FF` watchdog mode, `TCNT = FE`,
+  `RSTE`, then spin until reset). No periodic kick exists, so the timer is
+  expected off at runtime and a hung main loop would not reset MAIN. Live
+  confirmation: `tools/hang_bench.py watchdog`.
 * `TPU8` (`0x881A0`, `TGRA 0x881A8 = 379`) = DAC sample clock (§6.2a).
 * `TPU3` (`0x88140` block, `TGRA 0x88148 = 0xBD`) is the eight-sample refill
   timer; its TGI3A handler is `0xFFF2451B` through slot `0xFFF001E8`.

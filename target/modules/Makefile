@@ -8,7 +8,7 @@ CFLAGS := -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin \
 	-fno-pic -fno-pie -fdata-sections -ffunction-sections \
 	-Wall -Wextra -Werror -std=c99
 LDFLAGS := -nostdlib -Wl,-T,module.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments
-MODULES := status hello chaos tetris gps txprobe aprsdry rxsnoop aprs aprstx aprsrx
+MODULES := status hello chaos tetris gps txprobe hangtest aprsdry rxsnoop aprs aprstx aprsrx
 
 # aprsrx is the only module with a per-sample hot loop, so its demodulator is
 # compiled separately and can take its own optimisation level. The 4 KB
@@ -58,7 +58,7 @@ $(BUILD)/aprsrx.elf: $(BUILD)/aprsrx.o $(BUILD)/aprsrx-afsk.o module.ld
 
 $(BUILD)/%.bin: $(BUILD)/%.elf
 	$(OBJCOPY) -I elf32-rx-be-ns -O binary $< $@
-	@$(NM) $< | grep -E ' (_page|_header|__mod_end|_?no_fix_policy)$$'
+	@$(NM) $< | grep -E ' (_page|_header|__mod_end|_?no_fix_policy|_hangtest_[a-z_]+)$$'
 
 # Each module's page() for 200k frames under ASan/UBSan, guard bytes around the page.
 HOSTCC := cc -std=c99 -Wall -Wextra -Werror -O1 -fsanitize=address,undefined \
@@ -71,6 +71,7 @@ check: all
 	done
 	@$(HOSTCC) test_gps.c gps/gps.c -o $(BUILD)/test_gps_rows && echo -n "gps rows: " && $(BUILD)/test_gps_rows
 	@$(HOSTCC) test_aprstx.c -o $(BUILD)/test_aprstx_fsm && $(BUILD)/test_aprstx_fsm
+	@$(HOSTCC) test_hangtest.c -o $(BUILD)/test_hangtest && $(BUILD)/test_hangtest
 	@$(HOSTCC) acars/test_view.c acars/view.c ../ui/layout.c -o $(BUILD)/test_acars_view && $(BUILD)/test_acars_view
 	@cc -std=c99 -D_DEFAULT_SOURCE -Wall -Wextra -Werror -O2 -fsanitize=address,undefined test_aprsrx.c aprsrx/afsk.c -lm -o $(BUILD)/test_aprsrx && $(BUILD)/test_aprsrx
 
