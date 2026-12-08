@@ -21,8 +21,8 @@ firmware research, not an Icom product.
 
 **The radio sends its measured GPS position over RF to APRS-IS and receives
 APRS without an external TNC.** The owner’s bench radio is running **MAIN
-1.58-E00 and CONTROLLER 1.25-000**, with an APRS entry on the home screen
-and a dedicated APRS layout.
+1.59-E00** with the stock head, with an APRS entry on the home screen and a
+dedicated APRS layout (head build 1.25 adds the panel layout).
 
 This repository contains original source, patch descriptions, tests and research
 notes. **Bring your own official E8 updater EXE** as the source of stock bytes;
@@ -58,6 +58,7 @@ release qualification: [status and limits](notes/STATUS.md).
 | Contribute or run tests without a radio | [Contributing](CONTRIBUTING.md) |
 | Technical addresses, hooks and RAM | [Architecture map](OVERVIEW.md) |
 | Current work and nice-to-haves | [Roadmap](notes/ROADMAP.md) |
+| ESP32 Bluetooth board for the UT-133 socket (design conjecture) | [UT-133 replacement](hardware/ut133-esp32/README.md) |
 | Research and implementation evidence | [Notes index](notes/README.md) |
 | Current manifest versus regression fixtures | [Patches](patches/README.md) |
 | Push rules for this public repo | [Publishing](docs/PUBLISHING.md) |

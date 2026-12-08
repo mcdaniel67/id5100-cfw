@@ -105,8 +105,9 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
    messages, ACK/retry, QSY and KISS. [Comparison](APRS-UI.md#feature-comparison)
 6. Phone link: an ESP32 on the DATA jack as a BLE KISS bridge, RX-only first.
    Needs debug/KISS sharing on SCI5 and, for TX, validation and rate limits
-   on phone-supplied frames. The stock UT-133 slot goes through the head and
-   waits for head recovery.
+   on phone-supplied frames. The UT-133 socket's UART is MAIN SCI6, not the
+   head: an ESP32 board there is designed in
+   [hardware/ut133-esp32](../hardware/ut133-esp32/README.md) (conjecture).
 
 Out of scope: replacing stock MAIN firmware. The RF chain, per-unit
 calibration and the licensed vocoder are unmapped and would need full RF
