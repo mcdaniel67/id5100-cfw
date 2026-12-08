@@ -99,6 +99,8 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
 3. A second RMU1 app on the shared input and layout API.
    [Module development](../docs/DEVELOPMENT.md)
 4. GPS speed, course and time for SmartBeaconing and stationary decay.
+   Coverage logging: `tools/coverage_log.py` (laptop, read-only) now; an
+   on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
 5. Own-packet-heard feedback, clearer data-band and mute controls; then
    messages, ACK/retry, QSY and KISS. [Comparison](APRS-UI.md#feature-comparison)
 6. Phone link: an ESP32 on the DATA jack as a BLE KISS bridge, RX-only first.

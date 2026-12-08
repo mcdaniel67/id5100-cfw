@@ -50,6 +50,19 @@ and `notes/HEAD-UI.md` (controller).
   nets and drives them directly. Treat "SUB CPU" as optional wiring, not as a
   live peer.
 
+## Receiver taps (service manual + live read)
+
+- RSSI is an analog input per band, converted by stock: band A `L_RSSI`
+  ball D7 = AN13 = `AD3.ADDRB` `0x880A2`; band B `R_RSSI` ball B4 = AN2 =
+  `AD0.ADDRC` `0x88044`. Live on 1.59 (2026-12-08): band A 124–137 raw into a
+  dummy load, updating; band B ~0 while idle. Raw 10-bit, uncalibrated.
+  `tools/coverage_log.py` logs it with the GPS fix to CSV/KML (read-only).
+- AN14 (`TEMP`) read 607; AN10 is `IDET` (TX current).
+- 2nd IF is 450 kHz on both bands, through external ceramic filters FI103
+  (FM) / FI102 (FM-N, DV) around the IF IC (band A IC121); AM uses the IF
+  IC's detector, selected by IC119 via `L_AMC`/`R_AMC`. An SSB receiver would
+  need a hardware tap at the filter output; TX is FM-only by design.
+
 ## TODO
 
 - Identify the DSP part from the main-unit schematic (sheet 3/10, 8/10).
