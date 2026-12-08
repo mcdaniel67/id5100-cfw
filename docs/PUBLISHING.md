@@ -68,21 +68,22 @@ tests, one capture-class skip; UI, platform, service and lifecycle host suites
 passed. This exercises the same source-only commands as GitHub Actions.
 Full logs remain private under `work/` or the owner workspace, not GitHub.
 
-The no-history source snapshot is intentional. Owner selected **private**
+The no-history source snapshot is intentional. Owner selected
 `mcdaniel67/id5100-cfw` and the **MIT** license for original project material.
-The initial source-only root is `f7c8b3e`; full research history remains local
-at `archive/research-history-prepublication`. Only `main` was pushed.
+It was first published private, then made **public**. Before that change the
+private history was squashed to a single root commit; full research history
+and the pre-squash commits remain local only. Only `main` was pushed.
 
 ## Verified GitHub publication
 
 - Repository: [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw).
-- API confirms **PRIVATE**, non-empty, default branch `main`, MIT license.
-- Initial published head `bb216dbb3968eb471aaf3d0d30dc14b74472d05e` matched the
-  local head at push. Subsequent documentation receipts are ordinary commits.
-- Remote branch listing contains only `main`; no research archive was pushed.
-- [Initial GitHub Actions run](https://github.com/mcdaniel67/id5100-cfw/actions/runs/47423960947)
-  completed **successfully**: exact tree/history hygiene, Python suites, seven
-  sanitized UI programs, platform/service/lifecycle host suites.
+- API confirms **PUBLIC**, default branch `main`, MIT license.
+- `main` starts at one squashed source root; later changes are ordinary
+  commits. `check_repo.py --revision HEAD --history` passed on that root.
+- Remote branch listing contains only `main`, with no tags, releases or
+  Actions artifacts; no research archive was pushed.
+- Host CI covers exact tree/history hygiene, Python suites, seven sanitized
+  UI programs and platform/service/lifecycle host suites.
 - Initial push was rejected because the CLI OAuth login lacked `workflow`
   scope. Owner completed GitHub device authorization; retry succeeded without
   removing CI. Repository-local HTTPS credential helper uses `gh`; no token

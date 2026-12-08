@@ -10,7 +10,7 @@ radio is re-qualified once.
 
 ## Completed: clean source publication
 
-Private repository [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw),
+Public repository [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw),
 MIT for original material, source-only history, host CI passing.
 Procedure and receipts: [publishing guide](../docs/PUBLISHING.md).
 

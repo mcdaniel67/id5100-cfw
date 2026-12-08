@@ -74,7 +74,7 @@ Fresh source-only checkouts skip vendor- and toolchain-dependent tests; use
 
 ## Source publication
 
-The cleaned source tree is published privately at
+The cleaned source tree is public at
 [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw), under MIT for
 original project material. Source-only history and remote host CI passed;
 [publication receipt](../docs/PUBLISHING.md). Vendor binaries/captures and
@@ -97,7 +97,7 @@ release or close the device gaps below.
 - Native head updates are verified on the bench radio. The independent
   debug board still needs under-reset attach, matching backups, and a
   restore drill. The updater rollback has emulator evidence. [Head recovery](HEAD-UI.md)
-- Private source publication and general-use firmware release are separate
+- Public source publication and general-use firmware release are separate
   gates. No firmware/updater artifact is distributed by this repository.
 
 Evidence details: [pending runner](APRS-SERVICE.md),

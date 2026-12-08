@@ -7,6 +7,12 @@ This is still what I'd consider beta software. I have a nice UI for APRS and sen
 
 I'm debating about what other features would be nice to open up. I'm thinking some sort of ESP32 based bluetooth chip could open some interesting possibilities?
 
+> **Warning:** this is experimental firmware. A bad flash or interrupted write
+> can leave the radio unusable until recovered. Before installing, keep the
+> official updater, know how to enter QUICK update mode, and read the
+> [recovery section](docs/INSTALL.md#stock-restore-and-limits). The head
+> (CONTROLLER) has no qualified recovery path.
+
 # And now for our feature presentation...
 
 Native analog APRS for the Icom ID-5100, using Icom's firmware as the driver
@@ -37,10 +43,11 @@ distributed here.
 - RX pauses for TX and resumes after release; serial debug, guarded patching
   and a historically demonstrated MAIN stock-restore path support development.
 
-Owner-provided APRS-IS evidence includes `NI7O-9>AP5100` through
-`W7ACC-10` on 1.42, plus live 1.43 GPS/RX/local-TX state and owner UI feedback.
-That establishes an owner-operated proof of concept, not general release
-qualification. [Current status and limits](notes/STATUS.md).
+RF-to-APRS-IS delivery was confirmed on 1.42 (`NI7O-9>AP5100` heard by
+`W7ACC-10`), with a 1.43 run of 32 local bursts and 447 received frames.
+Later builds through 1.58 changed the UI and platform and have bench and
+install evidence, not a fresh APRS-IS capture. This is an owner-operated
+proof of concept, not general release qualification. [Current status and limits](notes/STATUS.md).
 
 The installed build supports station settings, Beacon Now, and Last Heard.
 One interval save has passed a reboot test. MAIN modules share dashboard,
