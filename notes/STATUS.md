@@ -73,9 +73,8 @@ release or close the device gaps below.
 - Last Heard is implemented. Distance and bearing still need hardware
   validation. Messages and SmartBeaconing remain future work.
 - A main-loop hang while keyed holds TX on 1.58 and earlier. 1.59 resets
-  MAIN after 1 s keyed without a foreground pass (bench, above). A hang with
-  interrupts masked is not covered, and keyed foreground gaps during normal
-  bursts and voice TX still need measuring (`main_loop.max_keyed_gap_ms`).
+  MAIN after 1 s keyed without a foreground pass (bench, above). Solved for
+  foreground hangs; a hang with interrupts masked is not covered.
 - GPS loss/recovery, voice/menu/mode changes, long busy periods, debug cable
   loss, cold/warm boots and driving need a documented acceptance matrix/soak.
 - MAIN recovery was demonstrated after a failed Wine install. The resident

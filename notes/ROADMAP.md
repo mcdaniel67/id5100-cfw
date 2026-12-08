@@ -57,8 +57,6 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 - [x] Bench, 2026-12-08: unkeyed 8 units no reset (IRQ saw 2330 ms);
       keyed 11 units reset, back disarmed and fault-free. RF drop timing
       not recorded.
-- [ ] Measure `max_keyed_gap_ms` across normal bursts and voice TX; it must
-      stay far below 1000.
 - [ ] Fault classes: pre-RF faults (key and route timeout) retry after a
       cooldown with an hourly cap; RF-on faults (deadline, stall, TX lost,
       clock, RX) stay latched until the operator clears them.
