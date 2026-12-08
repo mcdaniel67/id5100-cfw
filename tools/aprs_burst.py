@@ -73,12 +73,12 @@ def main():
     receipt_path = ROOT / f'work/beacon/{prefix}-result.json'
     if capture.exists() or receipt_path.exists():
         raise SystemExit('capture/receipt already exists; use a new prefix')
-    owner = subprocess.run(['fuser', '/dev/ttyUSB0'], capture_output=True, text=True)
+    owner = subprocess.run(['fuser', dbg.update_probe.DEFAULT_PORT], capture_output=True, text=True)
     if owner.returncode != 1:
         raise SystemExit('serial port occupied or ownership check failed: ' + owner.stdout + owner.stderr)
 
     class PortArgs:
-        port = '/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0'
+        port = dbg.update_probe.DEFAULT_PORT
         baud = 9600
 
     receipt = {

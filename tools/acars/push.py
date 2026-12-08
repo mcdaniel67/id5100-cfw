@@ -138,7 +138,7 @@ def main(argv=None) -> int:
     ap.add_argument("--elf", help="acars.elf from the module build (finds _acars_box)")
     ap.add_argument("--box", help="box address instead of --elf, e.g. 0x1d69c")
     ap.add_argument("--nm", default=os.path.expanduser("~/rx/bin/rx-elf-nm"))
-    ap.add_argument("--port", default="/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0")
+    ap.add_argument("--port", default=None, help="serial port (default: $ID5100_PORT or the RTS05 cable)")
     ap.add_argument("--baud", type=int)
     ap.add_argument("--selftest", action="store_true", help="send three labelled SELFTEST entries")
     ap.add_argument("--dry-run", action="store_true", help="print the writes, open no port")

@@ -49,7 +49,7 @@ TEST_RECORD = bytes.fromhex("2f4d884e7a4fb05700000fa0")
 
 
 class Port:
-    port = "/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0"
+    port = dbg.update_probe.DEFAULT_PORT
     baud = 9600
 
 

@@ -76,7 +76,7 @@ def read_frame(p, base: int, slot: int) -> tuple[int, bytes]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--port", default="/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0")
+    ap.add_argument("--port", default=None, help="serial port (default: $ID5100_PORT or the RTS05 cable)")
     ap.add_argument("--baud", type=int, default=0)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")

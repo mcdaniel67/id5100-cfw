@@ -60,7 +60,7 @@ def packet_status(p,syms):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--port',default='/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0')
+    ap.add_argument('--port',default=None)
     ap.add_argument('--baud',type=int)
     sub=ap.add_subparsers(dest='command',required=True)
     sub.add_parser('load'); sub.add_parser('status'); sub.add_parser('stage')
@@ -72,6 +72,7 @@ def main():
     exp=sub.add_parser('export'); exp.add_argument('output',type=Path)
     kiss=sub.add_parser('kiss'); kiss.add_argument('output',type=Path)
     args=ap.parse_args()
+    args.port=args.port or dbg.update_probe.DEFAULT_PORT
     owner=subprocess.run(['fuser',args.port],capture_output=True,text=True)
     if owner.returncode!=1: raise SystemExit('Serial port occupied or ownership check failed: '+owner.stdout+owner.stderr)
     syms=symbols(); image=(BUILD/'aprs.bin').read_bytes(); p=dbg.open_port(args)

@@ -14,7 +14,7 @@ import dbg
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--port", default="/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0")
+    ap.add_argument("--port", default=None)
     ap.add_argument("command", choices=("status", "arm", "disarm", "beacon"), default="status", nargs="?")
     a = ap.parse_args()
     p = dbg.open_port(SimpleNamespace(port=a.port, baud=None))

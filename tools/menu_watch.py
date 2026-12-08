@@ -42,14 +42,14 @@ def text(b: bytes) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--port", default="/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0")
+    ap.add_argument("--port", default=None)
     ap.add_argument("--baud", type=int, default=153600)
     ap.add_argument("--seconds", type=float, default=300)
     ap.add_argument("--items", type=int, default=40, help="list entries to decode")
     ap.add_argument("--log", type=Path)
     a = ap.parse_args(argv)
     desc = descriptors()
-    port = dbg.Port(a.port, a.baud)
+    port = dbg.Port(a.port or dbg.update_probe.DEFAULT_PORT, a.baud)
     port.learn_version(port.request("P", timeout=0.4, tries=3))
     log = a.log.open("a") if a.log else None
 

@@ -8,7 +8,7 @@ identity block (four 8-byte versions, wire order MAIN, SUB, CONTROLLER, DSP).
 It never sends `34 84 00`, so no CPU is ever selected and no loader is sent.
 
     tools/update_probe.py
-    tools/update_probe.py --port /dev/ttyUSB0
+    tools/update_probe.py --port /dev/ttyUSB0   # or set ID5100_PORT
 
 Identity `X.XX-EXX …` = the boot server (signature missing); real versions =
 the app's listener. notes/BOOT-BLOCK.md, notes/INSTALL-PATH.md.
@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import glob
 import os
 import select
 import struct
@@ -24,7 +25,17 @@ import sys
 import termios
 import time
 
-DEFAULT_PORT = "/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0"
+
+
+def default_port() -> str:
+    """$ID5100_PORT, else the only RT Systems RTS05 cable, else /dev/ttyUSB0."""
+    if os.environ.get("ID5100_PORT"):
+        return os.environ["ID5100_PORT"]
+    cables = sorted(glob.glob("/dev/serial/by-id/*RTS05*"))
+    return cables[0] if len(cables) == 1 else "/dev/ttyUSB0"
+
+
+DEFAULT_PORT = default_port()
 
 
 def open_port(path: str) -> int:

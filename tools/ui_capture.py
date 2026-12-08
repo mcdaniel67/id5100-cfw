@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dbg  # noqa: E402
 
 SCHEMA = 1
-DEFAULT_PORT = "/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0"
+from update_probe import DEFAULT_PORT
 DEFAULT_OUTPUT = "work/ui-capture.jsonl"
 MAX_SAMPLES = 1000
 

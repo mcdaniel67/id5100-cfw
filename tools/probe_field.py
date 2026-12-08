@@ -42,7 +42,7 @@ WINDOWS = (
 
 def sample(name: str, baud: int) -> int:
     class Args:
-        port = "/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0"
+        port = dbg.update_probe.DEFAULT_PORT
     Args.baud = baud
     STORAGE.mkdir(parents=True, exist_ok=True)
     path = STORAGE / f"{name}.json"
@@ -108,7 +108,7 @@ def main() -> int:
     d.add_argument("first")
     d.add_argument("second")
     args = ap.parse_args()
-    owner = subprocess.run(["fuser", "/dev/ttyUSB0"], capture_output=True, text=True)
+    owner = subprocess.run(["fuser", dbg.update_probe.DEFAULT_PORT], capture_output=True, text=True)
     if owner.returncode != 1:
         raise SystemExit("serial port occupied: " + owner.stdout + owner.stderr)
     return sample(args.name, args.baud) if args.cmd == "sample" else diff(args.first, args.second)

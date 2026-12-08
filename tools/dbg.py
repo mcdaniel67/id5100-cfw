@@ -39,6 +39,11 @@ import termios
 import time
 from pathlib import Path
 
+try:
+    import update_probe
+except ImportError:  # imported as tools.dbg
+    from . import update_probe
+
 PREFIX = b"\xfe\xfe\x7e\x7e"
 BAUDS = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
          38400: termios.B38400}
@@ -284,6 +289,8 @@ def hexdump(addr: int, data: bytes) -> str:
 
 
 def open_port(a) -> Port:
+    if not getattr(a, "port", None):
+        a.port = update_probe.DEFAULT_PORT
     if a.baud:
         p = Port(a.port, a.baud)
         p.learn_version(p.request("P", timeout=0.4, tries=2))
@@ -301,7 +308,7 @@ def open_port(a) -> Port:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--port", default="/dev/serial/by-id/usb-RT_Systems_RTS05_Radio_Cable_RT63SY92-if00-port0")
+    ap.add_argument("--port", default=update_probe.DEFAULT_PORT)
     ap.add_argument("--baud", type=int, help="skip auto-detect (4800-153600)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("ping")

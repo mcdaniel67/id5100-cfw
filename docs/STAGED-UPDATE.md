@@ -22,7 +22,7 @@ records; it ignores the new settings implementation.
 Owner enters QUICK+power update mode, then runs:
 
 ```sh
-WINEPREFIX=/home/kyle/.wine-rtsystems wine work/releases/ui-1.44/platform-integrated-1.44.exe
+WINEPREFIX="$HOME/.wine-rtsystems" wine work/releases/ui-1.44/platform-integrated-1.44.exe
 ```
 
 After reboot verify debug ping/version and boot-disarmed state. Open APRS with
@@ -50,7 +50,7 @@ FCU cleanup fails. Boot never restores AUTO armed state.
 Enter QUICK+power update mode and run:
 
 ```sh
-WINEPREFIX=/home/kyle/.wine-rtsystems wine work/releases/known-good-1.43/platform-integrated-1.43.exe
+WINEPREFIX="$HOME/.wine-rtsystems" wine work/releases/known-good-1.43/platform-integrated-1.43.exe
 ```
 
 Installer MAIN selection is checked offline for both upgrade and downgrade.
