@@ -10,6 +10,7 @@
 Load the module first (radio at Home, APRS disarmed, no other module):
   make -C target/modules && python3 tools/dbg.py load target/modules/build/hangtest.bin
 
+On 1.59+ a keyed hang of 1 s or more should end in a dead-man reset.
 The debug link is serviced from the main loop, so it is silent while the module
 spins; the silent gap is the hang duration. A gap followed by a cleared module
 pointer means the radio reset instead. Receipts go to work/hangtest/.

@@ -412,8 +412,10 @@ MIC_PTT (P86) ─► FFF39DFC ─► FFF44506 ─► 0x11FF0 |= 0x02
   (`FFF62F40`, clear `RSTCSR`) and in the deliberate reset routine
   `FFF6438C` (interrupts off, `TCSR = FF` watchdog mode, `TCNT = FE`,
   `RSTE`, then spin until reset). No periodic kick exists, so the timer is
-  expected off at runtime and a hung main loop would not reset MAIN. Live
-  confirmation: `tools/hang_bench.py watchdog`.
+  expected off at runtime and a hung main loop would not reset MAIN.
+  Confirmed live on 1.58 (TCSR `18`, TCNT static; a 3.22 s keyed hang held
+  TX with no reset). The 1.59 dead-man reuses the reset sequence from the
+  CMT0 IRQ.
 * `TPU8` (`0x881A0`, `TGRA 0x881A8 = 379`) = DAC sample clock (§6.2a).
 * `TPU3` (`0x88140` block, `TGRA 0x88148 = 0xBD`) is the eight-sample refill
   timer; its TGI3A handler is `0xFFF2451B` through slot `0xFFF001E8`.

@@ -52,6 +52,8 @@ Keep this map current; build-specific receipts belong in their topic notes.
   `10` UI input. Scheduler site `FFF63E2A` must stay stock (boot hang).
 - `target/service`: receiver + timed TX + CMT0 clock + UI, one coordinator.
   CMT0 100 Hz / 10 ms source; warm-reset ownership recovery is implemented.
+  Dead-man in the CMT0 IRQ: keyed (`12422` bit7 or `11FDD`) with no
+  foreground pass for 1 s forces the watchdog reset (needs interrupts on).
 - `build_integrated.py --trigger <8-byte-version>` rebuilds service/platform,
   regenerates integrated manifest, creates owner-local updater. Independent
   `audit_integrated.py` checks protected/other images, five hooks/APIs, actual
@@ -67,7 +69,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 | `1C260..1C27F` | Debug watchdog DLK1, 32 B |
 | `1C2F0`, `1C300` | Baud parameter, diagnostic tick count |
 | `1C310..1C35F` | RUN1 timed rev 4, 80 B; pending timestamps and wait reason |
-| `1C360`, `1C380` | Service coordinator, qualified clock state |
+| `1C360`, `1C380` | Service coordinator, qualified clock state, dead-man ticks at +14 |
 | `1C3A0..1C3C3` | UIV1 36 B; input/ownership and suspension diagnostics |
 | `1C3F0`, `1C3F4`, `1C3F8` | SVC1 cookie, clock start flag, explicit A/D command |
 | `1C400`, `1C440`, `1C450` | TX state, ignored legacy command, APIX record |

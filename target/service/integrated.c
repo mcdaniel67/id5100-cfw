@@ -88,6 +88,7 @@ void integrated_tick(void)
 {
     if (rd32(PLAT_POOL) != PLAT_MAGIC || COOKIE != 0x53564331u) return;
     if (!CLOCK_STARTED) { CLOCK_STARTED = aprs_clock_start() ? 1 : 2; }
+    aprs_clock_heartbeat();
     aprs_service_step(SERVICE);
     {
         uint32_t now;

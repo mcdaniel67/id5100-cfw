@@ -9,7 +9,7 @@ Older text is in Git history, not an archive folder.
 
 | Component | Note | Still to qualify on hardware |
 |---|---|---|
-| Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; ISR dead-man |
+| Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; dead-man bench test |
 | Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
 | Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
 | Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and driving |

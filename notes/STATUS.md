@@ -6,18 +6,25 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.58-E00 and CONTROLLER 1.25-000** with NI7O4
-debug at 9600 baud. APRS opens from F3. APRS and RMU1 modules share the
-dashboard, list, detail and editor layouts. The head preserves the stock
-right-side controls and adds Menu, OK or Apply where the current page
-advertises an action. The owner reported the new layout feels smooth.
-The individual confirmation and Back paths still need a recorded panel test.
+The bench radio runs **MAIN 1.58-E00 with the stock CONTROLLER 1.21-000**
+and NI7O4 debug at 9600 baud. On 2026-12-08 it was found on MAIN 1.36-E00
+(NI7O2) and installed from physical QUICK with the native writer: 3,415
+frames and the closing sum acknowledged, 0 protected blocks, readback matched
+34,560 bytes, disarmed and fault-free after reboot. APRS opens from F3.
 
-Both CPUs were installed with the native Linux tools. MAIN readback matched
-34,560 bytes, covering changed and reference blocks. The head acknowledged
-128 comparisons, 4,129 writes and the checksum, then returned `EXIT`. Both
-versions held after the normal reboot. The previous MAIN 1.57 and head 1.24
-pair is pinned as the rollback ([rollback](../docs/INSTALL.md#rollback)).
+The 1.58 MAIN plus 1.25 head pair (panel layout, Menu/OK/Apply controls) was
+installed on this radio earlier with both native tools; the head is not on it
+now. The previous MAIN 1.57 and head 1.24 pair is pinned as the rollback
+([rollback](../docs/INSTALL.md#rollback)). The individual confirmation and
+Back paths still need a recorded panel test.
+
+**Foreground hang, 1.58 (2026-12-08):** the MAIN watchdog is off at runtime
+(TCSR `18`, TCNT static). A 2.32 s unkeyed main-loop hang did not reset the
+radio. An owner-authorized keyed hang (144.390, low power, dummy load) held
+the main loop 3.22 s with no reset; the stock TX path (`12422`=`C0`) and
+request (`11FF0`=`40`) were unchanged afterwards, and the module's release
+cleared them. RAM evidence only; the RF indicator was not recorded. Receipts:
+`work/hangtest/20261208-*`. 1.59 adds the dead-man (roadmap C).
 
 ## Operating evidence
 
@@ -57,8 +64,10 @@ release or close the device gaps below.
   Both-band busy inhibition can block on the other band.
 - Last Heard is implemented. Distance and bearing still need hardware
   validation. Messages and SmartBeaconing remain future work.
-- No ISR dead-man yet: whether anything releases TX if foreground code hangs
-  while keyed is untested (roadmap B/C). Do not leave AUTO armed unattended.
+- A main-loop hang while keyed holds TX on 1.58 (bench, above); nothing in
+  stock releases it. Do not leave AUTO armed unattended before the 1.59
+  dead-man has passed its bench test. The dead-man needs interrupts enabled;
+  a hang with interrupts masked stays uncovered.
 - GPS loss/recovery, voice/menu/mode changes, long busy periods, debug cable
   loss, cold/warm boots and driving need a documented acceptance matrix/soak.
 - MAIN recovery was demonstrated after a failed Wine install. The resident

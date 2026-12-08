@@ -57,6 +57,11 @@ def main():
             report["rx"] = dict(state=rx[5], fault=rx[7],
                                 frames=int.from_bytes(rx[44:48], "big"),
                                 overruns=int.from_bytes(rx[16:20], "big"))
+        clock = dbg.peek(p, 0x1c380, 26)
+        if clock[:4] == b"CLK1" and version >= "1.59":     # dead-man fields (service/clock.h)
+            def ticks(offset): return int.from_bytes(clock[offset:offset+2], "big") * 10
+            report["main_loop"] = dict(since_pass_ms=ticks(20), max_gap_ms=ticks(22),
+                                       max_keyed_gap_ms=ticks(24), deadman_ms=1000)
         if dbg.peek(p,0x1c800,4)==b"SET1":
             cfg=dbg.peek(p,0x1c804,64)
             report["settings"]=dict(source=cfg[:7].split(b"\0")[0].decode("ascii","replace"),

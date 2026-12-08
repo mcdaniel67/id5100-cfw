@@ -20,6 +20,8 @@
 #define PRIORITY 2u
 #define POOL_ARM 0x1c000u
 #define POOL_MAGIC 0x4e49374fu
+#define TXPATH 0x12422u
+#define TXSEQ  0x11fddu
 
 #ifdef SERVICE_CLOCK_HOST_TEST
 extern uint8_t clock_test_ram[0x90000];
@@ -31,6 +33,8 @@ extern unsigned clock_test_vector_ok;
 static uint32_t lock(void) { return 0; }
 static void unlock(uint32_t psw) { (void)psw; }
 static int vector_ok(void) { return clock_test_vector_ok; }
+extern unsigned clock_test_resets;
+static void deadman_reset(void) { ++clock_test_resets; }
 #else
 #define R8(a)  (*(volatile uint8_t *)(a))
 #define R16(a) (*(volatile uint16_t *)(a))
@@ -51,6 +55,18 @@ static int vector_ok(void)
     /* Read only. Never modify the resident table or protected descriptor. */
     return R32(0xffffbfecu) == 0xfff00000u &&
            R32(0xfff00070u) == (uint32_t)&aprs_clock_irq;
+}
+static void deadman_reset(void) __attribute__((noreturn));
+static void deadman_reset(void)
+{
+    /* The hardware-proven watchdog one-shot from util/update-entry.c
+     * (TCSR=FF watchdog mode, TCNT=FE, RSTE), without its 8C289 update
+     * request, so the radio reboots normally. Stock FFF6438C does the same. */
+    __asm__ volatile("clrpsw i" ::: "memory");
+    R16(0x88028u) = 0xa5ffu;
+    R16(0x88028u) = 0x5afeu;
+    R16(0x8802au) = 0x5a5fu;
+    for (;;) { }
 }
 #endif
 
@@ -88,6 +104,9 @@ int aprs_clock_start(void)
     s->saved_priority = R8(IPR04);
     s->saved_select = R8(SEL028);
     s->module_was_stopped = R32(MSTPCRA) & MSTPA15;
+    s->since_heartbeat = 0;
+    s->max_gap = 0;
+    s->max_keyed_gap = 0;
     R32(MSTPCRA) &= ~MSTPA15;
     R16(CMCR0) = CONTROL;
     R16(CMCNT0) = 0;
@@ -104,8 +123,24 @@ int aprs_clock_start(void)
 
 void aprs_clock_irq(void)
 {
-    if (platform_ok() && STATE->magic == APRS_CLOCK_MAGIC)
-        STATE->ms += APRS_CLOCK_PERIOD_MS;
+    volatile struct aprs_clock_state *s = STATE;
+    unsigned gap, keyed;
+    if (!platform_ok() || s->magic != APRS_CLOCK_MAGIC) return;
+    s->ms += APRS_CLOCK_PERIOD_MS;
+    gap = s->since_heartbeat;
+    if (gap < 0xffffu) s->since_heartbeat = (uint16_t)++gap;
+    keyed = (R8(TXPATH) & 0x80u) || R8(TXSEQ);
+    if (gap > s->max_gap) s->max_gap = (uint16_t)gap;
+    if (keyed && gap > s->max_keyed_gap) s->max_keyed_gap = (uint16_t)gap;
+    /* A hung main loop holds the stock TX request (bench, 2026-12-08), and
+     * nothing in stock resets MAIN. Interrupts must still be enabled for this
+     * to run; a hang with interrupts masked is not covered. */
+    if (keyed && gap >= APRS_DEADMAN_TICKS) deadman_reset();
+}
+
+void aprs_clock_heartbeat(void)
+{
+    if (platform_ok() && STATE->magic == APRS_CLOCK_MAGIC) STATE->since_heartbeat = 0;
 }
 
 int aprs_clock_read(uint32_t *now_ms)

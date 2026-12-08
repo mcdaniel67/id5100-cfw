@@ -37,33 +37,33 @@ Procedure and receipts: [publishing guide](../docs/PUBLISHING.md).
 
 ## B. Bench session (owner present)
 
-Static prediction: the WDT is not running at runtime, so a hung main loop
-would hold TX ([FIRMWARE-ARCH](FIRMWARE-ARCH.md#64-timers-and-tasks)).
 Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 `work/hangtest/`). Radio at Home, APRS disarmed, no other module loaded.
 
-- [ ] `hang_bench.py watchdog` (read-only): is it a reset watchdog at runtime?
-- [ ] `dbg.py load target/modules/build/hangtest.bin`, then
-      `hang_bench.py spin --units 8` (no RF): calibrates seconds per unit and
-      shows whether a hang resets the radio.
-- [ ] Hang-while-keyed into a dummy load (**needs TX authorization**):
-      `hang_bench.py keyed --units <~3 s> --dummy-load --authorized-by <owner>`.
-      Watch the TX indicator or wattmeter for the whole gap. `txpath_after`
-      still `C0` with no reset means nothing released TX. The module releases
-      afterwards; `hang_bench.py release` or a power cycle if anything sticks.
+- [x] Watchdog (read-only), 2026-12-08: off at runtime (TCSR `18`, TCNT static).
+- [x] Unkeyed hang, 8 units: 2.32 s silent, no reset (~0.28 s per unit).
+- [x] Keyed hang, 11 units, 144.390 low into a dummy load (owner-authorized):
+      3.22 s, no reset, `12422`=`C0` and request `40` held across the hang;
+      released normally afterwards. RF indicator not recorded.
 - [ ] Non-TX daily-use checks: Menu, OK, Apply, Back, stock Version, RMU1
       load/unload, editor cancel, boot/reset, GPS loss and recovery.
 
 ## C. Build 1.59 (one bench cycle)
 
-- [ ] ISR dead-man that drops TX when the foreground heartbeat stops, unless
-      session B proves stock already covers a hang.
+- [x] Dead-man (source, host-tested): the CMT0 IRQ counts 10 ms ticks since
+      the last foreground pass; keyed (`12422` bit 7 or `11FDD`) for 1 s
+      without a pass forces the proven watchdog reset. Stall maxima in
+      `combined.py status` (`main_loop`).
+- [ ] Bench it (needs TX authorization): `hang_bench.py keyed --units 11`
+      must end in `radio_reset: true` about 1 s into the hang, carrier off,
+      radio back disarmed. Unkeyed `spin --units 8` must still not reset.
+      Check `max_keyed_gap_ms` after normal bursts stays far below 1000.
 - [ ] Fault classes: pre-RF faults (key and route timeout) retry after a
       cooldown with an hourly cap; RF-on faults (deadline, stall, TX lost,
       clock, RX) stay latched until the operator clears them.
 - [ ] App CRC check in `plat_entry`; mismatch enters the stock boot server.
       Prove it with a deliberately corrupted image.
-- [ ] Main-loop stall counter on the status page.
+- [ ] Main-loop stall maxima on the status page (RAM and `combined.py` done).
 - [ ] Full pre-flash checks ([BUILD](../docs/BUILD.md), [INSTALL](../docs/INSTALL.md)).
 
 ## D. Qualify and release
