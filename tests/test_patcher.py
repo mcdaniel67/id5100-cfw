@@ -511,7 +511,7 @@ class ExternalRomPathTests(Workspace):
 class InstallPathTests(Workspace):
     """The updater compares a few image bytes with the radio at install time.
 
-    These tests pin the metadata from notes/INSTALL-PATH.md and prove the
+    These tests pin the metadata from notes/UPDATER.md and prove the
     audit catches patches inside the compared bytes while leaving the offline
     marker alone.
     """

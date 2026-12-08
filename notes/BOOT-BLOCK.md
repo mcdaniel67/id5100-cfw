@@ -6,7 +6,7 @@ MAIN's top 16 KiB (`0xFFFFC000–0xFFFFFFFF`) is a resident boot block: `Reset`,
 an update server, and the FCU flash driver. The stock updater never rewrites
 it during an update with matching boot bytes. The instruction traces below
 come from the stock images. The physical QUICK identity and earlier stock
-restore have hardware evidence. See [native MAIN transfer](PLATFORM-UPDATES.md)
+restore have hardware evidence. See [native MAIN transfer](UPDATER.md#native-installer)
 for the erase-table trace and Linux updater.
 
 ## Reset decides app vs. boot server
@@ -47,10 +47,10 @@ There is no checksum: the signature is the whole "app valid" test.
 `FUN_fff03ebb` (app) listens on SCI5 using the boot block's own SCI routines
 (`0xFFFFC222`/`C2DA`/`C31A`). `34 84 04` → real identity (`0xFFF03DB7`);
 `34 84 00` → `AA`, then the same `0xFFFFC7D4`. It is entered only from
-`FUN_fff62ec3`, gated by `FUN_fff2608f`, `WDT 0x8802B` bit 7, `0x8C289` and the
-controller live-block fields `0x12036`/`0x12037` (`MAIN-LINK.md`). So from a
-running app, update entry depends on the app reaching that loop and on the
-CONTROLLER's link state. Those gate semantics are not decoded.
+`FUN_fff62ec3`, gated by QUICK (`FUN_fff2608f`) or the watchdog one-shot
+(`0x8802B` bit 7 with `0x8C289` zero), and by the controller live-block fields
+`0x12036`/`0x12037` (`MAIN-LINK.md`). The gate and our remote entry utility are
+described in [UPDATER](UPDATER.md#entering-update-mode-without-quick).
 
 ## Stock loader (`M_loader.bin`, runs at RAM `0x28C`)
 
@@ -110,9 +110,7 @@ likely role is cable power (inference). Update entry is purely software:
 
 ## Open
 
-- Decode the `FUN_fff62ec3` gate (which controller state lets a running app
-  listen).
-- Whether the updater then also rewrites S/F/D when MAIN reports placeholders.
+- Whether the updater also rewrites S/F/D when MAIN reports placeholders.
 
 ## Recovery limits carried forward
 

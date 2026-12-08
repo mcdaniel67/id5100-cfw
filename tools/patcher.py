@@ -13,7 +13,7 @@ no-op manifest reproduces the official EXE byte for byte. Every rebuild asserts
 that the only bytes that moved in the output are the ones the manifest named;
 anything else is a hard failure, not a warning.
 
-Facts this tool relies on (see notes/CONTAINER.md):
+Facts this tool relies on (see notes/UPDATER.md):
 
 * The four per-CPU records start at VA 0x6c1a38 in `.data`, stride 0x68.
 * Each record points at a `{start, end}` dword pair; the stored image begins
@@ -1565,7 +1565,7 @@ def external_rom_evidence(exe_path: Path) -> dict:
 # --- install-path constraints (E8) -----------------------------------------
 #
 # The updater compares two classes of *image* bytes with the radio at install
-# time (notes/INSTALL-PATH.md):
+# time (notes/UPDATER.md):
 #
 #   version  -- 8 ASCII bytes (16 for the DSP) at the address held in the
 #               per-CPU record field +0x24. The radio's 32-byte identity
@@ -1639,7 +1639,7 @@ def _flash_start(extraction: Extraction, image: str) -> int:
 # The radio's identity reply (state 0x0b) is four 8-byte version records. The
 # wire order is M,S,F,D while FUN_00408510 walks the records in M,F,S,D order
 # and returns the first CPU whose record differs from its image's version
-# string (notes/INSTALL-PATH.md). These helpers model exactly that comparison
+# string (notes/UPDATER.md). These helpers model exactly that comparison
 # over the bytes the built EXE actually contains, so a rebuild's install
 # behaviour can be checked without a radio.
 

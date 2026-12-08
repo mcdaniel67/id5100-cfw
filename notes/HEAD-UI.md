@@ -2,8 +2,8 @@
 
 MAIN builds link/page data; the STM32F101VF CONTROLLER paints pixels and owns
 many labels. Current APRS uses the proven MAIN text path. [APRS-UI](APRS-UI.md)
-describes the input and layout contract. The [head title bench build](../docs/PLATFORM-VALIDATION.md#aprs-head-title-bench-build)
-adds an APRS title over that transport.
+describes the input and layout contract. Head builds since 1.22-000 add the
+APRS title, and 1.25-000 paints the full panel layout over that transport.
 
 ## Confirmed MAIN/head split
 
@@ -221,7 +221,7 @@ touch coordinates, CRC rejection and stock Version after fallback.
 
 The MAIN kit now has a host preview and four reusable layouts on the Version
 transport. A dedicated head renderer should consume the same frame model and
-input actions. See [RAM UI ABI 1](PLATFORM-UPDATES.md) for the implemented path.
+input actions. See [RMU1 module ABI](APRS-UI.md#rmu1-module-abi) for the implemented path.
 
 | Layout | Content |
 |---|---|

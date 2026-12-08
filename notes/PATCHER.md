@@ -22,8 +22,7 @@ The patcher itself never opens serial or starts Wine. Current firmware build:
 
 Input pin E8 SHA:
 `081f1148391b8a6c219dbf762d236101b3c164fb9da65a77303b905914f0aa4f`.
-Container details: [CONTAINER](CONTAINER.md); wire/install semantics:
-[PROTOCOL](PROTOCOL.md), [INSTALL-PATH](INSTALL-PATH.md).
+Container, wire and install semantics: [UPDATER](UPDATER.md).
 
 ## Manifest roles and address rules
 

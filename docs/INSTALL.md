@@ -72,13 +72,30 @@ python3 tools/update_main.py readback "$candidate"        # --full for all 1 MiB
 ```
 
 If the head is not stock, pass `--from-head <installed CONTROLLER version>`.
-Head builds use `tools/update_head.py` after MAIN readback passes; see the
-[two-CPU bench procedure](PLATFORM-VALIDATION.md#confirmation-key-bench-build).
 The transfer takes several minutes. If it is interrupted, the radio falls back
 to the resident boot server; recover as described under stock restore below.
 
-The official Icom updater can still install a patched artifact under Wine,
+**Head (CONTROLLER) builds** install after MAIN readback passes, with the same
+entry utility. Update MAIN first, then the head:
+
+```sh
+python3 tools/update_head.py "$head_candidate" --expect-sha256 "$head_expected" \
+    --from-head <installed CONTROLLER version> \
+    --enter-with target/modules/build/update-entry.bin --write
+```
+
+Without `--write` it traces the handshake and stops after the loader length
+echo. The official Icom updater can still install a patched artifact under Wine,
 but that path is no longer recommended for normal installs.
+
+## Rollback
+
+Keep the previous MAIN and head artifacts with their `SHA256SUMS` until the new
+build passes its checks. Roll back in reverse order: install the previous
+MAIN-only artifact with `--from-head <current head>`, then the previous head
+artifact. Each step uses the same identity checks as an upgrade; the trigger
+must differ from what is installed. Saved APRS settings live in a private
+data-flash journal that older builds ignore and do not erase.
 
 ## After reboot
 
@@ -98,7 +115,7 @@ releases that have passed this drill.
 MAIN stock restore through the unmodified official updater and the resident
 boot server has hardware proof; keep that path as the recovery fallback
 until a native stock restore is separately demonstrated: [boot block](../notes/BOOT-BLOCK.md) and
-[install path](../notes/INSTALL-PATH.md). Keep the original supported updater,
+[updater protocol](../notes/UPDATER.md). Keep the original supported updater,
 use its owner-driven update procedure and confirm its MAIN version/identity
 after restoring. This does not qualify every power-loss failure scenario.
 

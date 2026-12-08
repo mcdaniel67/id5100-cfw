@@ -71,7 +71,7 @@ staged-packet freshness still uses the platform pass counter; external staging
 is not a production manual-beacon API. Saved settings/Beacon Now are roadmap
 work. RAM page/tick modules cannot replace this permanent runner/input hook.
 
-## Staged settings coordination
+## Settings coordination
 
 The settings feature reserves `0x1C800..0x1CBBF` for settings/journal state,
 `0x1CBC0..0x1CBFF` for FCU context and `0x1CC00..0x1CFFF` for the editor.
@@ -80,7 +80,7 @@ idle stock/custom TX state before starting. In-flight journal operations keep
 progressing to completion or bounded cleanup; clock/runner/coordinator faults
 abort the store. Beacon Now uses a separate pending flag, never AUTO arming,
 and shares fresh GPS/channel/voice gates and a 30-second post-TX rate limit.
-See [staging](../docs/STAGED-UPDATE.md); this is not installed acceptance evidence.
+Hardware evidence: [SETTINGS-STORAGE](SETTINGS-STORAGE.md#private-aprs-store-installed-one-hardware-save-verified).
 
 ## Background TX on the configured band
 

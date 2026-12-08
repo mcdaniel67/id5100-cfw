@@ -61,7 +61,7 @@ PREFIX = "/home/kyle/.cache/id5100-wine"
 APP = "/home/kyle/Projects/Radio/id5100-cfw/extracted/5100_fu_release_e8.exe"  # override with --app
 
 #: Wire order of the 32-byte identity block and the CPU selector each slot maps
-#: to. Order and bytes are from notes/INSTALL-PATH.md (state 0x10).
+#: to. Order and bytes are from notes/UPDATER.md (state 0x10).
 IDENTITY_WIRE_ORDER = ("MAIN", "SUB", "CONTROLLER", "DSP")
 CPU_SELECTORS = {0x00: "MAIN", 0x01: "SUB", 0x02: "CONTROLLER", 0x03: "DSP"}
 BOOT_ENTER = 0x04          # 34 84 04 - enter/refresh boot mode

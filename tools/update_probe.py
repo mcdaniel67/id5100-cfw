@@ -11,7 +11,7 @@ It never sends `34 84 00`, so no CPU is ever selected and no loader is sent.
     tools/update_probe.py --port /dev/ttyUSB0   # or set ID5100_PORT
 
 Identity `X.XX-EXX …` = the boot server (signature missing); real versions =
-the app's listener. notes/BOOT-BLOCK.md, notes/INSTALL-PATH.md.
+the app's listener. notes/BOOT-BLOCK.md, notes/UPDATER.md.
 """
 from __future__ import annotations
 

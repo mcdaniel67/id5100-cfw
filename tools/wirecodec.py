@@ -65,7 +65,7 @@ COUNTER_SEED = 0x54
 OUTCOME_OK = 0x0A
 OUTCOMES = (0x0A, 0x1E, 0x28)
 
-# Main CPU application window, from the record table (notes/CONTAINER.md).
+# Main CPU application window, from the record table (notes/UPDATER.md).
 MAIN_APP_BASE = 0x00F00000
 MAIN_APP_SIZE = 0x00100000
 

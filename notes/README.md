@@ -1,53 +1,43 @@
 # Technical notes
 
 Start with [STATUS](STATUS.md), [ROADMAP](ROADMAP.md) and the
-[architecture/RAM map](../OVERVIEW.md). Build, operation and publication guides
-are in [docs](../README.md#start-here). Firmware stays C/RX assembly.
+[architecture map](../OVERVIEW.md). Build, install and development guides are in
+[docs](../README.md#start-here). One topic per note; update facts in place.
+Older text is in Git history, not an archive folder.
 
-The notes were consolidated from 65 files into 25. Superseded plans, session
-transcripts and repeated build receipts were removed; unique architecture,
-protocol and storage tables remain. Older text is recoverable from Git, not
-another archive directory: for example `git show 7a60f6d:notes/PROGRESS.md`.
-That commit belongs to the clean published source history. Do not push the
-separate local research archive, which contains excluded vendor captures.
+## Components
 
-## Current implementation
+| Component | Note | Still to qualify on hardware |
+|---|---|---|
+| Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; ISR dead-man |
+| Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
+| Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
+| Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and driving |
+| Screens, controls, Last Heard, module ABI | [APRS-UI](APRS-UI.md) | TX-time screen transition; range/bearing |
+| Settings journal and stock EEPROM map | [SETTINGS-STORAGE](SETTINGS-STORAGE.md) | Other fields, corruption, interrupted writes |
+| Debug link and recovery | [DEBUG-CHANNEL](DEBUG-CHANNEL.md) | Cable/disconnect soak |
+| Updater, native installer | [UPDATER](UPDATER.md) | Native stock restore; interrupted native write |
+| MAIN boot block and recovery | [BOOT-BLOCK](BOOT-BLOCK.md) | Boot-mode (pad) recovery unproven |
+| Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Head recovery before more head work |
+| ACARS side lane | [ACARS](ACARS.md) | Needs a hardware audio tap for in-radio decode |
 
-- [Native MAIN updates and RAM UI](PLATFORM-UPDATES.md)
-
-| Note | Purpose |
-|---|---|
-| [STATUS](STATUS.md) | Current build, actual evidence and acceptance limits |
-| [ROADMAP](ROADMAP.md) | Single todo/nice-to-have list |
-| [APRS readiness](APRS-READINESS.md) | Component/check entry point |
-| [Service](APRS-SERVICE.md) | Clock, coordinator, pending beacon, status ABI |
-| [Transmit](APRS-TX.md) | Packet/refill path, stock routing, ABI and pitfalls |
-| [Receive](APRS-RX.md) | ADC/DMA tap, demodulator and measured optimization |
-| [ACARS](ACARS.md) | Airband ACARS decoder, head page and laptop-fed demo |
-| [GPS](GPS-LIVE.md) | Live source/validity/cache contract and position policy |
-| [APRS UI](APRS-UI.md) | Layout, entry/actions, ownership and diagnostics |
-| [Debug](DEBUG-CHANNEL.md) | Serial protocol, module boundaries and recovery |
-| [QoL comparison](APRS-QOL-COMPARISON.md) | Manufacturer sources behind priorities |
-| [Platform direction](PLAN-B.md) | Stable principles; not a second roadmap |
+Development order: host tests and read-only inspection first; RAM modules
+where their interface suffices ([DEVELOPMENT](../docs/DEVELOPMENT.md)); then a
+full candidate per [BUILD](../docs/BUILD.md); the owner flashes; read
+identity and disarmed state; only then an owner-authorized dummy-load burst
+with independent decode, followed by the [roadmap](ROADMAP.md) matrix, soak
+and driving.
 
 ## Reference findings
 
-These are image-specific static/live research findings, not current operating
-instructions or hardware authorization. Their old measured values describe
-those experiments; current limits and acceptance always come from STATUS.
+Image-specific static and live research. These are not operating
+instructions or hardware authorization; current limits come from STATUS.
 
-| Note | Purpose |
+| Note | Contents |
 |---|---|
-| [MAIN architecture](FIRMWARE-ARCH.md) | Import, peripherals, pins, tasks and timing |
-| [Target code](TARGET-CODE.md) | Caves, word order, calling conventions and linker constraints |
-| [Hardware](HARDWARE.md) | Device inventory and interfaces |
-| [Debug pads](DEBUG-PORT-HW.md) | CP317..327 map and unqualified access options |
-| [Boot/recovery](BOOT-BLOCK.md) | Protected MAIN boot, restore evidence and failed guard |
-| [Container](CONTAINER.md) | E8 image layout and transform |
-| [Wire protocol](PROTOCOL.md) | Framing/escaping/loader/application exchanges |
-| [Install semantics](INSTALL-PATH.md) | Identity/selection/ACK rules and stock restore |
-| [Patcher](PATCHER.md) | Manifest roles, validation and active entry point |
-| [MAIN/head link](MAIN-LINK.md) | Framing, shared store, inbound field map |
-| [Head UI](HEAD-UI.md) | Menus/labels, rendering limits and recovery gate |
-| [Settings](SETTINGS-STORAGE.md) | Stock EEPROM/defaults map; APRS storage not implemented |
-| [SD/FAT](SD-FAT.md) | Task-owned asynchronous file jobs and field evidence |
+| [FIRMWARE-ARCH](FIRMWARE-ARCH.md) | Ghidra import, peripherals, pins, tasks, TX/GPS/PTT traces |
+| [TARGET-CODE](TARGET-CODE.md) | Caves, word order, calling conventions, linker constraints |
+| [HARDWARE](HARDWARE.md) | CPU and part inventory, MAIN debug pads (CP317–CP327) |
+| [PATCHER](PATCHER.md) | Manifest roles, validation, active entry point |
+| [MAIN-LINK](MAIN-LINK.md) | MAIN↔head framing, shared store, inbound field map |
+| [SD-FAT](SD-FAT.md) | Task-owned asynchronous file jobs |

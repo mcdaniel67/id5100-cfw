@@ -8,6 +8,13 @@ Rule for this plan: refactors must rebuild the current image byte for byte and
 need no bench cycle. Behavior changes are batched into one new build so the
 radio is re-qualified once.
 
+Principles: Icom's firmware stays the driver layer and we add behavior on
+proven hooks. Preserve stock voice operation, settings and the recovery path.
+Fail closed on uncertain GPS, channel, clock or resource state. Prefer RAM
+experiments where the interface allows. Keep armed state and explicit actions
+visible on the radio. Publish original source and guarded local generation,
+never vendor images.
+
 ## Completed: clean source publication
 
 Public repository [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw),
@@ -16,9 +23,10 @@ Procedure and receipts: [publishing guide](../docs/PUBLISHING.md).
 
 ## A. Desk work (no radio)
 
-- [ ] Host fault-injection tests for the integrated runner: key timeout, stall,
-      deadline, clock loss mid-burst, RX stop refusal while pending, settings
-      save while armed, 32-bit millisecond wrap.
+- [x] Host fault-injection tests for the integrated runner (`target/service`):
+      key and route timeouts, TX lost, stalls, burst and release deadlines,
+      clock and RX loss mid-stream, latch refusal, settings save blocking a
+      due beacon, 32-bit millisecond wrap.
 - [ ] CI cross-build with `rx-elf-gcc`, platform verifier and image audit, so
       guard tests stop skipping.
 - [ ] Byte-identical refactors, each accepted by an unchanged 1.58 image:
@@ -79,11 +87,14 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
 2. Rust head firmware on the spare (Cortex-M3), starting read-only and speaking
    the stock link protocol. MAIN stays C: no usable Rust backend for RX.
 3. A second RMU1 app on the shared input and layout API.
-   [Bench procedure](../docs/PLATFORM-VALIDATION.md#main-ui-toolkit-panel-build)
+   [Module development](../docs/DEVELOPMENT.md)
 4. GPS speed, course and time for SmartBeaconing and stationary decay.
 5. Own-packet-heard feedback, clearer data-band and mute controls; then
-   messages, ACK/retry, QSY and KISS. [Comparison](APRS-QOL-COMPARISON.md)
-6. Bluetooth after the module interface settles. [Platform plan](PLAN-B.md)
+   messages, ACK/retry, QSY and KISS. [Comparison](APRS-UI.md#feature-comparison)
+6. Phone link: an ESP32 on the DATA jack as a BLE KISS bridge, RX-only first.
+   Needs debug/KISS sharing on SCI5 and, for TX, validation and rate limits
+   on phone-supplied frames. The stock UT-133 slot goes through the head and
+   waits for head recovery.
 
 Out of scope: replacing stock MAIN firmware. The RF chain, per-unit
 calibration and the licensed vocoder are unmapped and would need full RF

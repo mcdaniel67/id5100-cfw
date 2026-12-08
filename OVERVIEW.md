@@ -6,7 +6,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 
 ## Architecture and boundaries
 
-- PLAN-B: stock firmware owns drivers, our MAIN service owns APRS behavior.
+- Stock firmware owns drivers; our MAIN service owns APRS behavior.
 - MAIN RX610 `R5F56106`, RXv1, 128 KB RAM, 1 MB code flash
   `FFF00000..FFFFFFFF`; ICLK/PCLK 49.152 MHz. Data big-endian, executable
   bytes word-swapped per 32-bit storage word. GCC `-mcpu=rx610
@@ -20,7 +20,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 - No vendor binaries, raw updater captures, dumps or codeplugs in git/history.
   Build/operator/publishing procedures: `docs/`; agent rules: `CLAUDE.md`.
 
-## Install and recovery (`BOOT-BLOCK`, `INSTALL-PATH` notes)
+## Install and recovery (`BOOT-BLOCK`, `UPDATER` notes)
 
 - Protected tail `FFFFBF00+`; resident boot block `FFFFC000+`. Never patch it,
   descriptor/signature `FFFFBFE8..FFFFBFF8`, boot strings or stock EEPROM.
@@ -31,8 +31,10 @@ Keep this map current; build-specific receipts belong in their topic notes.
 - MAIN version `FFF00480` (8 bytes); updater selects a differing CPU version.
   Use explicit distinct trigger and verify MAIN against complete identity.
 - MAIN stock restore and physical/host-triggered QUICK identity have hardware evidence. Failed P86 reset guard is not a recovery mechanism.
-- Linux MAIN-only writer bench path and Wine fallback: [platform validation](docs/PLATFORM-VALIDATION.md).
-  No SD-card firmware-update route established. No CONTROLLER writes.
+- Native installers `update_main.py`/`update_head.py` are the supported path;
+  official updater under Wine is the stock-restore fallback ([INSTALL](docs/INSTALL.md)).
+  Native MAIN write omits addressed `08` frames (tag-1 erase risk). No SD-card
+  firmware-update route. Head writes work but head recovery is unqualified.
 
 ## Platform and permanent service
 
@@ -84,7 +86,7 @@ RUN1 offsets: old prefix 56 B; now/key/progress +56/+60/+64; pending_since /
 clear_deadline / last_tx +68/+72/+76. Flags pending/clear/ready 10/20/40 hex;
 reserved u16 +54 is wait reason. State revisions must match all readers.
 
-## TX, RX, position (`APRS-READINESS` maps evidence)
+## TX, RX, position
 
 - Live GPS source `13909`: 1/2 receiver, 3 manual; validity `14D00` bit 5;
   committed ASCII lat/lon `14D0F/14D18`. Coherent double snapshot, validated
@@ -137,6 +139,6 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
 ## Other systems
 
 - SD SCI0 task-owned asynchronous FAT (`SD-FAT`); never synchronous FS calls
-  from hooks. APRS persistence uses a private data-flash journal outside stock EEPROM (`SETTINGS-STORAGE`, `PLAN-B`).
+  from hooks. APRS persistence uses a private data-flash journal outside stock EEPROM (`SETTINGS-STORAGE`).
 - MAIN/head SCI1 (`MAIN-LINK`); UT-133 SCI6, sibling project not a dependency.
-- Hardware pads/recovery: `HARDWARE`, `DEBUG-PORT-HW`, `HEAD-UI` evidence notes.
+- Hardware pads/recovery: `HARDWARE`, `HEAD-UI` evidence notes.

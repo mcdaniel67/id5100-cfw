@@ -13,92 +13,34 @@ logs carrying vendor bytes, IQ/audio captures, codeplugs/dumps, credentials,
 agent worktrees or generated firmware/updater artifacts. Local build hashes
 and short ABI/guard evidence are not distributed firmware images.
 
-Eight legacy harness capture files were found tracked during the documentation
-pass. They contain vendor upload data, including a reconstructable MAIN stream.
-Owner-local copies are retained under `work/private-harness/`, and originals
-remain ignored at their old paths. `wirecodec` now looks for the private copies;
-fixture-dependent tests skip when absent. Do not put them in release assets.
+Harness captures contain vendor upload data, including a reconstructable MAIN
+stream. They live only in ignored `work/private-harness/`; tests that need
+them skip when absent.
 
-## Initial publication history
+## History
 
-Removing those paths from the current tree is insufficient: old commits still
-contain them. With no existing remote, initial GitHub publication uses a **new
-source-only root commit**, preserving the complete research history under a
-local `archive/research-history-*` branch. The GitHub `main` starts at the
-reviewed source snapshot. Old commit IDs in research notes remain provenance
-labels, not promises that GitHub can resolve them.
+`main` is a source-only history: it was squashed to one root commit before the
+repository went public. The full research history contains excluded vendor
+captures and stays local. Never push archive or backup branches, `--all`,
+`--mirror`, bundles or arbitrary tags. Do not rewrite public history to clean
+a leak; stop and coordinate instead.
 
-Never push that archive branch, `--all`, `--mirror`, local backup bundles or
-arbitrary tags from the research history. Future ordinary commits continue on
-the source-only `main`. Do not rewrite shared remote history to clean a leak;
-stop and coordinate if a previously published artifact is discovered.
+## Before every push
 
-## Gate before pushing
+1. Commit only reviewed original files, staged by explicit path.
+2. `python3 tools/check_repo.py --revision HEAD --history` must pass. It rejects
+   prohibited artifact paths, broken Markdown links and common credential
+   patterns; it is a bounded check, not a guarantee.
+3. For larger changes, run the host suites in a fresh checkout with no `work/`,
+   vendor fixtures or RX toolchain, and record skips.
+4. Push only `main`. Actions run source/host checks only: no vendor artifacts,
+   secrets, device access or automatic binary release.
 
-1. Commit only reviewed original files, including the installed UI work.
-2. Run `python3 tools/check_repo.py` for the current index/worktree and
-   `python3 tools/check_repo.py --revision HEAD --history` for the exact tree
-   and reachable history to publish. The checker rejects prohibited artifact
-   paths, broken shipped Markdown links and common credential/private-key
-   patterns. It is a bounded check, not a guarantee of every possible secret.
-3. Test a fresh source-only archive with no `work/`, vendor fixtures or RX
-   toolchain. Run host tests/CI there; record skips. Run local vendor/target
-   checks separately. Publishing must not require distributing private inputs.
-4. Confirm repository owner/name, visibility and license selection. Do not
-   assign a license to Icom material or imply a source push is a firmware release.
-5. Push **only main**, verify the remote head matches and the intended files
-   are present. Actions should run only source/host checks, with no vendor
-   artifacts, secrets, device access or automatic binary release.
+## Current state
 
-A push receipt records repository URL/visibility, branch/head and validation
-results. It does not include tokens or private binary data.
-
-## Documentation-pass validation receipt
-
-The staged source snapshot contains 286 files. Local gates passed: shipped
-Markdown links, prohibited paths and common credential patterns; 255 Python
-tests with 15 skips; 16 wirecodec tests using private owner fixtures; complete
-module checks (including RX noise scenarios) and service host/target checks.
-
-A separate fresh git snapshot under ignored `work/publication-source-check/`
-was tested with no vendor/capture files and the RX toolchain masked using a
-filesystem sandbox. Its exact tree/history source check passed; 255 Python
-tests passed with 108 prerequisite skips; the wirecodec suite reported 12
-tests, one capture-class skip; UI, platform, service and lifecycle host suites
-passed. This exercises the same source-only commands as GitHub Actions.
-Full logs remain private under `work/` or the owner workspace, not GitHub.
-
-The no-history source snapshot is intentional. Owner selected
-`mcdaniel67/id5100-cfw` and the **MIT** license for original project material.
-It was first published private, then made **public**. Before that change the
-private history was squashed to a single root commit; full research history
-and the pre-squash commits remain local only. Only `main` was pushed.
-
-## Verified GitHub publication
-
-- Repository: [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw).
-- API confirms **PUBLIC**, default branch `main`, MIT license.
-- `main` starts at one squashed source root; later changes are ordinary
-  commits. `check_repo.py --revision HEAD --history` passed on that root.
-- Remote branch listing contains only `main`, with no tags, releases or
-  Actions artifacts; no research archive was pushed.
-- Host CI covers exact tree/history hygiene, Python suites, seven sanitized
-  UI programs and platform/service/lifecycle host suites.
-- Initial push was rejected because the CLI OAuth login lacked `workflow`
-  scope. Owner completed GitHub device authorization; retry succeeded without
-  removing CI. Repository-local HTTPS credential helper uses `gh`; no token
-  is stored in project files. SSH was not needed.
-
-This is verified source publication, not a firmware binary release or new
-radio acceptance. Do not upload generated vendor-containing updater artifacts.
-
-## Notes and patch consolidation
-
-The subsequent cleanup consolidates 65 notes into 25 topic/reference notes
-(about 73% fewer lines), removes superseded session plans, and rewires source
-citations. Prior detail remains in clean Git history, not another archive
-folder. `patches/` now has one supported integrated manifest; five historical
-inputs are isolated under `tests/fixtures/patches/`, and unused snapshots are
-removed. Legacy generators write ignored `work/legacy-patches/` outputs.
-Firmware remains C/RX assembly; an isolated integrated build compares byte-
-identically with the installed candidate's existing build. No flash required.
+[mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw) is
+**public**, MIT for original project material, default branch `main` only, no
+releases or Actions artifacts. Host CI runs tree/history hygiene, the Python
+suites, the sanitized UI programs and the platform/service/lifecycle host
+suites, with no vendor inputs, secrets or device access. A source push is not
+a firmware release; never upload generated vendor-containing updater artifacts.

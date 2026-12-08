@@ -20,7 +20,7 @@ unknown until a raw dump (§7).
 
 ---
 
-## Private APRS store implementation (staged, not qualified on hardware)
+## Private APRS store (installed; one hardware save verified)
 
 `target/settings/` deliberately leaves the stock EEPROM described below alone.
 The opt-in RX610 data-flash backend uses DB2/DB3 only (`0x00104000` and
@@ -38,9 +38,20 @@ commit-before-apply. These do not qualify real flash timing or ownership.
 A torn first eight-byte header can leave an unrecognized slot: old settings
 remain readable but a later Save conservatively refuses that block until bench
 repair. Erased data-flash reads are unspecified; record validation rejects
-invalid contents. No successful hardware program/erase has been verified.
+invalid contents.
 
-Qualification order and rollback: [staged updates](../docs/STAGED-UPDATE.md).
+Hardware: on 1.47 edits did not persist. 1.50 skips the erase when the FCU
+reports the block blank, restores read mode after the blank check and verifies
+access-enable bits first. A failed transaction records the stage and
+FSTATR0/FSTATR1/FASTAT at `0x1CBC0` (`DFL1`, eight bytes); read it with
+`tools/combined.py status` before rebooting. A 60-second interval has since
+survived a reboot. Other fields, corrupted slots and interrupted writes are
+not hardware-tested.
+
+To test a save: dummy load, AUTO disarmed, radio idle, then **Save & apply**
+and wait for Saved; reboot and confirm the value and disarmed state. Do not
+interrupt a save deliberately on the radio; qualify power loss on a bench
+fixture. Older builds ignore the journal and do not erase it.
 
 ## 1. Hardware
 
@@ -206,13 +217,12 @@ so it has a checkable answer.
 7. **Trailer bytes.** `0x3FFDB` and `0x3FFFF` are read by boot code; confirm
    their values and whether `0x3FFFF` acts as an "EEPROM initialised" marker.
 
-## 8. Why this matters for native APRS
+## 8. Why APRS does not use this EEPROM
 
-The APRS configuration we would add is per-channel state plus a few options. The
-two candidate homes are the `0x24C` settings block (if it has slack, which only
-§7.2/7.3 can show) and the controller-side store (`notes/HEAD-UI.md`
-describes a separate `0x444`-byte block there). Nothing in this note justifies
-writing either yet — the next step is the dump, not a patch.
+Nothing here proves free space in the `0x24C` settings block or the
+controller-side store, so APRS settings live in the private data-flash journal
+above instead. A raw dump (§7) is still the prerequisite for ever writing
+stock EEPROM.
 
 ## Owner programming data
 
@@ -221,13 +231,3 @@ images. `tools/codeplug_report.py` and `tools/settings/eeprom_map.py` can inspec
 local inputs; keep backups and outputs ignored. A program-data interface does
 not imply full flash-read or arbitrary stock EEPROM authority. The mapped
 settings/defaults mechanism is not implemented APRS persistence.
-
-## Follow-up after the first hardware save
-
-The owner reported that editing worked on 1.47 but settings did not persist.
-1.50 skips an erase when the FCU confirms the target block is already blank,
-restores the read mode after blank checking, and verifies access enable bits
-before commanding the FCU. A failed transaction records the stage and
-FSTATR0/FSTATR1/FASTAT before cleanup at `0x1CBC0` (`DFL1`, eight bytes).
-Read it with `tools/combined.py status` before rebooting. The original
-failure stage was not captured, so the hardware outcome remains open.

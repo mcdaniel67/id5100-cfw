@@ -2,8 +2,7 @@
 
 `drive.py` and the earlier helper scripts exercise the owner's official updater
 against a synthetic radio endpoint. This is protocol research, not a real-radio
-flasher. Current wire/install semantics: [PROTOCOL](../../notes/PROTOCOL.md)
-and [INSTALL-PATH](../../notes/INSTALL-PATH.md).
+flasher. Current wire/install semantics: [UPDATER](../../notes/UPDATER.md).
 
 Create a dedicated Wine prefix whose COM mapping points ONLY at the PTY.
 Never give that prefix a physical radio port. Older helpers contain owner-local

@@ -7,7 +7,7 @@ asynchronous request model that owns the work, and what must be true before our
 code touches the card. Static evidence from `work/rx/` plus one live read on
 1.28-E00 (session with no card activity).
 
-The practical answer for PLAN-B 2.2 is in §7: **the FS is task-owned and
+The practical answer for APRS settings is in §9: **the FS is task-owned and
 asynchronous, so there is no `fopen` we may call.** Our settings stay in data
 flash; SD stays the editing path, reached by submitting the same job stock
 submits.
@@ -38,8 +38,8 @@ MAIN carries a complete filesystem stack. The strings identify it:
 | CSV / settings app layer | `FUN_fff11503` (dispatch), handlers `FUN_fff8046c`, `FUN_fff83a7c`, `FUN_fff84ef5`, context block `0x072C`–`0x0768` | §5 |
 
 `FUN_fff9cb96` is a **`memcmp`**, not a path comparator: it is called with
-lengths `0xC` (position records), `4`, `0x16`, `0x18`, `0x19` (paths). The label
-"path compare" in `PLAN-B.md` is loose; it is a generic block compare.
+lengths `0xC` (position records), `4`, `0x16`, `0x18`, `0x19` (paths). It is a
+generic block compare, not a path comparator.
 
 ## 3. The request model: asynchronous, task-owned
 
@@ -258,11 +258,12 @@ the wrong function — this is what blocked naming the task-6 executor here. Use
 the Ghidra project's function list, or derive boundaries from the listing, when
 attribution matters.
 
-## 9. What this means for our settings (PLAN-B 2.2)
+## 9. What this means for our settings
 
 - **Data flash is ours** (32 KB, no stock reference): A/B records with
   magic/seq/CRC, written from our hook. No FS involvement, no task dependency.
-  That remains the recommendation for the APRS settings store.
+  This is what the installed APRS settings store does
+  ([SETTINGS-STORAGE](SETTINGS-STORAGE.md)).
 - **SD is the editing path only**: submit the same job stock submits, or have
   the owner prepare the file and read it once at boot. Do not call the FAT layer
   from a hook, and never `busy`-wait inside the tick.

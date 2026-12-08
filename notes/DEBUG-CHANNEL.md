@@ -75,5 +75,6 @@ runner state and writes only the existing label and its own counter.
 
 Use the same callbacks for passive diagnostics. The 1.55 RMU1 ABI adds
 dashboard, list, detail and editor experiments. Load, unload and edit modules
-over the normal debug link. See [ABI and entry trace](PLATFORM-UPDATES.md) and
-[operator validation](../docs/PLATFORM-VALIDATION.md).
+over the normal debug link. See the [RMU1 ABI](APRS-UI.md#rmu1-module-abi),
+[module development](../docs/DEVELOPMENT.md) and
+[remote update entry](UPDATER.md#entering-update-mode-without-quick).

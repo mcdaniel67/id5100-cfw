@@ -4,30 +4,32 @@ Current [status](STATUS.md); implementation `target/ui/`, dashboard adapter
 `target/modules/dashboard/dashboard.c`, page composition in
 `target/service/integrated.c`. Firmware remains MAIN C/assembly; no head patch.
 
-## Staged settings UI
+## Operator contract
 
-The feature branch adds MENU → actions/settings to the APRS status page.
-QUICK selects; either dial moves lists. In text fields the left dial moves the
-cursor and the right dial changes characters. MENU accepts a field; Back
-cancels. Numeric fields use either dial. The existing status QUICK action
-remains explicit ARM/DISARM. Beacon Now queues one bounded request without
-arming AUTO, with the existing fresh GPS/channel/voice gates and a 30-second
-minimum since the last completed TX. Boot still disarms.
+F3's final **blank** home slot opens APRS; an assigned stock action wins.
+Entry never arms. QUICK executes the displayed ARM/DISARM command once per
+fresh press; holds cannot toggle. Back is stock navigation and does not
+disarm. Boot disarms. The F3 label shows **APRSA**/**APRSB** while AUTO is
+armed (configured TX band) and **APRS** when disarmed, using the existing
+five-byte label slot.
 
-Settings cover callsign/SSID, symbol, comment, two path entries, interval
-(60–3600 seconds) and TX band. RX remains band A; frequency remains 144.390.
-Apply requires disarmed, idle, fault-free state. Drafts can be canceled;
-invalid inputs are rejected. UI-only builds label changes as RAM-only.
-Persistent builds expose Save & apply, with RX stopped before flash commands.
-New modal controls are host-tested, not yet device-accepted. See the
-[staged update procedure](../docs/STAGED-UPDATE.md).
+Menu opens Beacon Now, Last Heard and Settings. Beacon Now queues one bounded
+request without arming, behind the same GPS/channel/voice gates and a
+30-second minimum since the last completed TX. Settings cover callsign/SSID,
+symbol, comment, two path entries, interval (60–3600 s) and TX band; RX stays
+on A and frequency on 144.390 MHz. Apply requires disarmed, idle and
+fault-free; Save & apply stops RX before flash commands. In text fields the
+left dial moves the cursor and the right dial changes characters; Menu
+accepts, Back cancels. Up (`1D:06:00`) and Down (`1D:07:00`) step lists and
+values.
 
-## Installed 1.43 operator contract and layout
+MAIN pages are dashboard, list, detail and editor layouts from
+`target/ui/layout.c`. Head 1.25 paints them with a title strip, selected rows
+and an action footer, keeps the stock right-side Up/Down/Back, and adds
+Menu, OK or Apply when the page advertises one. Without the head build the
+same rows render through the stock Version text page.
 
-F3's final **blank** home slot becomes APRS. Assigned stock actions win.
-Entry never arms. QUICK executes the displayed explicit ARM/DISARM command,
-once per fresh qualified press; holds/repeats cannot toggle. Back stays stock
-navigation and does not disarm. Boot disarms. Head title is still **Version**.
+## Text transport
 
 Version text geometry: 9-byte header + seven rows of 26 characters at D1C.
 Each row has one writer:
@@ -94,40 +96,52 @@ The pre-fix resume implementation failed the new depth regression.
 `make -C target/ui check` runs them. Device tests still include menu/Back,
 holds, mode/voice transitions and watching an automatic burst.
 
-1.41 entry failure was a stale target object checking RUN1 rev3 against rev4;
-1.42 fixed generated dependencies/clean builds and audits actual guard bytes.
-1.43 layout has owner feedback and live local-TX/RX evidence. A passing host
-suite alone did not catch the stale-object release defect.
+A passing host suite does not catch a stale target object (1.41 checked RUN1
+rev3 against rev4); release builds are clean and audit the actual guard bytes.
 
 DR/DPRS visual reuse is unqualified. MAIN text transport does not provide
-arbitrary graphics/touch registration; true title/painter changes need head
-recovery first. Static investigation and next boundaries: [HEAD-UI](HEAD-UI.md).
+arbitrary graphics or touch registration; further head painter changes wait
+for head recovery qualification. Boundaries: [HEAD-UI](HEAD-UI.md).
 
 
 ## Last Heard
 
-APRS → MENU → Last Heard displays 12 source callsigns with SSID, newest
-first. Either dial scrolls. QUICK snapshots the selected station's details:
-age, packet length and an AX.25 UI payload preview. Back returns to the list.
-A repeat source refreshes its entry; the oldest station is evicted at capacity.
+Menu → Last Heard lists 12 source callsigns with SSID, newest first; a repeat
+source refreshes its entry and the oldest is evicted. QUICK opens details:
+age, packet length, count, AX.25 payload preview, and great-circle distance
+(km) with true bearing and compass direction when both positions are known.
+Unambiguous compressed and uncompressed positions are parsed, including
+timestamped reports; Mic-E, objects and ambiguous positions show no range.
 History is RAM-only and clears at reboot. Ages start when MAIN consumes the
-existing CRC-good RX ring. 1.53 displays great-circle distance in km and true bearing in details when
-both positions are available. It understands unambiguous compressed and
-uncompressed station positions, including timestamped reports. Mic-E,
-objects and ambiguous positions have no range in this version. The page
-still uses the Version text transport.
+CRC-good RX ring. Range and bearing still need a hardware check.
 
-Up and Down were captured on the APRS screen as `1D:06:00` and
-`1D:07:00`. 1.52 uses them to move through action, settings and Last Heard
-lists and to increase/decrease the current editable value. Each press
-moves one step. Dial controls, text cursor movement and stock overlays
-retain their existing behavior.
+## RMU1 module ABI
 
-The F3 home soft key shows **APRSA** or **APRSB** when AUTO is armed, using
-the configured APRS TX band. It remains visible while APRS waits in the
-background. **APRS** means AUTO is disarmed. This uses the existing five-byte
-label slot and leaves the power and S-meter area to the stock head.
+NI7O4 keeps the NI7O3 RAM map and the 16-byte RMOD page/tick ABI. RMU1 is a
+separate 20-byte header with required paint and input callbacks and a zero
+tick slot. The loader validates callbacks against the uploaded image; resident
+code checks bounds and ABI before dispatch. A module is trusted RX code: the
+contract limits the resident interface, it does not sandbox.
 
-The next Last Heard revision uses compact ages in seconds, minutes, hours
-or days. Detail shows the last frame length, the packet count for that
-retained station entry and a compass direction alongside the true bearing.
+Module input requires the checked F3 slot, Version page ID/class, exact owned
+stack depth and rendered marker. Stock key mapping runs first. Modules see
+previous, next, select and back, with dial motion as direction plus step
+count; held keys do not repeat. A stock overlay suspends paint and input.
+Service status returns only the resident foreground pass counter. Output,
+settings and RF stay with the resident service. The host preview
+(`make -C target/ui preview`) and the RX build share the same reducer and
+renderer.
+
+## Feature comparison
+
+From the Yaesu FTM-500 APRS manual and the Kenwood TH-D75 manual (manual
+review, not device tests). Both defer a due beacon while busy, offer manual
+one-shot beacons, configurable intervals, SmartBeaconing with stationary
+decay, station and message lists, raw packet view, APRS-band mute and
+notifications, and a data-band frequency/PTT lock. Kenwood adds USB/Bluetooth
+KISS. Implemented here: one pending current-position beacon with busy
+deferral, named wait reasons, Beacon Now separate from AUTO, persistent
+station settings and Last Heard. Remaining items are in the
+[roadmap](ROADMAP.md): independent data-band operation, SmartBeaconing (needs
+speed/course/time from GPS), own-packet-heard feedback, then messages with
+ACK/retry, QSY and KISS.

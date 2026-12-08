@@ -9,7 +9,7 @@ analog APRS behavior. This is independent experimental work.
 1. Read `OVERVIEW.md` first for addresses, ABI, traps and boundaries.
 2. Read `notes/STATUS.md` for the current checkpoint/evidence and
    `notes/ROADMAP.md` for the work order. `README.md` is the human entry point;
-   `notes/README.md` indexes evidence. `notes/APRS-READINESS.md` maps components.
+   `notes/README.md` indexes evidence and maps components to remaining checks.
 3. Inspect `git status`, actual artifacts and any active resource owner before
    editing or using hardware. Old notes, pane names and build versions are
    historical evidence, not current ownership or device identity.

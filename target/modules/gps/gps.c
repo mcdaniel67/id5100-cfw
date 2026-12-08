@@ -1,6 +1,6 @@
 /* RAM module: live GPS fix readout on the version page.
  *
- * PLAN-B Phase 1 item 1: decode the committed position container straight out
+ * Decode the committed position container straight out
  * of MAIN RAM and draw it, plus the APRS transmit-inhibit verdict, so the
  * encode chain can be watched on the radio without a flash and without
  * keying anything. Representation, addresses and the predicate are
@@ -30,7 +30,7 @@ MODULE_HEADER(1, page);
 
 /* No-fix policy (notes/GPS-LIVE.md): 0 = a measured fix is required
  * (default), 1 = with no fix, beacon the configured position. The production
- * home is the settings store (PLAN-B 2.2); here it is a live-pokeable byte,
+ * home is the settings store (notes/SETTINGS-STORAGE.md); here it is a live-pokeable byte,
  * and its address is printed by the build for `dbg.py poke <addr> 01`. A
  * reset, a reload or `poke <addr> 00` restores the default. Note that the
  * beacon hook must compare the record with the persisted MY POSITION setting

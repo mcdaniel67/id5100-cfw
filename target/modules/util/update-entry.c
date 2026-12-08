@@ -1,6 +1,6 @@
 /* One-shot host entry to the stock MAIN update listener.
  * The stock loader already requests this boot by clearing 8C289 before
- * triggering a watchdog reset. See notes/PLATFORM-UPDATES.md. */
+ * triggering a watchdog reset. See notes/UPDATER.md. */
 #include <stdint.h>
 #include "../../platform/plat.h"
 #include "../../service/runner.h"

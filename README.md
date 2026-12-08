@@ -32,28 +32,21 @@ distributed here.
 
 ## What works
 
-- 1200-baud analog APRS TX/RX on the current fixed 144.390 MHz configuration.
-- Live GPS validation; one pending beacon waits for channel clear and builds
-  from a fresh position. No backlog burst after a long wait.
-- F3's blank last slot opens APRS status. QUICK issues its displayed ARM or
-  DISARM action. Back returns through the APRS pages without changing arming.
-  The radio boots disarmed.
-- Status shows GPS/locator, inhibition reason, next/last local TX, RX counts
-  and latest received callsign.
-- RX pauses for TX and resumes after release; serial debug, guarded patching
-  and a historically demonstrated MAIN stock-restore path support development.
+- 1200-baud APRS TX and RX on 144.390 MHz (RX on VFO A), no external TNC.
+- Beacons from live GPS: one pending beacon waits for a clear channel and is
+  built from a fresh fix, with no backlog after a long wait. Voice PTT wins.
+- F3 opens APRS: a dashboard, Beacon Now, Last Heard (12 stations with range
+  and bearing) and Settings (callsign, path, symbol, comment, interval, TX
+  band), saved to private data flash. QUICK arms and disarms; boot is disarmed.
+- Head build 1.25 paints APRS pages with titles, selected rows and Menu/OK/
+  Apply while keeping the stock right-side controls.
+- Native Linux installer for MAIN and the head; RAM modules for UI work
+  without reflashing; serial debug link.
 
 RF-to-APRS-IS delivery was confirmed on 1.42 (`NI7O-9>AP5100` heard by
-`W7ACC-10`), with a 1.43 run of 32 local bursts and 447 received frames.
-Later builds through 1.58 changed the UI and platform and have bench and
-install evidence, not a fresh APRS-IS capture. This is an owner-operated
-proof of concept, not general release qualification. [Current status and limits](notes/STATUS.md).
-
-The installed build supports station settings, Beacon Now, and Last Heard.
-One interval save has passed a reboot test. MAIN modules share dashboard,
-list, detail, and editor layouts with native dial and touch events. Native
-Linux updates have installed and verified MAIN and CONTROLLER from the stock
-update listener. [Platform validation](docs/PLATFORM-VALIDATION.md)
+`W7ACC-10`). Later builds have bench and install evidence but no fresh
+APRS-IS capture. This is an owner-operated proof of concept, not general
+release qualification: [status and limits](notes/STATUS.md).
 
 ## Start here
 
@@ -61,13 +54,13 @@ update listener. [Platform validation](docs/PLATFORM-VALIDATION.md)
 |---|---|
 | Build locally from an official updater | [Build guide](docs/BUILD.md) |
 | Install (native, recommended), operate and restore | [Operator guide](docs/INSTALL.md) |
-| Test the native MAIN updater and live UI | [Platform validation](docs/PLATFORM-VALIDATION.md) |
+| Iterate with RAM modules and host previews | [Development](docs/DEVELOPMENT.md) |
 | Contribute or run tests without a radio | [Contributing](CONTRIBUTING.md) |
 | Technical addresses, hooks and RAM | [Architecture map](OVERVIEW.md) |
 | Current work and nice-to-haves | [Roadmap](notes/ROADMAP.md) |
 | Research and implementation evidence | [Notes index](notes/README.md) |
 | Current manifest versus regression fixtures | [Patches](patches/README.md) |
-| Publish a source-only snapshot | [Publishing](docs/PUBLISHING.md) |
+| Push rules for this public repo | [Publishing](docs/PUBLISHING.md) |
 | Agent entry point | [AGENTS.md](AGENTS.md) |
 
 ## Before using another radio

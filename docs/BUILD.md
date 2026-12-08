@@ -102,4 +102,4 @@ Follow [INSTALL.md](INSTALL.md) for owner flashing/recovery and acceptance.
 `build_integrated.py` links the private data-flash backend when
 `--persistent-settings` is supplied. One interval save has survived reboot
 on the owner's radio. Preserve matching artifacts and audit receipts for
-the [staged MAIN and head rollback](PLATFORM-VALIDATION.md#confirmation-key-bench-build).
+[rollback](INSTALL.md#rollback).
