@@ -27,7 +27,7 @@ static char *field_text(struct aprs_preferences *p,unsigned f,unsigned *length)
 #else
 #define SAVE_LABEL "Apply RAM (no persistence)"
 #endif
-static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","TX band","Distance","Apply RAM only",SAVE_LABEL,"Cancel edits"};
+static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","TX band","Distance","Apply RAM only",SAVE_LABEL,"Cancel edits","Status details"};
 static void value(char *b,unsigned f,const struct aprs_preferences *p)
 {
     unsigned n=0;b[0]=0;
@@ -54,21 +54,21 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
     s->notice[0]=0;
     if(s->page==EDITOR_ACTIONS || s->page==EDITOR_HEARD){s->page=EDITOR_STATUS;s->selected=0;}
     if(s->page==EDITOR_STATUS){
-        /* BACK on the main list is stock's: it leaves APRS. */
+        /* BACK on the main page is stock's: it leaves APRS. */
         if(key==EDITOR_MENU){s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;}
-        if(key!=EDITOR_QUICK)return EDITOR_NONE;
-        if(s->selected==MAIN_SEND)return EDITOR_SEND;
-        /* Act on the label the operator saw, never a fresh toggle. */
+        if(key==EDITOR_AUTO_BUTTON)s->selected=MAIN_AUTO;
+        else if(key==EDITOR_BEACON_BUTTON)s->selected=MAIN_SEND;
+        else if(key!=EDITOR_QUICK)return EDITOR_NONE;
+        /* Buttons act on what they showed, never a fresh toggle. */
         if(s->selected==MAIN_AUTO)return s->displayed_auto=='D'?EDITOR_DISARM:s->displayed_auto=='A'?EDITOR_ARM:EDITOR_NONE;
-        if(s->selected==MAIN_SETTINGS(s)){s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;}
-        if(s->selected==MAIN_STATUS(s)){s->page=EDITOR_DETAILS;return EDITOR_NONE;}
-        if(s->selected<MAIN_SETTINGS(s))s->page=EDITOR_HEARD_DETAIL; /* caller snapshots the entry */
+        if(s->selected==MAIN_SEND)return s->displayed_beacon=='N'?EDITOR_SEND:s->displayed_beacon=='C'?EDITOR_DISARM:EDITOR_NONE;
+        if(s->selected<MAIN_COUNT(s))s->page=EDITOR_HEARD_DETAIL; /* caller snapshots the entry */
         return EDITOR_NONE;
     }
     if(s->page==EDITOR_DETAILS || s->page==EDITOR_HEARD_DETAIL){
         if(key==EDITOR_BACK || key==EDITOR_MENU){
-            if(s->page==EDITOR_DETAILS)s->selected=(uint8_t)MAIN_STATUS(s);
-            s->page=EDITOR_STATUS;
+            if(s->page==EDITOR_DETAILS){s->page=EDITOR_SETTINGS;s->selected=FIELD_STATUS;}
+            else s->page=EDITOR_STATUS;
         }
         return EDITOR_NONE;
     }
@@ -81,14 +81,15 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
                 text[length]=0;
             }
             s->page=EDITOR_SETTINGS;s->selected=s->field;
-        }else{s->page=EDITOR_STATUS;s->selected=(uint8_t)MAIN_SETTINGS(s);}
+        }else{s->page=EDITOR_STATUS;s->selected=MAIN_AUTO;}
         return EDITOR_NONE;
     }
     if(key!=EDITOR_QUICK)return EDITOR_NONE;
     if(s->page==EDITOR_SETTINGS){
         if(s->selected==FIELD_APPLY)return EDITOR_APPLY;
         if(s->selected==FIELD_SAVE)return EDITOR_SAVE;
-        if(s->selected==FIELD_CANCEL){s->page=EDITOR_STATUS;s->selected=(uint8_t)MAIN_SETTINGS(s);return EDITOR_REVERT;}
+        if(s->selected==FIELD_CANCEL){s->page=EDITOR_STATUS;s->selected=MAIN_AUTO;return EDITOR_REVERT;}
+        if(s->selected==FIELD_STATUS){s->page=EDITOR_DETAILS;return EDITOR_NONE;}
         s->field=s->selected;s->before=*p;s->cursor=0;
         text=field_text(p,s->field,&length);
         for(i=0;i<24;++i)s->text[i]=' ';
@@ -135,12 +136,6 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     case FIELD_UNITS:p->band^=(uint8_t)(delta&1?APRS_PREF_KM:0u);break;
     default:break;
     }
-}
-const char *aprs_editor_auto_label(struct aprs_editor *s,unsigned armed)
-{
-    /* The label decides what OK does (see MAIN_AUTO): 'D' stops, 'A' arms. */
-    s->displayed_auto=armed==1||armed==2?'D':'A';
-    return armed==3?"Clear fault + Auto TX":armed==2?"Cancel pending beacon":armed?"Auto TX: ON":"Auto TX: OFF";
 }
 void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,unsigned armed,unsigned status,uint8_t *b)
 {

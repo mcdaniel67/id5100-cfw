@@ -96,12 +96,14 @@ static void test_monitor(void)
     dashboard_in.rx_state = 1; dashboard_in.now_ms = 50000; dashboard_in.next_ms = 80000;
     w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 50000);
     aprs_ui_page(page);
-    /* Main list: status title, Beacon now, Auto TX, Settings, Status; no help row. */
-    assert(page_row(0, "ARMED A  NEXT 30s") && page_row(2, "  Beacon now") && page_row(3, "> Auto TX: ON"));
-    assert(page_row(4, "  Settings") && page_row(5, "  Status details") && page_row(6, "                          "));
-    assert(EDITOR->displayed_auto == 'D' && details_visible());
+    /* Main page: status title over Last Heard; Auto and Beacon are buttons. */
+    assert(page_row(0, "LAST HEARD ") && page_row(2, "  No stations heard yet"));
+    assert(page_row(6, "                          ") && details_visible());
+    assert(EDITOR->displayed_auto == 'D' && EDITOR->displayed_beacon == 'N');
+    assert(buttons.focus == 1 && buttons.auto_state == ADL_AUTO_ON && !strcmp(buttons.count, "0:30"));
+    assert(buttons.beacon_state == ADL_BEACON_READY && !strcmp(buttons.info[0], "TX A") && !strcmp(buttons.info[1], "0 sent"));
     w32(armed, 0); aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_FAULT;
-    aprs_ui_page(page); assert(page_row(3, "> Clear fault + Auto TX") && EDITOR->displayed_auto == 'A');
+    aprs_ui_page(page); assert(buttons.auto_state == ADL_AUTO_FAULT && EDITOR->displayed_auto == 'A');
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A'); /* press clears + arms */
     aprs_ui_test_ram[0x1c3f8] = 0; release();
     aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_IDLE;
@@ -110,12 +112,15 @@ static void test_monitor(void)
     strcpy(HEARD->entries[0].call, "K7ABC-9"); HEARD->entries[0].time_ms = 20000;
     strcpy(HEARD->entries[1].call, "NI7O"); HEARD->entries[1].time_ms = 0;
     aprs_ui_page(page);
-    assert(page_row(3, "> Auto TX: ON") && page_row(4, "  K7ABC-9   30s ") && page_row(5, "  NI7O      50s "));
-    assert(page_row(6, "  Settings")); /* no GPS: no invented range */
+    assert(page_row(2, "  K7ABC-9   30s ") && page_row(3, "  NI7O      50s "));
+    assert(page_row(4, "                          ")); /* no GPS: no invented range */
     aprs_settings_state()->active.band = 1;
-    aprs_ui_page(page); assert(page_row(0, "ARMED B  NEXT 30s"));
-    /* A station opens its detail; BACK returns to the same row. */
-    key(0x1d, 7); assert(!aprs_ui_action(0x21) && EDITOR->selected == MAIN_STATIONS); release();
+    aprs_ui_page(page); assert(page_row(0, "LAST HEARD ") && !strcmp(buttons.info[0], "TX B"));
+    dashboard_in.pending = 1; dashboard_in.wait_reason = 2; aprs_ui_page(page);
+    assert(page_row(0, "ARMED B  WAIT GPS")); dashboard_in.pending = 0;  /* waits take the title */
+    /* The knob and arrows walk Auto, Beacon, then the stations. */
+    aprs_ui_test_ram[0x12049] = 2; aprs_ui_tick(); assert(EDITOR->selected == MAIN_STATIONS);
+    aprs_ui_page(page); assert(page_row(2, "> K7ABC-9") && !buttons.focus);
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_HEARD_DETAIL); release();
     aprs_ui_page(page); assert(page_row(0, "K7ABC-9") && !aprs_ui_test_ram[0x1c3f8]);
     key(0x1d, 8); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_STATUS && EDITOR->selected == MAIN_STATIONS);
@@ -123,14 +128,18 @@ static void test_monitor(void)
     /* A new station keeps the highlight on the same entry. */
     memmove(&HEARD->entries[1], &HEARD->entries[0], 2 * sizeof HEARD->entries[0]); HEARD->count = 3;
     strcpy(HEARD->entries[0].call, "W7NEW"); aprs_ui_page(page);
-    assert(EDITOR->selected == MAIN_STATIONS + 1 && page_row(5, "> K7ABC-9"));
+    assert(EDITOR->selected == MAIN_STATIONS + 1 && page_row(3, "> K7ABC-9"));
+    /* Settings carries Status details now. */
+    key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS); release();
+    EDITOR->selected = FIELD_STATUS; aprs_ui_page(page);
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_DETAILS); release();
     /* Status details leaves the dashboard counters and owns only rows 1 and 6. */
     memcpy(page + PAGE_HDR, "DASHBOARD ROW 0", 15);
     EDITOR->page = EDITOR_DETAILS; aprs_ui_page(page);
     assert(page_row(0, "DASHBOARD ROW 0") && page_row(1, "APRS MENU / BACK: STATUS"));
     assert(page_row(6, "                          ") && details_visible());
     key(0x1d, 8); assert(!aprs_ui_action(0x21));
-    assert(EDITOR->page == EDITOR_STATUS && EDITOR->selected == MAIN_STATUS(EDITOR));
+    assert(EDITOR->page == EDITOR_SETTINGS && EDITOR->selected == FIELD_STATUS);
     release();
     /* Home key label: plain APRS; '!' only while radio setup holds a due beacon. */
     screen(0, 0); release(); assert(!STATE->owned);
@@ -239,7 +248,7 @@ static void test_side(void)
     memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
     page[0] = 9; page[1] = 85;
     aprs_ui_page(page);
-    assert(ui_panel_action(page) == PANEL_SELECT);   /* 1.26 heads keep the panel actions */
+    assert(ui_panel_kind(page) == PANEL_LIST && !ui_panel_action(page)); /* buttons drawn by MAIN */
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL);
     screen(0, 0); release(); assert(!STATE->owned);
     /* The radio's own Version page (unowned) becomes About on a 1.26 head. */
@@ -310,17 +319,30 @@ int main(void)
     key(0x1d, PANEL_CONFIRM_KEY);
     assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_STATUS);
     release();
+    /* A 1.25 head draws no buttons: their touch zones stay stock. */
     memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);
-    EDITOR->selected = (uint8_t)MAIN_SETTINGS(EDITOR);
     aprs_ui_page(title_page);
-    assert(ui_panel_action(title_page) == PANEL_SELECT);
+    key(0x1d, PANEL_CONFIRM_KEY); assert(aprs_ui_action(0x21) == mapped && !aprs_ui_test_ram[0x1c3f8]); release();
+    key(0x1d, 0x0a); assert(aprs_ui_action(0x21) == mapped && !aprs_ui_test_ram[0x1c3f8]); release();
+    /* On 1.26 the bottom-right zone is Beacon and the top-right zone is Auto. */
+    memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 5000);
+    aprs_ui_page(title_page);
+    assert(ui_panel_kind(title_page) == PANEL_LIST && ui_panel_action(title_page) == PANEL_NO_ACTION);
     key(0x1d, PANEL_CONFIRM_KEY);
-    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS);
-    assert(!aprs_ui_test_ram[0x1c3f8]); /* Settings cannot arm or send a beacon. */
+    assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'N' && EDITOR->selected == MAIN_SEND);
+    assert(!aprs_ui_action(0x22) && STATE->commands == 1); aprs_ui_test_ram[0x1c3f8] = 0; release();
+    aprs_ui_page(title_page); assert(buttons.beacon_state == ADL_BEACON_SENT && !EDITOR->displayed_beacon);
+    key(0x1d, PANEL_CONFIRM_KEY); assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]); release(); /* "SENT" */
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 8001);
+    aprs_ui_page(title_page); assert(buttons.beacon_state == ADL_BEACON_READY && EDITOR->displayed_beacon == 'N');
+    key(0x1d, 0x0a); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A' && EDITOR->selected == MAIN_AUTO);
+    aprs_ui_test_ram[0x1c3f8] = 0; release();
+    key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS); release();
+    memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);
     aprs_ui_page(title_page);
     assert(ui_panel_action(title_page) == PANEL_SELECT);
-    assert(!aprs_ui_action(0x22) && EDITOR->page == EDITOR_SETTINGS);
-    release();
+    assert(!aprs_ui_test_ram[0x1c3f8]); /* Settings cannot arm or send a beacon. */
     EDITOR->selected = 10;
     key(0x1d, PANEL_CONFIRM_KEY);
     assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_VALUE);
@@ -427,8 +449,8 @@ int main(void)
     release(); key(0x1d, 4);
     aprs_ui_test_ram[0xd1c + PAGE_HDR + PAGE_COLS] = 'C';
     assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]); /* paint pending */
-    /* Beacon Now is a distinct N command one row above Auto TX. */
-    reset();open_view();key(0x1d,6);assert(!aprs_ui_action(0x21) && EDITOR->selected==MAIN_SEND);
+    /* Beacon Now is a distinct N command, one step from Auto. */
+    reset();open_view();key(0x1d,7);assert(!aprs_ui_action(0x21) && EDITOR->selected==MAIN_SEND);
     assert(!aprs_ui_test_ram[0x1c3f8]);
     release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);
     assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8]=='N');

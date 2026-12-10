@@ -74,10 +74,8 @@ static int panels(const char *dir)
         char line[PAGE_COLS + 1];
         unsigned r, c;
         memset(page, ' ', sizeof page);
-        aprs_editor_row(page, 0, "ARMED A  NEXT 2:15");
+        aprs_editor_row(page, 0, "LAST HEARD");
         aprs_editor_row(page, 1, "APRS MENU / BACK: STATUS");
-        aprs_editor_row(page, 2, "  Beacon now");
-        aprs_editor_row(page, 3, "> Auto TX: ON");
         for (r = 0; r < 3; ++r) {
             memset(&st, 0, sizeof st);
             strcpy(st.call, calls[r]); st.age_s = ages[r]; st.has_range = 1;
@@ -85,9 +83,22 @@ static int panels(const char *dir)
             for (c = 0; c < PAGE_COLS; ++c) line[c] = ' ';
             line[PAGE_COLS] = 0;
             aprs_view_station_row(line + 2, &st);
-            aprs_editor_row(page, r + 4u, line);
+            aprs_editor_row(page, r + 2u, line);
         }
-        tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-main.blk", block);
+        tag(page, PANEL_LIST, PANEL_NO_ACTION); panel_block(block, page);
+        {
+            struct adl_buttons s;
+            memset(&s, 0, sizeof s);
+            s.auto_state = ADL_AUTO_ON; s.beacon_state = ADL_BEACON_READY; s.focus = 1;
+            strcpy(s.count, "2:15"); strcpy(s.info[0], "TX A"); strcpy(s.info[1], "3 sent");
+            if (!adl_main(page, &s, block + ADL_OFFSET)) bad = 1;
+            bad |= save(dir, "panel-main.blk", block);
+            s.auto_state = ADL_AUTO_OFF; s.beacon_state = ADL_BEACON_SENT; s.focus = 0;
+            page[PAGE_HDR + 2 * PAGE_COLS] = '>';
+            memcpy(block + ADL_PAGE_OFFSET, page, PAGE_BYTES);
+            if (!adl_main(page, &s, block + ADL_OFFSET)) bad = 1;
+            bad |= save(dir, "panel-main-sent.blk", block);
+        }
     }
 
     aprs_editor_init(&e); e.page = EDITOR_SETTINGS; e.selected = 5;

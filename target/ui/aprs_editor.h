@@ -5,19 +5,18 @@
 #include "aprs_view.h"
 #define APRS_EDITOR_ADDR 0x1cc00u
 #define APRS_EDITOR_MAGIC 0x45444931u
-/* EDITOR_STATUS is the main APRS list (Beacon now, Auto TX, heard stations,
- * Settings, Status); EDITOR_DETAILS shows the dashboard counters. EDITOR_ACTIONS
- * and EDITOR_HEARD are retired pages kept for numbering. */
+/* EDITOR_STATUS is the main APRS page: Last Heard on the left, Auto and
+ * Beacon buttons on the right. EDITOR_DETAILS shows the dashboard counters
+ * (from Settings). EDITOR_ACTIONS and EDITOR_HEARD are retired page numbers. */
 enum { EDITOR_STATUS,EDITOR_ACTIONS,EDITOR_SETTINGS,EDITOR_VALUE,EDITOR_HEARD,EDITOR_HEARD_DETAIL,EDITOR_DETAILS };
-/* Main list rows: two TX controls, then heard_count stations, then two pages. */
-enum { MAIN_SEND,MAIN_AUTO,MAIN_STATIONS };
-#define MAIN_SETTINGS(s) (MAIN_STATIONS+(unsigned)(s)->heard_count)
-#define MAIN_STATUS(s) (MAIN_SETTINGS(s)+1u)
-#define MAIN_COUNT(s) (MAIN_STATUS(s)+1u)
+/* Main page focus order: the two buttons, then heard_count stations. */
+enum { MAIN_AUTO,MAIN_SEND,MAIN_STATIONS };
+#define MAIN_COUNT(s) (MAIN_STATIONS+(unsigned)(s)->heard_count)
 /* Settings rows. */
-enum { FIELD_UNITS=12,FIELD_APPLY,FIELD_SAVE,FIELD_CANCEL,FIELD_COUNT };
+enum { FIELD_UNITS=12,FIELD_APPLY,FIELD_SAVE,FIELD_CANCEL,FIELD_STATUS,FIELD_COUNT };
 #define EDITOR_LIST_ROWS 5u   /* page rows 2..6 */
-enum { EDITOR_MENU,EDITOR_QUICK,EDITOR_BACK };
+/* Keys; the two buttons are the main page's touch targets. */
+enum { EDITOR_MENU,EDITOR_QUICK,EDITOR_BACK,EDITOR_AUTO_BUTTON,EDITOR_BEACON_BUTTON };
 enum { EDITOR_NONE,EDITOR_SEND,EDITOR_ARM,EDITOR_DISARM,EDITOR_APPLY,EDITOR_SAVE,EDITOR_REVERT };
 struct aprs_editor {
     uint32_t magic;
@@ -25,12 +24,15 @@ struct aprs_editor {
     uint8_t page,selected,field,cursor,last_dial[2],dial_valid,displayed_auto;
     uint8_t heard_count;
     char text[25],notice[27];
+    /* What the Beacon button showed: 'N' send, 'C' cancel a queued beacon,
+     * 0 inert (just sent). displayed_auto: 'A' arm, 'D' disarm, 0 inert. */
+    uint8_t displayed_beacon;
+    uint32_t sent_ms;           /* when Beacon now was accepted, for "SENT" */
 };
 void aprs_editor_init(struct aprs_editor *);
 unsigned aprs_editor_key(struct aprs_editor *,unsigned key,struct aprs_preferences *);
 void aprs_editor_dial(struct aprs_editor *,unsigned dial,int delta,struct aprs_preferences *);
 /* armed: 0 off, 1 AUTO armed, 2 Beacon Now pending, 3 latched fault (ARM clears). */
-const char *aprs_editor_auto_label(struct aprs_editor *,unsigned armed);
 void aprs_editor_row(uint8_t *page,unsigned row,const char *text);
 void aprs_editor_render(struct aprs_editor *,const struct aprs_preferences *,unsigned armed,unsigned status,uint8_t *page);
 void aprs_editor_notice(struct aprs_editor *,const char *);

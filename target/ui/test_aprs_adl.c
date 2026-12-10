@@ -151,9 +151,33 @@ static void test_home(void)
     }
 }
 
+static void test_main(void)
+{
+    uint8_t page[PAGE_BYTES], r[ADL_SIZE];
+    struct adl_buttons s;
+    struct extent e;
+    unsigned a, bcn, focus;
+    memset(page, 'W', sizeof page);
+    page[0] = 9; page[1] = 85; page[2] = 0;
+    ui_panel_mark(page, PANEL_LIST);
+    page[PAGE_HDR + 2 * PAGE_COLS] = '>';
+    for (a = 0; a < 3; ++a)
+        for (bcn = 0; bcn < 4; ++bcn)
+            for (focus = 0; focus < 3; ++focus) {
+                memset(&s, 0, sizeof s);
+                s.auto_state = (uint8_t)a; s.beacon_state = (uint8_t)bcn; s.focus = (uint8_t)focus;
+                strcpy(s.count, "9:59"); strcpy(s.info[0], "TX B"); strcpy(s.info[1], "65535 sen");
+                assert(adl_main(page, &s, r) && parse(r, ADL_SCREEN_PANEL, &e));
+                assert(e.lo >= 0 && e.hi < 320);
+            }
+    ui_panel_mark(page, PANEL_DETAIL);
+    assert(!adl_main(page, &s, r) && r[0] == 0);     /* only list pages */
+}
+
 int main(void)
 {
     test_builder();
+    test_main();
     test_panel();
     test_home();
     puts("APRS draw list: CRC/header guards, fail-closed overflow, panel kinds, home half bounds and compass passed");

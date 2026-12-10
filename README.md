@@ -35,10 +35,10 @@ distributed here.
 - 1200-baud APRS TX and RX on 144.390 MHz (RX on VFO A), no external TNC.
 - Beacons from live GPS: one pending beacon waits for a clear channel and is
   built from a fresh fix, with no backlog after a long wait. Voice PTT wins.
-- F3 opens APRS: one list with Beacon now, Auto TX on/off, Last Heard (12
-  stations with range and bearing), Settings (callsign, path, symbol,
-  comment, interval, TX band, miles/km; saved to private data flash) and
-  Status details. Boot is disarmed.
+- F3 opens APRS: Last Heard (12 stations with range and bearing) beside an
+  AUTO latch button and a BEACON button; Menu opens Settings (callsign,
+  path, symbol, comment, interval, TX band, miles/km; saved to private data
+  flash) and Status details. Boot is disarmed.
 - Head build 1.25 paints APRS pages with titles, selected rows and Menu/OK/
   Apply while keeping the stock right-side controls.
 - Native Linux installer for MAIN and the head; RAM modules for UI work

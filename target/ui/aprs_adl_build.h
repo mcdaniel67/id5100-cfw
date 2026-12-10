@@ -25,6 +25,25 @@ int adl_end(struct adl_builder *, unsigned seq);
  * a valid tagged layout, in which case the head keeps the stock painter. */
 int adl_panel(const uint8_t *page, uint8_t *record);
 
+/* Main APRS page: Last Heard list from page rows 0 and 2..6 on the left,
+ * Auto and Beacon buttons on the right. The buttons sit on the stock Version
+ * touch zones that report 1D:0A (top right) and 1D:0C (bottom right). */
+enum { ADL_AUTO_OFF, ADL_AUTO_ON, ADL_AUTO_FAULT };
+enum { ADL_BEACON_READY, ADL_BEACON_SENT, ADL_BEACON_QUEUED, ADL_BEACON_WAIT };
+struct adl_buttons {
+    uint8_t auto_state, beacon_state;
+    uint8_t focus;                /* 0 none, 1 Auto, 2 Beacon */
+    char count[6];                /* next beacon under AUTO while on, e.g. "2:15" */
+    char info[2][10];             /* between the buttons */
+};
+#define ADL_BUTTON_X 224u
+#define ADL_BUTTON_W 56u
+#define ADL_AUTO_Y 18u
+#define ADL_BEACON_Y 98u
+#define ADL_BUTTON_H 28u
+#define ADL_LIST_W 212u
+int adl_main(const uint8_t *page, const struct adl_buttons *, uint8_t *record);
+
 /* About: the stock Version page, redrawn with what this radio is running. */
 struct adl_about {
     char call[APRS_VIEW_CALL];    /* station callsign with SSID */

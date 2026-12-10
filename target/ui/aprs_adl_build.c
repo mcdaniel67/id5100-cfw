@@ -321,3 +321,61 @@ int adl_about(const struct adl_about *a, uint8_t *record)
     adl_text(&b, 72, 101, 200, ADL_STYLE(ADL_FONT_MEDIUM, 1, 1), line);
     return adl_end(&b, 0);
 }
+
+/* ---- Main APRS page ----------------------------------------------------- */
+
+static void button(struct adl_builder *b, unsigned y, unsigned filled, unsigned focus,
+                   const char *top, const char *bottom)
+{
+    const unsigned x = ADL_BUTTON_X, w = ADL_BUTTON_W, h = ADL_BUTTON_H;
+    if (focus) {                  /* a ring one pixel outside the button */
+        adl_rect(b, ADL_FILL, x - 2u, y - 2u, w + 4u, h + 4u);
+        adl_rect(b, ADL_CLEAR, x - 1u, y - 1u, w + 2u, h + 2u);
+    }
+    adl_rect(b, ADL_FILL, x, y, w, h);
+    if (!filled) adl_rect(b, ADL_CLEAR, x + 2u, y + 2u, w - 4u, h - 4u);
+    if (bottom[0]) {
+        adl_text(b, x, y + 3u, w, ADL_STYLE(12, 1, filled), top);
+        adl_text(b, x, y + 15u, w, ADL_STYLE(12, 1, filled), bottom);
+    } else {
+        adl_text(b, x, y + 9u, w, ADL_STYLE(12, 1, filled), top);
+    }
+}
+
+int adl_main(const uint8_t *page, const struct adl_buttons *s, uint8_t *record)
+{
+    static const char *const beacon[] = {"BEACON", "SENT", "QUEUED", "WAIT"};
+    struct adl_builder b;
+    unsigned i, row;
+    record[0] = 0;
+    if (ui_panel_kind(page) != PANEL_LIST) return 0;
+    for (row = 0; row < 7; ++row) {
+        if (row == 1) continue;
+        for (i = 0; i < PANEL_COLS; ++i)
+            if (page_line(page, row)[i] < 32 || page_line(page, row)[i] > 126) return 0;
+    }
+    adl_begin(&b, record, ADL_SCREEN_PANEL);
+    adl_rect(&b, ADL_CLEAR, 0, 0, PANEL_CONTENT_WIDTH, 128);
+    adl_rect(&b, ADL_CLEAR, PANEL_CONTENT_WIDTH, 0, 320 - PANEL_CONTENT_WIDTH, 14);
+    /* Last Heard: title and five stations, ruled off from the TX controls. */
+    adl_row(&b, 8, 4, PANEL_FONT, 0, 0);
+    adl_rect(&b, ADL_FILL, 4, 18, ADL_LIST_W, 1);
+    adl_rect(&b, ADL_FILL, ADL_BUTTON_X - 5u, 4, 1, 120);
+    for (i = 0; i < 5; ++i) {
+        const uint8_t *text = page_line(page, i + 2);
+        unsigned y = 24 + 17 * i, selected = text[0] == '>';
+        if (selected) adl_rect(&b, ADL_FILL, 4, y - 2, ADL_LIST_W, 16);
+        else if (text[2] != ' ') adl_rect(&b, ADL_FILL, 4, y + 14, ADL_LIST_W, 1);
+        adl_row(&b, 8, y, ADL_STYLE(PANEL_FONT, 0, selected), i + 2, 2);
+    }
+    /* Auto latches: outlined off, filled on with the countdown. */
+    button(&b, ADL_AUTO_Y, s->auto_state == ADL_AUTO_ON, s->focus == 1,
+           s->auto_state == ADL_AUTO_FAULT ? "FAULT" : "AUTO",
+           s->auto_state == ADL_AUTO_ON ? s->count : s->auto_state == ADL_AUTO_FAULT ? "re-arm" : "off");
+    for (i = 0; i < 2; ++i)
+        adl_text(&b, ADL_BUTTON_X, 56u + 14u * i, ADL_BUTTON_W, ADL_STYLE(12, 1, 0), s->info[i]);
+    /* Beacon: filled when ready, an outline after a press. */
+    button(&b, ADL_BEACON_Y, s->beacon_state == ADL_BEACON_READY, s->focus == 2,
+           beacon[s->beacon_state < 4u ? s->beacon_state : 3u], "");
+    return adl_end(&b, 0);
+}

@@ -73,6 +73,8 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 - [x] One APRS list (Beacon now, Auto TX, stations, Settings, Status), five
       rows without help text, miles/km setting, plain `APRS` F3 label, About
       on the radio's Version page (1.63, host and head-simulator tested).
+- [x] Last Heard page with AUTO latch and BEACON buttons on the stock touch
+      zones 1D:0A / 1D:0C; knob walks buttons and stations (1.64).
 - [ ] Follow the stock Altitude/Distance unit once its RAM byte is located.
 - [ ] Install and check on the head: layout, `!` glyph, menu paths.
 - [ ] Page drops to home on an automatic burst. Confirm the stock pop with

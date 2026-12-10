@@ -112,27 +112,28 @@ int main(void)
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
     unsigned i;test_station_range();test_heard();test_own();aprs_editor_init(&s);aprs_preferences_default(&p);
-    /* Main list: Beacon now, Auto TX, two stations, Settings, Status. */
-    s.heard_count=2;
-    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SEND); /* row 0: never an automatic arm */
+    /* Main page: Auto and Beacon buttons, then two stations. */
+    s.heard_count=2;assert(s.selected==MAIN_AUTO);
+    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE); /* nothing shown yet: inert */
     assert(aprs_editor_key(&s,EDITOR_BACK,&p)==EDITOR_NONE&&s.page==EDITOR_STATUS); /* BACK is stock's */
-    aprs_editor_dial(&s,0,1,&p);assert(s.selected==MAIN_AUTO);
-    s.displayed_auto=0;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE); /* no label, no command */
-    assert(!strcmp(aprs_editor_auto_label(&s,0),"Auto TX: OFF"));assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM);
-    assert(!strcmp(aprs_editor_auto_label(&s,1),"Auto TX: ON"));assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
-    (void)aprs_editor_auto_label(&s,2);assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
-    (void)aprs_editor_auto_label(&s,3);
-    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM); /* a faulted runner is re-armed, not disarmed */
-    s.selected=MAIN_STATIONS+1;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_HEARD_DETAIL);
+    s.displayed_auto='A';assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM);
+    s.displayed_auto='D';assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
+    /* Touch picks its button whatever has focus, and still acts on its label. */
+    s.displayed_beacon='N';assert(aprs_editor_key(&s,EDITOR_BEACON_BUTTON,&p)==EDITOR_SEND&&s.selected==MAIN_SEND);
+    s.displayed_beacon=0;assert(aprs_editor_key(&s,EDITOR_BEACON_BUTTON,&p)==EDITOR_NONE); /* just sent */
+    s.displayed_beacon='C';assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);   /* cancel queued */
+    assert(aprs_editor_key(&s,EDITOR_AUTO_BUTTON,&p)==EDITOR_DISARM&&s.selected==MAIN_AUTO);
+    aprs_editor_dial(&s,0,2,&p);assert(s.selected==MAIN_STATIONS);
+    aprs_editor_dial(&s,0,1,&p);aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_HEARD_DETAIL);
     aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_STATIONS+1);
-    s.selected=(uint8_t)MAIN_STATUS(&s);aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_DETAILS);
-    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE&&s.page==EDITOR_DETAILS);
-    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_STATUS(&s));
-    aprs_editor_dial(&s,0,1,&p);assert(s.selected==0); /* wraps to Beacon now */
-    aprs_editor_dial(&s,0,-1,&p);assert(s.selected==MAIN_STATUS(&s));
-    s.selected=(uint8_t)MAIN_SETTINGS(&s);aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
-    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_SETTINGS(&s));
+    aprs_editor_dial(&s,0,1,&p);assert(s.selected==MAIN_AUTO); /* wraps: no Settings/Status rows */
     aprs_editor_key(&s,EDITOR_MENU,&p);assert(s.page==EDITOR_SETTINGS&&s.selected==0); /* MENU: settings */
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_AUTO);
+    aprs_editor_key(&s,EDITOR_MENU,&p);
+    s.selected=FIELD_STATUS;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_DETAILS);
+    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE&&s.page==EDITOR_DETAILS);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_SETTINGS&&s.selected==FIELD_STATUS);
+    s.selected=0;
     /* Settings: five rows, no help row, title says unsaved edits. */
     aprs_editor_render(&s,&p,0,0x80u,b.page);
     assert(!memcmp(b.page+PAGE_HDR,"SETTINGS   unsaved edits",24));

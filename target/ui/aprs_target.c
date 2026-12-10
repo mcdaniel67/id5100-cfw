@@ -58,7 +58,7 @@ static const uint8_t aprs_panel_kinds[] = {
     [EDITOR_DETAILS] = PANEL_DETAIL
 };
 static const uint8_t aprs_panel_actions[] = {
-    [EDITOR_STATUS] = PANEL_SELECT, [EDITOR_ACTIONS] = PANEL_SELECT,
+    [EDITOR_STATUS] = PANEL_NO_ACTION, [EDITOR_ACTIONS] = PANEL_SELECT,
     [EDITOR_SETTINGS] = PANEL_SELECT, [EDITOR_VALUE] = PANEL_APPLY,
     [EDITOR_HEARD] = PANEL_SELECT, [EDITOR_HEARD_DETAIL] = PANEL_NO_ACTION,
     [EDITOR_DETAILS] = PANEL_NO_ACTION
@@ -165,7 +165,7 @@ static void editor_action(unsigned action)
             aprs_editor_notice(EDITOR,"TX busy / fault");
         else if(rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,frames)) && (uint32_t)(now-last)<30000u)
             aprs_editor_notice(EDITOR,"Wait 30s after last TX");
-        else {wr8(0x1c3f8u,'N');++STATE->commands;EDITOR->page=EDITOR_STATUS;}
+        else {wr8(0x1c3f8u,'N');++STATE->commands;EDITOR->page=EDITOR_STATUS;EDITOR->sent_ms=now?now:1u;}
     } else if(action==EDITOR_ARM || action==EDITOR_DISARM) {
         if(aprs_settings_busy()) aprs_editor_notice(EDITOR,"Saving: wait");
         else {wr8(0x1c3f8u,action==EDITOR_ARM?'A':'D');++STATE->commands;EDITOR->page=EDITOR_STATUS;}
@@ -298,9 +298,14 @@ uint32_t aprs_ui_action(uint32_t event)
             code = displayed == PANEL_SELECT ? 4u : 1u;
     }
 #endif
+    /* The main page's buttons sit on the stock Version touch zones 1D:0A
+     * (Auto, top right) and 1D:0C (Beacon, bottom right). They exist only
+     * where a 1.26+ head draws them. */
+    unsigned touch = EDITOR->page == EDITOR_STATUS && head_has_adl() &&
+        (code == 0x0au || code == PANEL_CONFIRM_KEY) ? code : 0u;
     if(STATE->owned && !STATE->suspended && our_page() && rd8(0xce9u)==0x1du &&
        live_match && cls==0x1du && !detail &&
-       (arrow || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u)) &&
+       (arrow || touch || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u)) &&
        (event==0x21u || event==0x22u)) {
         if(event==0x21u && ctx.details_visible && ctx.service_ready && !STATE->controls.pressed) {
             STATE->controls.pressed=1;
@@ -315,7 +320,8 @@ uint32_t aprs_ui_action(uint32_t event)
                 }
                 unsigned from_main=EDITOR->page==EDITOR_STATUS;
                 if(from_main) settings->draft=settings->active;
-                action=aprs_editor_key(EDITOR,code==1?EDITOR_MENU:code==8?EDITOR_BACK:EDITOR_QUICK,&settings->draft);
+                action=aprs_editor_key(EDITOR,touch==0x0au?EDITOR_AUTO_BUTTON:touch?EDITOR_BEACON_BUTTON:
+                    code==1?EDITOR_MENU:code==8?EDITOR_BACK:EDITOR_QUICK,&settings->draft);
                 if(from_main && EDITOR->page==EDITOR_HEARD_DETAIL) {
                     unsigned k=EDITOR->selected-MAIN_STATIONS;
                     if(k<HEARD->count) HEARD->detail=HEARD->entries[k];
@@ -559,7 +565,7 @@ void aprs_ui_tick(void)
             } else
 #endif
             if(EDITOR->dial_valid && STATE->owned && !STATE->suspended && our_page() &&
-               EDITOR->page!=EDITOR_STATUS && !aprs_settings_busy())
+               EDITOR->page!=EDITOR_HEARD_DETAIL && EDITOR->page!=EDITOR_DETAILS && !aprs_settings_busy())
                 aprs_editor_dial(EDITOR,i,delta,&aprs_settings_state()->draft);
             EDITOR->last_dial[i]=d[i];
         }
@@ -626,16 +632,18 @@ static unsigned armed_code(void)
         (rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,flags))&BEACON_MANUAL)?2u:
         rd8(BEACON_STATUS_ADDR+offsetof(struct beacon_status,phase))==BEACON_PHASE_FAULT?3u:0u;
 }
-/* Main APRS list: status title, Beacon now, Auto TX, the heard stations,
- * Settings and Status. Only the visible window of stations is built. */
+/* Main APRS page: Last Heard (status title, five stations) in page rows
+ * 0 and 2..6, and the Auto / Beacon button state for the draw list. */
+static struct adl_buttons buttons;   /* private RAM: read by aprs_ui_page */
 static void main_rows(uint8_t *buf)
 {
     struct aprs_view_input in;
     struct aprs_view_station stations[EDITOR_LIST_ROWS];
     struct aprs_view view;
     char line[PAGE_COLS + 1];
-    unsigned count = HEARD->count, start, first, i, c;
-    /* Keep the highlight on the same row as stations arrive at the top. */
+    unsigned count = HEARD->count, first, n, i, c, armed = armed_code();
+    uint32_t now = heard_now();
+    /* Keep the highlight on the same station as new ones arrive at the top. */
     if (count != EDITOR->heard_count) {
         if (EDITOR->selected >= MAIN_STATIONS) {
             int moved = (int)EDITOR->selected + (int)count - (int)EDITOR->heard_count;
@@ -643,31 +651,76 @@ static void main_rows(uint8_t *buf)
         }
         EDITOR->heard_count = (uint8_t)count;
     }
-    if (EDITOR->selected >= MAIN_COUNT(EDITOR)) EDITOR->selected = 0;
-    start = EDITOR->selected - EDITOR->selected % EDITOR_LIST_ROWS;
-    first = start > MAIN_STATIONS ? start - MAIN_STATIONS : 0;
-    (void)monitor_model(&in, stations, first, EDITOR_LIST_ROWS, &view);
-    for (c = 0; c < PAGE_COLS; ++c) line[c] = view.rows[0][c];
-    line[PAGE_COLS] = 0;
+    if (EDITOR->selected >= MAIN_COUNT(EDITOR)) EDITOR->selected = MAIN_AUTO;
+    first = EDITOR->selected >= MAIN_STATIONS ? EDITOR->selected - MAIN_STATIONS : 0;
+    first -= first % EDITOR_LIST_ROWS;
+    n = monitor_model(&in, stations, first, EDITOR_LIST_ROWS, &view);
+    /* The title names the list; the buttons carry armed state and countdown.
+     * Anything that needs the operator (a wait, fault, TX, notice) takes it. */
+    if ((view.state == VIEW_OFF || view.state == VIEW_ARMED) && !in.pending) {
+        const char *title = "LAST HEARD";
+        for (c = 0; title[c]; ++c) line[c] = title[c];
+        line[c] = 0;
+    } else {
+        for (c = 0; c < PAGE_COLS; ++c) line[c] = view.rows[0][c];
+        line[PAGE_COLS] = 0;
+    }
     aprs_editor_row(buf, 0, EDITOR->notice[0] ? EDITOR->notice : line);
     aprs_editor_row(buf, 1, "APRS MENU / BACK: STATUS");
     for (i = 0; i < EDITOR_LIST_ROWS; ++i) {
-        unsigned item = start + i;
-        const char *text = "";
         for (c = 0; c < PAGE_COLS; ++c) line[c] = ' ';
         line[PAGE_COLS] = 0;
-        if (item == MAIN_SEND) text = "Beacon now";
-        else if (item == MAIN_AUTO) text = aprs_editor_auto_label(EDITOR, armed_code());
-        else if (item < MAIN_SETTINGS(EDITOR)) aprs_view_station_row(line + 2, &stations[item - MAIN_STATIONS - first]);
-        else if (item == MAIN_SETTINGS(EDITOR)) text = "Settings";
-        else if (item == MAIN_STATUS(EDITOR)) text = "Status details";
-        else { aprs_editor_row(buf, i + 2u, ""); continue; }
-        for (c = 0; text[c] && c + 2u < PAGE_COLS; ++c) line[c + 2u] = text[c];
-        if (item == EDITOR->selected) line[0] = '>';
+        if (i < n) {
+            aprs_view_station_row(line + 2, &stations[i]);
+            if (first + i + MAIN_STATIONS == EDITOR->selected) line[0] = '>';
+        } else if (!count && !i) {
+            const char *empty = "No stations heard yet";
+            for (c = 0; empty[c]; ++c) line[c + 2] = empty[c];
+        }
         aprs_editor_row(buf, i + 2u, line);
     }
-    /* While settings save, Auto TX must not act on a stale label. */
-    if (aprs_settings_busy()) EDITOR->displayed_auto = 0;
+    /* Buttons. Each records what it shows; a press acts on that, never on
+     * a fresh toggle. Nothing acts while settings save. */
+    buttons.focus = EDITOR->selected == MAIN_AUTO ? 1u : EDITOR->selected == MAIN_SEND ? 2u : 0u;
+    buttons.auto_state = armed == 1 ? ADL_AUTO_ON : armed == 3 ? ADL_AUTO_FAULT : ADL_AUTO_OFF;
+    EDITOR->displayed_auto = armed == 1 ? 'D' : 'A';
+    buttons.count[0] = 0;
+    if (armed == 1 && view.countdown_valid) {
+        uint32_t s = view.next_seconds;
+        c = 0;
+        if (s >= 600u) s = 599u;
+        buttons.count[c++] = (char)('0' + s / 60u);
+        buttons.count[c++] = ':';
+        buttons.count[c++] = (char)('0' + s % 60u / 10u);
+        buttons.count[c++] = (char)('0' + s % 10u);
+        buttons.count[c] = 0;
+    } else if (armed == 1) {
+        buttons.count[0] = 'o'; buttons.count[1] = 'n'; buttons.count[2] = 0;
+    }
+    if (EDITOR->sent_ms && (uint32_t)(now - EDITOR->sent_ms) < 3000u) {
+        buttons.beacon_state = ADL_BEACON_SENT; EDITOR->displayed_beacon = 0;
+    } else if (armed == 2) {
+        buttons.beacon_state = ADL_BEACON_QUEUED; EDITOR->displayed_beacon = 'C'; /* not armed: cancel only */
+    } else if (rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,flags)) & BEACON_MANUAL) {
+        buttons.beacon_state = ADL_BEACON_QUEUED; EDITOR->displayed_beacon = 0;   /* armed: keep Auto */
+    } else {
+        buttons.beacon_state = ADL_BEACON_READY; EDITOR->displayed_beacon = 'N';
+    }
+    if (aprs_settings_busy()) {
+        EDITOR->displayed_auto = EDITOR->displayed_beacon = 0;
+        buttons.beacon_state = ADL_BEACON_WAIT;
+    }
+    buttons.info[0][0] = 'T'; buttons.info[0][1] = 'X'; buttons.info[0][2] = ' ';
+    buttons.info[0][3] = in.tx_band ? in.tx_band : '?'; buttons.info[0][4] = 0;
+    {
+        unsigned sent = rd16(BEACON_STATUS_ADDR + offsetof(struct beacon_status, frames)), k = 0;
+        char digits[6];
+        c = 0;
+        do { digits[k++] = (char)('0' + sent % 10u); sent /= 10u; } while (sent && k < 5u);
+        while (k) buttons.info[1][c++] = digits[--k];
+        buttons.info[1][c++] = ' '; buttons.info[1][c++] = 's'; buttons.info[1][c++] = 'e';
+        buttons.info[1][c++] = 'n'; buttons.info[1][c++] = 't'; buttons.info[1][c] = 0;
+    }
 }
 #ifdef APRS_HEAD_PANEL
 #ifdef APRS_UI_HOST_TEST
@@ -716,7 +769,12 @@ void aprs_ui_page(uint8_t *buf)
 #ifdef APRS_HEAD_PANEL
     if (STATE->magic == APRS_UI_MAGIC && STATE->owned && !STATE->suspended && our_page() &&
         rd8(0x139d7u) == STATE->open_depth && ui_panel_kind(buf)) {
-        (void)adl_panel(buf, ADL_RECORD);   /* in place; an invalid page leaves no record */
+        unsigned previous = rd8(ADL_RAM) == ADL_MAGIC0 ? (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) : 0x10000u;
+        /* In place; an invalid page leaves no record. */
+        if (EDITOR->page == EDITOR_STATUS) (void)adl_main(buf, &buttons, ADL_RECORD);
+        else (void)adl_panel(buf, ADL_RECORD);
+        if (rd8(ADL_RAM) == ADL_MAGIC0 && (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) != previous)
+            side_dirty();   /* a button can change while the rows do not */
     } else if (STATE->magic == APRS_UI_MAGIC && !STATE->owned && our_page() && rd8(0xce9u) == 0x1du &&
                head_has_adl() && buf[0] == 9 && buf[1] == 85 && buf[2] == 0) {
         about_page(buf);    /* the stock Version page, opened from the radio's menu */

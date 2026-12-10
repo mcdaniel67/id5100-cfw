@@ -13,17 +13,23 @@ state), or **APRS!** while a due beacon (auto or Beacon Now) is held by radio
 setup: TX band not focused or wrong frequency. There is no automatic band
 switch; the beacon waits for the operator.
 
-From 1.63 the page is one list (five rows, page rows 2..6, no help row; the
-panel's OK and the rail's Back say what the keys do). The title is the
-state line (state, band, NEXT countdown or WAIT reason plus age) or a notice.
-Rows: **Beacon now**, **Auto TX: ON/OFF** (Cancel pending beacon / Clear
-fault + Auto TX), the 12 Last Heard stations (age, range, compass), Settings,
-Status details. The page opens on Auto TX, so OK does what QUICK did on the
-old Monitor page and an immediate beacon needs a deliberate move. OK on Auto
-TX acts on the label last published (`displayed_auto`), never a fresh toggle;
-nothing acts while settings save or the row-1 marker is not MAIN's. OK on a
-station opens its detail; Back returns to the same row, which follows its
-station as new ones arrive. Menu opens Settings. Beacon Now queues one
+From 1.64 the page is **Last Heard** on the left (title plus five stations,
+page rows 0 and 2..6; age, range, compass) ruled off from two buttons on the
+right. **AUTO** latches: outlined "off", filled with the next-beacon
+countdown when on, outlined "FAULT / re-arm" after a latched fault.
+**BEACON** is filled when ready, outlined "SENT" for 3 s after a press and
+"QUEUED" while a manual beacon waits. TX band and sent count sit between.
+The buttons sit on the stock Version touch zones `1D:0A` (top right, Auto)
+and `1D:0C` (bottom right, Beacon), drawn and claimed only on a 1.26+ head.
+The title reads LAST HEARD unless a wait, fault, TX or notice needs it.
+The knob and Up/Down walk Auto, Beacon, then the stations; QUICK acts on the
+focus (a ring marks a focused button). The page opens on Auto, so QUICK does
+what it did on the old Monitor page. Each button acts on what it last
+showed (`displayed_auto`, `displayed_beacon`), never a fresh toggle; a just
+sent or armed-and-queued Beacon is inert, and nothing acts while settings
+save or the row-1 marker is not MAIN's. A station opens its detail; Back
+returns to it, and the highlight follows it as new ones arrive. Menu opens
+Settings; Status details is the last Settings row. Beacon Now queues one
 bounded request without arming, behind the same GPS/channel/voice gates and
 a 30-second minimum since the last completed TX.
 
@@ -206,7 +212,8 @@ else leaves the stock screen. Two lists exist:
   it; off home MAIN never writes the region.
 - **Panel** (`ADL_SCREEN_PANEL`): our tagged Version page. Editor and detail
   pages reproduce the 1.25 head painter pixel for pixel; lists use five 17 px
-  rows (1.63) and About is its own layout. `tools/headsim/adl_drill.py` checks
+  rows (1.63), the main page adds its buttons (1.64) and About is its own
+  layout. `tools/headsim/adl_drill.py` checks
   both, plus a stock rail and stock fallback for a corrupt record.
 
 Events: a new station puts a bar behind its callsign for 2.5 s (1.62; the
