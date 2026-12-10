@@ -7,11 +7,10 @@ This is still what I'd consider beta software. I have a nice UI for APRS and sen
 
 I'm debating about what other features would be nice to open up. I'm thinking some sort of ESP32 based bluetooth chip could open some interesting possibilities?
 
-> **Warning:** this is experimental firmware. A bad flash or interrupted write
-> can leave the radio unusable until recovered. Before installing, keep the
-> official updater, know how to enter QUICK update mode, and read the
-> [recovery section](docs/INSTALL.md#stock-restore-and-limits). The head
-> (CONTROLLER) has no qualified recovery path.
+> Back up your codeplug and keep the official updater before you flash. The
+> official updater restored MAIN after an interrupted write on the bench.
+> Recovery for the head (CONTROLLER) still needs a bench test. See the
+> [recovery instructions](docs/INSTALL.md#stock-restore-and-limits).
 
 # And now for our feature presentation...
 
@@ -19,16 +18,30 @@ Native analog APRS for the Icom ID-5100, using Icom's firmware as the driver
 layer and adding our own behavior on MAIN. This is independent experimental
 firmware research, not an Icom product.
 
-**The radio sends its measured GPS position over RF to APRS-IS and receives
-APRS without an external TNC.** The owner’s bench radio is running **MAIN
-1.59-E00 with head 1.25**, with an APRS entry on the home screen and a
-dedicated APRS layout (head build 1.25 adds the panel layout).
+The radio beacons its GPS position and decodes received APRS packets without
+an external TNC.
 
 This repository contains original source, patch descriptions, tests and research
 notes. **Bring your own official E8 updater EXE** as the source of stock bytes;
 it is unpacked, never run. Install with the native Linux installer, no Wine.
 No Icom updater, firmware image, raw updater capture or personal radio dump is
 distributed here.
+
+## Demo
+
+Recorded on the bench with MAIN 1.68-E00 and head 1.27-000.
+
+**APRS on the home screen, Last Heard and station detail**
+
+![APRS side, Last Heard and station detail](notes/assets/aprs-side.gif)
+
+**Station settings under MENU > APRS**
+
+![MENU > APRS and station settings](notes/assets/aprs-menu.gif)
+
+**Version and About screens**
+
+![Version page and About](notes/assets/aprs-about.gif)
 
 ## What works
 
@@ -39,8 +52,9 @@ distributed here.
   AUTO latch button and a BEACON button; Menu opens Settings (callsign,
   path, symbol, comment, interval, TX band, miles/km; saved to private data
   flash) and Status details. Boot is disarmed.
-- Head build 1.25 paints APRS pages with titles, selected rows and Menu/OK/
-  Apply while keeping the stock right-side controls.
+- The dual-watch home screen can show APRS on one side. APRS pages use the
+  stock right-side controls.
+- MENU > APRS opens Settings directly.
 - Native Linux installer for MAIN and the head; RAM modules for UI work
   without reflashing; serial debug link.
 
