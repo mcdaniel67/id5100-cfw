@@ -331,10 +331,14 @@ static void test_menu(void)
     key(0x1d, 8); assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_SETTINGS); release();
     screen(1, 1); ram[0xce9] = 6; aprs_ui_tick();
     assert(!STATE->owned && !MENU_FROM_TOP(STATE));
-    /* Menu from Settings still reaches Last Heard; Back there returns. */
+    /* MENU on Settings opened from MENU is stock too; inside a value edit it
+     * still keeps the edit. */
     ram[0x1398c] = 1; screen(0x56, 2); ram[0xce9] = 0x1d; aprs_ui_tick(); assert(STATE->owned);
     release(); aprs_ui_page(ram + 0xd1c);          /* the selecting press lifts first */
-    key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_STATUS); release();
+    key(0x1d, 1); assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_SETTINGS); release();
+    EDITOR->selected = 10; key(0x1d, 4); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_VALUE); release();
+    aprs_ui_page(ram + 0xd1c);
+    key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS); release();
 }
 int main(void)
 {

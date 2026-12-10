@@ -351,8 +351,11 @@ uint32_t aprs_ui_action(uint32_t event)
         (code == 0x0au || code == PANEL_CONFIRM_KEY) ? code : 0u;
     if(STATE->owned && !STATE->suspended && our_page() && rd8(0xce9u)==0x1du &&
        live_match && cls==0x1du && !detail &&
-       (arrow || touch || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u &&
-        !(MENU_FROM_TOP(STATE) && EDITOR->page==EDITOR_SETTINGS))) &&
+       (arrow || touch || code==4u ||
+        /* Opened from MENU, Settings is a stock menu screen: MENU and BACK
+         * stay stock (leave / up a level). */
+        (!(MENU_FROM_TOP(STATE) && EDITOR->page==EDITOR_SETTINGS) &&
+         (code==1u || (EDITOR->page!=EDITOR_STATUS && code==8u)))) &&
        (event==0x21u || event==0x22u)) {
         if(event==0x21u && ctx.details_visible && ctx.service_ready && !STATE->controls.pressed) {
             STATE->controls.pressed=1;
