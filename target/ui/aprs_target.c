@@ -171,6 +171,27 @@ static void leave(const struct aprs_control_context *ctx)
     aprs_editor_init(EDITOR);
     (void)aprs_controls_step(&STATE->controls, UI_LEAVE, ctx);
 }
+/* MENU > APRS: stock pushed the Version screen from the top MENU. Adopt it
+ * on Settings. Opened any other way (Others > Information) it stays About.
+ * Runs from the page build as well as the tick, so the first frame is
+ * already Settings. Adopting never arms. */
+static void menu_adopt(void)
+{
+    struct aprs_control_context open = {1, 0, 0};
+    if (STATE->magic != APRS_UI_MAGIC || STATE->owned || STATE->pending_open || !our_page() ||
+        rd8(0xce9u) != 0x1du || screen_below() != 1u || !head_has_menu_label() || !service_ready())
+        return;
+    (void)aprs_controls_step(&STATE->controls, UI_OPEN, &open);
+    STATE->owned = 1;
+    STATE->suspended = 0;
+    STATE->open_depth = rd8(0x139d7u);
+    ++STATE->opens;
+    MENU_FROM_TOP(STATE) = 1;
+    aprs_editor_init(EDITOR);
+    aprs_settings_state()->draft = aprs_settings_state()->active;
+    EDITOR->page = EDITOR_SETTINGS;
+    EDITOR->selected = 0;
+}
 static unsigned quiescent(void)
 {
     return !rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed)) &&
@@ -558,24 +579,7 @@ void aprs_ui_tick(void)
             ++STATE->resumes;
         }
     }
-    /* MENU > APRS: stock pushed the Version screen from the top MENU. Adopt
-     * it on Settings. Opened any other way (Others > Information) it stays
-     * the About page. Adopting never arms. */
-    if (!STATE->owned && !STATE->pending_open && our_page() && rd8(0xce9u) == 0x1du &&
-        screen_below() == 1u && head_has_menu_label() && service_ready()) {
-        struct aprs_control_context open = ctx;
-        open.home_entry_allowed = 1;
-        (void)aprs_controls_step(&STATE->controls, UI_OPEN, &open);
-        STATE->owned = 1;
-        STATE->suspended = 0;
-        STATE->open_depth = rd8(0x139d7u);
-        ++STATE->opens;
-        MENU_FROM_TOP(STATE) = 1;
-        aprs_editor_init(EDITOR);
-        aprs_settings_state()->draft = aprs_settings_state()->active;
-        EDITOR->page = EDITOR_SETTINGS;
-        EDITOR->selected = 0;
-    }
+    menu_adopt();
     if (STATE->pending_open) {
         unsigned from_side = STATE->pending_open == 2u;
         STATE->pending_open = 0;
@@ -840,6 +844,7 @@ static void ui_page_body(uint8_t *buf)
         buf[6] = buf[7] = 0;
     }
 #endif
+    menu_adopt();
     if (STATE->magic != APRS_UI_MAGIC || !STATE->owned || STATE->suspended || !our_page()) return;
 #if defined(INTEGRATED_BUILD) || defined(APRS_UI_HOST_TEST)
     {

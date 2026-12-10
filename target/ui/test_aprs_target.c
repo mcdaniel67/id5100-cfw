@@ -321,10 +321,12 @@ static void test_menu(void)
     screen(0x56, 2); ram[0xce9] = 0x1d; aprs_ui_tick();
     assert(!STATE->owned);
     /* From the top MENU (screen 1 under it): adopt on Settings, never arm. */
-    ram[0x1398c] = 1; aprs_ui_tick();
+    ram[0x1398c] = 1;
+    ram[0xd1c] = 9; ram[0xd1d] = 85; ram[0xd1e] = 0;
+    aprs_ui_page(ram + 0xd1c);                       /* the first page build adopts: no About frame */
     assert(STATE->owned && STATE->open_depth == 2 && MENU_FROM_TOP(STATE) && EDITOR->page == EDITOR_SETTINGS);
-    assert(!ram[0x1c3f8] && STATE->controls.open);
-    aprs_ui_page(ram + 0xd1c);
+    assert(!ram[0x1c3f8] && STATE->controls.open && !memcmp(ram + 0xd1c + PAGE_HDR, "SETTINGS", 8));
+    assert(ram[ADL_RAM + 3] == ADL_SCREEN_PANEL && ui_panel_kind(ram + 0xd1c) == PANEL_LIST);
     /* Back on Settings is stock's (pops to MENU); then we let go. */
     key(0x1d, 8); assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_SETTINGS); release();
     screen(1, 1); ram[0xce9] = 6; aprs_ui_tick();
