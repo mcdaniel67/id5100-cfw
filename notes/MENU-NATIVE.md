@@ -42,6 +42,22 @@ marked otherwise. Nothing here has been patched or run.
   is 173, value byte `138FB` (0 m, 1 ft/mi). The bench radio reads `01`
   (live). Setting ids below 146 use other head tables, not yet mapped.
 
+## Head side (simulator, 2026-12-10)
+
+A read-only snapshot of the display block on the top MENU
+(`work/bench/menu-block-20261210-113324/`) renders in the head simulator
+exactly as the radio showed it: page 2/3, DV Memory … Display, with Display
+selected. The menu page is class 6 at block `+0x88`: an 8-byte header (page,
+pages, cursor), then 4-byte item records `{01, label row, 00, ..}` at
+`+0x90`, one per visible cell; the row is the label row (screen id - 1).
+Label rows hold flags, uppercase English, mixed-case English with a leading
+**icon byte** (`0x0D` GPS, `0x11` SPEECH, `0x05` Display, ...), then
+Japanese. Pointing an unused row (104) at "APRS" / "\x11APRS" in head
+free space and putting that row in an item record draws **APRS** in the
+stock MENU with its icon. Painting needed the block written to the visible
+copy directly: the simulated publish step declined this block (not
+investigated).
+
 ## Candidate resources
 
 - ~~Menu id 105~~: retracted. That analysis used index positions as ids.
@@ -77,12 +93,11 @@ marked otherwise. Nothing here has been patched or run.
    the index record for a screen.
 2. Find unused screen ids with class-05 records (or blank records) and
    unused head label rows.
-3. Capture the full display block on the top MENU (read-only) for the head
-   simulator.
+3. ~~Capture the top MENU block~~: done; APRS renders in the simulator.
 
 ## Needed before patching
 
 - Live walk: done for MENU, GPS, GPS SET, DISPLAY, Units and the setting
-  editor (bench radio after its ribbon repair). Still needed: the head block.
-- The head simulator rendering the stock MENU from a captured block, then
-  the same block with the APRS item added, before any head flash.
+  editor (bench radio after its ribbon repair) plus the top MENU block.
+- Head label row choice: prove row 104 (or the chosen one) is unused by any
+  screen before patching it.
