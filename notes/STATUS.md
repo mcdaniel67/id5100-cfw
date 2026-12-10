@@ -6,8 +6,12 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.59-E00 with head CONTROLLER 1.25-000**
-and NI7O4 debug at 9600 baud. On 2026-12-08 it was found on MAIN 1.36-E00
+The bench radio runs **MAIN 1.59-E00 with stock head CONTROLLER 1.21-000**
+and NI7O4 debug at 9600 baud. On 2026-12-10 its front keys (MENU/HOME/DR/QUICK)
+and touch produced no events at 0x12046 while the dial, GPS and mic keys worked.
+Restoring the stock head over the cable (pinned 1.59 package, 4,122 writes,
+checksum acknowledged, identity 1.21-000) did not change it, so the fault is
+hardware; suspected front-panel ribbon disturbed during the earlier teardown. On 2026-12-08 it was found on MAIN 1.36-E00
 (NI7O2), installed to 1.58 from physical QUICK with the native writer, then
 to 1.59 over the cable with `--enter-with`. Each write: 3,415 frames and the
 closing sum acknowledged, 0 protected blocks, readback matched 34,560 bytes,
