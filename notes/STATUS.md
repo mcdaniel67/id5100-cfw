@@ -6,22 +6,25 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.60-E00 with head CONTROLLER 1.26-000** (draw-list
-executor) and NI7O4 debug at 9600 baud, both written over the cable on
+The bench radio runs **MAIN 1.61-E00 with head CONTROLLER 1.26-000** (draw-list
+executor) and NI7O4 debug at 9600 baud, 1.60 and 1.26 written over the cable on
 2026-12-10 (MAIN 3,444 frames, sampled readback 41,984 bytes; head 4,128
 writes, checksum acknowledged; disarmed, fault 0). Remote entry is now
 qualified from 1.60 (entry utility rebuilt from 1.60 source is byte-identical).
 On hardware the APRS side drew but flickered: stock screen rebuilds clear
 block +0x008..+0x43F and the sender runs before MAIN's tick
-([MAIN-LINK](MAIN-LINK.md#delta-sender-fun_fff8f980)). **Candidate MAIN
+([MAIN-LINK](MAIN-LINK.md#delta-sender-fun_fff8f980)). **MAIN
 1.61-E00** (`work/releases/main-1.61/`, `ed70e324…b884`) shortens the four
 clears to stop at +0x33F; audit and install-select (MAIN vs 1.60/1.01/1.26/1.14)
-passed; not installed.
+passed. Installed the same day (3,444 frames, sampled readback 42,752 bytes,
+disarmed, fault 0); live and shadow records then held across 15 s of
+sampling with no cleared frames.
 
 Before that, its front keys (MENU/HOME/DR/QUICK) and touch produced no events
 at 0x12046 while the dial, GPS and mic keys worked. Restoring the stock head
-(pinned 1.59 package, 4,122 writes, identity 1.21-000) did not change it;
-reseating the front-panel ribbon disturbed in an earlier teardown fixed it.
+(pinned 1.59 package, 4,122 writes, identity 1.21-000) did not change it, so
+the fault is hardware: suspected front-panel ribbon from an earlier teardown.
+Touch and front keys are still dead; the owner drives the radio from the mic.
 On 2026-12-08 the radio was found on MAIN 1.36-E00
 (NI7O2), installed to 1.58 from physical QUICK with the native writer, then
 to 1.59 over the cable with `--enter-with`. Each write: 3,415 frames and the
