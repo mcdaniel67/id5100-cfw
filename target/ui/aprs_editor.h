@@ -39,7 +39,12 @@ struct aprs_heard {
     struct aprs_heard_entry detail;
     struct aprs_heard_entry entries[APRS_HEARD_CAPACITY];
 };
-void aprs_heard_add(struct aprs_heard *, const uint8_t *, unsigned, uint32_t);
+/* Returns 0 when the frame is rejected, 1 for a new station, 2 for a repeat. */
+int aprs_heard_add(struct aprs_heard *, const uint8_t *, unsigned, uint32_t);
+/* Our own frame repeated by a digipeater: source matches call/ssid and at least
+ * one path entry has its has-been-repeated bit. Writes the last such digipeater
+ * (the one we heard) to digi[10] and returns 1. */
+int aprs_heard_own(const uint8_t *frame, unsigned length, const char *call, unsigned ssid, char digi[10]);
 void aprs_heard_render(struct aprs_editor *, const struct aprs_heard *, uint32_t,
                        const struct aprs_coordinate *, uint8_t *);
 #endif

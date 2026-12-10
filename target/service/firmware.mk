@@ -4,7 +4,7 @@ OBJCOPY := $(RX_PREFIX)/bin/rx-elf-objcopy
 NM := $(RX_PREFIX)/bin/rx-elf-nm
 BUILD := ../../work/integrated-build
 FLAGS := -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -fno-pic -fno-pie -fdata-sections -ffunction-sections -Wall -Wextra -Werror -std=c99 -DBEACON_BUILD -DBEACON_AUTO -DBEACON_DYNAMIC -DBEACON_TIMED -DINTEGRATED_BUILD -DAPRS_STATE_ADDRESS=0x1c400u -MMD -MP $(EXTRA_CPPFLAGS)
-OBJS := entry integrated service clock beacon_run rx_target aprs_fixed aprs_packet aprs_gps receiver afsk status ui_target ui_controls ui_badge ui_view ui_dashboard ui_editor ui_geo preferences settings_runtime journal dataflash
+OBJS := entry integrated service clock beacon_run rx_target aprs_fixed aprs_packet aprs_gps receiver afsk status ui_target ui_controls ui_badge ui_view ui_dashboard ui_editor ui_geo ui_adl preferences settings_runtime journal dataflash
 -include $(OBJS:%=$(BUILD)/%.d)
 $(OBJS:%=$(BUILD)/%.o): firmware.mk
 .PHONY: all
@@ -29,11 +29,13 @@ $(BUILD)/ui_geo.o: ../ui/aprs_geo.c ../ui/aprs_geo.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_editor.o: ../ui/aprs_editor.c ../ui/aprs_editor.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
+$(BUILD)/ui_adl.o: ../ui/aprs_adl_build.c ../ui/aprs_adl_build.h ../ui/aprs_adl.h ../ui/panel_layout.h | $(BUILD)
+	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_view.o: ../ui/aprs_view.c ../ui/aprs_view.h runner.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_dashboard.o: ../modules/dashboard/dashboard.c ../ui/aprs_view.h ../modules/aprsrx/afsk.h runner.h | $(BUILD)
 	$(CC) $(FLAGS) -DMODULE_NO_HEADER -Dpage=integrated_dashboard_page -c $< -o $@
-$(BUILD)/ui_target.o: ../ui/aprs_target.c ../ui/aprs_target.h ../ui/aprs_controls.h | $(BUILD)
+$(BUILD)/ui_target.o: ../ui/aprs_target.c ../ui/aprs_target.h ../ui/aprs_controls.h ../ui/aprs_adl_build.h ../ui/aprs_adl.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_controls.o: ../ui/aprs_controls.c ../ui/aprs_controls.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@

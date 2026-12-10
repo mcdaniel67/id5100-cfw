@@ -131,6 +131,55 @@ static void test_monitor(void)
     w16(flags, BEACON_PENDING | BEACON_MANUAL); aprs_ui_tick(); assert(badge_mark == '!');
     w16(flags, 0); aprs_ui_tick(); assert(badge_mark == ' ');
 }
+static void test_side(void)
+{
+    const unsigned now = BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms);
+    uint8_t *page = aprs_ui_test_ram + 0xd1c, *rec = aprs_ui_test_ram + ADL_RAM;
+    reset();
+    memset(&dashboard_in, 0, sizeof dashboard_in);
+    dashboard_in.runner_valid = dashboard_in.rx_valid = dashboard_in.gps_valid = 1;
+    dashboard_in.rx_state = 1;
+    aprs_ui_test_ram[0xc94 + 0x68] = 0x40;           /* dual-watch */
+    aprs_settings_state()->active.band = 1;          /* APRS on band B */
+    w32(now, 1000); aprs_ui_tick();
+    assert(rec[0] == 0 && !side_state.shown);        /* B not on 144.390 yet */
+    w32(0x670 + 0x20, 144390000u);
+    w32(now, 1300); aprs_ui_tick();
+    assert(rec[0] == 'A' && rec[1] == 'D' && rec[3] == ADL_SCREEN_HOME && side_state.shown);
+    assert((rec[6] | rec[7] << 8) == adl_crc(rec, rec[5]) && (aprs_ui_test_ram[0x12423] & 1));
+    assert(rec[ADL_HEADER] == ADL_CLEAR && (rec[ADL_HEADER + 1] | rec[ADL_HEADER + 2] << 8) == 160);
+    /* Unchanged content is not rewritten. */
+    aprs_ui_test_ram[0x12423] = 0;
+    w32(now, 1700); aprs_ui_tick();
+    assert(!(aprs_ui_test_ram[0x12423] & 1));
+    /* A tap on the other half stays stock; a tap on the APRS half opens the page. */
+    mapped = 0x77;
+    key(3, 0x0d); assert(aprs_ui_action(0x21) == mapped && !STATE->pending_open); release();
+    key(3, 0x24); assert(!aprs_ui_action(0x21) && STATE->pending_open == 2);
+    assert(!aprs_ui_action(0x22));                   /* the hold is consumed too */
+    aprs_ui_tick(); assert(pushes == 1 && STATE->owned && !side_state.shown);
+    release();
+    /* Our Version page carries the panel list; an unowned one clears it. */
+    memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
+    page[0] = 9; page[1] = 85;
+    aprs_ui_page(page);
+    assert(ui_panel_action(page) == PANEL_MENU);     /* 1.26 heads keep the panel actions */
+    assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL);
+    screen(0, 0); release(); assert(!STATE->owned);
+    screen(0x56, 1); aprs_ui_page(page); assert(rec[0] == 0);
+    /* Back on home the side is composed again, replacing the panel list. */
+    screen(0, 0); aprs_ui_test_ram[0xce9] = 3; w32(now, 2500); aprs_ui_tick();
+    assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_HOME);
+    /* Untuned while on home: cleared. Off home: never touched. */
+    w32(0x670 + 0x20, 146520000u); w32(now, 3000); aprs_ui_tick();
+    assert(rec[0] == 0 && !side_state.shown);
+    memset(rec, 0x5a, ADL_SIZE);
+    screen(0x21, 0); w32(0x670 + 0x20, 144390000u); w32(now, 4000); aprs_ui_tick();
+    assert(rec[0] == 0x5a && rec[ADL_SIZE - 1] == 0x5a);
+    /* Our own beacon heard through a digipeater inverts the side as an event. */
+    screen(0, 0); memset(rec, 0, ADL_SIZE); w32(now, 5000); aprs_ui_tick();
+    assert(rec[0] == 'A' && side_state.event == ADL_EVENT_NONE);
+}
 int main(void)
 {
     uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
@@ -348,6 +397,7 @@ int main(void)
     assert(module_calls == 5);
 
     test_monitor();
+    test_side();
     puts("APRS target UI: deferred stock navigation, displayed explicit commands, key consumption, "
          "repeats, stock-overlay suspension/resume at exact depth and leave guards passed");
     return 0;

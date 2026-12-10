@@ -264,3 +264,29 @@ input actions. See [RMU1 module ABI](APRS-UI.md#rmu1-module-abi) for the impleme
    page list. For the first owner-present image, review changed pages against
    the backup, keep resident boot, trailer and options intact and use the
    independent probe for readback. Record stock UI return after rollback.
+
+## Draw-list executor (head 1.26)
+
+`target/ui/head_adl.c` plus the title shim fill 792 of the 936-byte cave
+(`08084C58..08085000`). The resident boot block erases only
+`08004000..08085000`, so no larger cave is safely rewritable. The 1.25
+panel painter (926 bytes) is replaced by this generic executor; MAIN now
+supplies the panel layout as a draw list.
+
+Patches: class 1D vector `0804C4E0` and home vectors `0804C430/438/440/448`
+(classes 1–4, stock `08038A79`) point to the executor wrappers, which call
+the stock painter first. The dispatcher `0804C1B6` draws pop-ups
+(`+0x1B4`, `+0x1DE`, `+0x2AC`, `+0x328`) after the class painter, so stock
+pop-ups stay on top.
+
+Home painter `08038A78`: dual-watch when `+0x68` bit 6; dotted divider at
+x=159 for y 20–105; soft-key labels from `+0x194` at y≥109. In simulation it
+read 101 block bytes with a zero block and 260 under a 27-run band-data
+fuzz, none at or above `+0x340` except the `+0x440` marker.
+
+Primitives: `0802F853(x,y,w,h,mode)` sets (0) or XORs (≠0); `0802FC8D(x,y,w,h)`
+clears; `0802EF33(x,y,len)` sets a vertical run; `08040741(rect,style,inv)`
+draws text (rect height unused). The 1-bit framebuffer at `20000008` is
+16 pages of 320 columns. The simulator needs flash aliased at address 0
+(`home_drill.py`).
+

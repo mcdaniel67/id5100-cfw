@@ -9,6 +9,7 @@
 #include "../aprs_gps.h"
 #include "../modules/aprsrx/afsk.h"
 #include "aprs_view.h"
+#include "aprs_adl_build.h"
 #include <stddef.h>
 void aprs_home_badge(char band);
 void aprs_dashboard_input(struct aprs_view_input *);
@@ -56,8 +57,11 @@ static const uint8_t aprs_panel_actions[] = {
 
 static int head_has_confirm(void)
 {
-    /* Startup identity supplied by the head over the controller link. */
-    return rd32(0x12038u) == 0x31323530u && rd16(0x1203cu) == 0x3030u;
+    /* Startup identity supplied by the head over the controller link: "125000"
+     * is 1.25-000, the first head with the confirmation key. Accept 1.25-1.29. */
+    unsigned minor = rd8(0x1203au);
+    return rd16(0x12038u) == 0x3132u && minor >= '5' && minor <= '9' &&
+        rd8(0x1203bu) == '0' && rd16(0x1203cu) == 0x3030u;
 }
 
 static unsigned displayed_panel_action(void)
@@ -67,9 +71,29 @@ static unsigned displayed_panel_action(void)
     return ui_panel_action(header);
 }
 #endif
+/* Home APRS side (notes/APRS-UI.md#aprs-side). Private, rebuilt each boot. */
+#define ADL_RAM (0xc94u + ADL_OFFSET)
+#ifdef APRS_UI_HOST_TEST
+#define ADL_RECORD (aprs_ui_test_ram + ADL_RAM)
+#else
+#define ADL_RECORD ((uint8_t *)ADL_RAM)
+#endif
+#define SIDE_EVENT_MS 2500u
+static struct {
+    uint8_t shown, side, event;
+    uint16_t crc;
+    uint32_t event_until, composed, heard_at;
+    char heard_by[APRS_VIEW_CALL];
+} side_state;
+static int side_home(void);
+static int side_touch(unsigned side, unsigned code);
+static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, unsigned, struct aprs_view *);
 static void init(void)
 {
     if (STATE->magic != APRS_UI_MAGIC) {
+        uint8_t *q = (uint8_t *)&side_state;
+        unsigned j;
+        for (j = 0; j < sizeof side_state; ++j) q[j] = 0;
         uint8_t *p = (uint8_t *)STATE;
         unsigned i;
         for (i = 0; i < sizeof *STATE; ++i) p[i] = 0;
@@ -229,6 +253,19 @@ uint32_t aprs_ui_action(uint32_t event)
     ctx.home_entry_allowed = (uint8_t)(live_match && !action && (cls == 3 || (cls >= 1 && cls <= 4 && rd8(0xce9u) == cls)) && code == 0x17 && !detail && home_entry());
     ctx.details_visible = (uint8_t)details_visible();
     ctx.service_ready = (uint8_t)service_ready();
+    /* A tap on the APRS side opens the APRS page instead of selecting the band.
+     * The top chips and soft keys stay stock, so band focus is still reachable. */
+    if ((event == 0x21u || event == 0x22u) && side_state.shown && !STATE->owned && live_match &&
+        (cls == 3 || cls == 4) && cls == rd8(0xce9u) && !detail && side_touch(side_state.side, code) &&
+        side_home()) {
+        if (event == 0x21u && !STATE->controls.pressed) {
+            struct aprs_control_context open = ctx;
+            open.home_entry_allowed = 1;
+            out = aprs_controls_step(&STATE->controls, UI_OPEN, &open);
+            if (out.navigation == UI_SHOW) STATE->pending_open = 2;
+        }
+        return 0;
+    }
     if (event == 0x21u && ctx.home_entry_allowed) {
         out = aprs_controls_step(&STATE->controls, UI_OPEN, &ctx);
         if (out.navigation == UI_SHOW) STATE->pending_open = 1;
@@ -330,8 +367,20 @@ static void heard_tick(void)
         unsigned size=rd16(address),i;
         if(size>=15u && size<=sizeof frame && rd16(address+2u)==(uint16_t)read){
             for(i=0;i<size;++i)frame[i]=rd8(address+4u+i);
-            if(rd16(address)==size && rd16(address+2u)==(uint16_t)read)
-                aprs_heard_add(HEARD,frame,size,heard_now());
+            if(rd16(address)==size && rd16(address+2u)==(uint16_t)read){
+                const struct aprs_config *own=&aprs_settings_active()->packet;
+                char digi[APRS_VIEW_CALL];
+                uint32_t now=heard_now();
+                if(aprs_heard_own(frame,size,own->source.call,own->source.ssid,digi)){
+                    for(i=0;i<APRS_VIEW_CALL;++i)side_state.heard_by[i]=digi[i];
+                    side_state.heard_at=now;
+                    side_state.event=ADL_EVENT_HEARD;
+                    side_state.event_until=now+SIDE_EVENT_MS+500u;
+                }else if(aprs_heard_add(HEARD,frame,size,now)==1 && side_state.event!=ADL_EVENT_HEARD){
+                    side_state.event=ADL_EVENT_STATION;
+                    side_state.event_until=now+SIDE_EVENT_MS;
+                }
+            }
         }
         ++read;
     }
@@ -339,6 +388,99 @@ static void heard_tick(void)
     EDITOR->heard_count=(uint8_t)HEARD->count;
 }
 
+/* Dual-watch home with the configured APRS band on 144.390 MHz. Only here is
+ * the draw-list region ours to write (stock home never reads it). */
+static int side_home(void)
+{
+    unsigned cls = rd8(0xce9u);
+    return rd16(0x13983u) == 0 && (cls == 3 || cls == 4) && (rd8(0xc94u + 0x68u) & 0x40u) &&
+        !rd8(0xacfcu) && !rd8(0x139d7u);
+}
+static int side_tuned(unsigned band)
+{
+    uint32_t hz = rd32(0x670u + 0x20u * band);
+    return hz >= 144389800u && hz <= 144390200u;
+}
+static void side_dirty(void)
+{
+    wr8(0x12423u, (uint8_t)(rd8(0x12423u) | 1u)); /* stock delta sender picks up the change */
+}
+static void side_clear(void)
+{
+    if (rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 1u) == ADL_MAGIC1) {
+        wr8(ADL_RAM, 0);
+        side_dirty();
+    }
+    side_state.shown = 0;
+    side_state.crc = 0;
+}
+static void side_tick(void)
+{
+    /* Private RAM, not stack: the stock main loop's headroom is unmeasured. */
+    static struct adl_side model;
+    struct aprs_view_input in;
+    struct aprs_view view;
+    unsigned band = aprs_settings_active()->band ? 1u : 0u, i, crc, previous;
+    uint32_t now = heard_now();
+    if (!side_home()) {
+        side_state.shown = 0;       /* not ours to write off home */
+        return;
+    }
+    if (!service_ready() || !side_tuned(band)) {
+        side_clear();
+        return;
+    }
+    if (side_state.shown && (uint32_t)(now - side_state.composed) < 250u) return;
+    for (i = 0; i < sizeof model; ++i) ((uint8_t *)&model)[i] = 0;
+    model.side = (uint8_t)band;
+    model.station_count = (uint8_t)monitor_model(&in, model.stations, ADL_SIDE_STATIONS, &view);
+    model.heard = (uint16_t)HEARD->count;
+    if (model.station_count) model.packets = HEARD->entries[0].packets;
+    for (i = 0; i < APRS_VIEW_COLS; ++i) {
+        model.status[i] = view.rows[0][i];
+        model.detail[i] = view.rows[1][i];
+    }
+    if ((int32_t)(now - side_state.event_until) < 0) {
+        model.event = side_state.event;
+        for (i = 0; i < APRS_VIEW_CALL; ++i) model.heard_by[i] = side_state.heard_by[i];
+        model.heard_age_s = (now - side_state.heard_at) / 1000u;
+    } else {
+        side_state.event = ADL_EVENT_NONE;
+    }
+    if (in.runner_valid && in.pending && (in.armed || in.manual_pending) &&
+        (in.wait_reason == WAIT_BAND || in.wait_reason == WAIT_FREQUENCY)) {
+        const char *text = in.wait_reason == WAIT_BAND ? "Select ? to send  " : "Tune ? to 144.390  ";
+        unsigned at = 0, unit;
+        uint32_t age = (now - in.pending_since_ms) / 1000u;
+        char digits[10];
+        model.warn = 1;
+        for (; text[at]; ++at) model.warn_text[at] = text[at] == '?' ? (char)('A' + band) : text[at];
+        if (age >= 3600u) { age /= 3600u; unit = 'h'; } else if (age >= 60u) { age /= 60u; unit = 'm'; } else unit = 's';
+        i = 0; do { digits[i++] = (char)('0' + age % 10u); age /= 10u; } while (age);
+        while (i && at < APRS_VIEW_COLS - 1u) model.warn_text[at++] = digits[--i];
+        model.warn_text[at++] = (char)unit;
+        model.warn_text[at] = 0;
+    }
+    previous = rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 3u) == ADL_SCREEN_HOME ? side_state.crc : 0x10000u;
+    /* Composed in place: the delta sender runs in this same foreground loop. */
+    if (!adl_home(&model, ADL_RECORD, 0)) { side_dirty(); side_state.shown = 0; return; }
+    side_state.composed = now;
+    side_state.side = (uint8_t)band;
+    side_state.shown = 1;
+    crc = (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8);
+    side_state.crc = (uint16_t)crc;
+    if (crc != previous) side_dirty();
+}
+/* Touch codes the stock head sends for each dual-watch half (home_drill grid). */
+static int side_touch(unsigned side, unsigned code)
+{
+    static const uint8_t right[] = {0x06, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d};
+    static const uint8_t left[] = {0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x1c};
+    const uint8_t *set = side ? right : left;
+    unsigned n = side ? sizeof right : sizeof left, i;
+    for (i = 0; i < n; ++i) if (set[i] == code) return 1;
+    return 0;
+}
 void aprs_ui_tick(void)
 {
     const struct aprs_control_context ctx = {0, 0, 0};
@@ -377,8 +519,9 @@ void aprs_ui_tick(void)
         }
     }
     if (STATE->pending_open) {
+        unsigned from_side = STATE->pending_open == 2u;
         STATE->pending_open = 0;
-        if (home_entry() && service_ready()) {
+        if ((from_side ? side_home() : home_entry()) && service_ready()) {
             STATE->owned = 1;
             STATE->suspended = 0;
             STOCK_PUSH(0x56, 0);
@@ -410,6 +553,8 @@ void aprs_ui_tick(void)
         }
         EDITOR->dial_valid=1;
     }
+    if (!STATE->owned) side_tick();
+    else side_state.shown = 0;
     if (!STATE->owned) {
         char mark = ' ';
         if (service_ready()) {
@@ -426,20 +571,17 @@ void aprs_ui_tick(void)
         aprs_home_badge(mark);
     }
 }
-/* Monitor: status, position and the newest stations on the default page. */
-static void monitor_rows(uint8_t *buf)
+/* Monitor model shared by the APRS page and the home APRS side. */
+static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_station *stations,
+                              unsigned max, struct aprs_view *view)
 {
-    static const unsigned rows[APRS_VIEW_ROWS] = {0, 2, 3, 4, 5};
-    struct aprs_view_input in;
-    struct aprs_view_station stations[APRS_VIEW_STATIONS];
-    struct aprs_view view;
     struct aprs_input fix;
     struct aprs_coordinate from;
     unsigned have_fix, n, r, c;
     uint32_t now = heard_now();
-    aprs_dashboard_input(&in);
-    in.tx_band = aprs_settings_active()->band ? 'B' : 'A';
-    n = HEARD->count < APRS_VIEW_STATIONS ? HEARD->count : APRS_VIEW_STATIONS;
+    aprs_dashboard_input(in);
+    in->tx_band = aprs_settings_active()->band ? 'B' : 'A';
+    n = HEARD->count < max ? HEARD->count : max;
     for (have_fix = 0, r = 0; r < n; ++r) have_fix |= HEARD->entries[r].has_position;
     /* One coherent live fix per paint, and only when a row can use it. */
     have_fix = have_fix && aprs_gps_snapshot(&fix, rd8);
@@ -459,12 +601,37 @@ static void monitor_rows(uint8_t *buf)
             s->has_range = 1;
         }
     }
-    aprs_view_monitor(&in, stations, n, &view);
+    aprs_view_monitor(in, stations, n < APRS_VIEW_STATIONS ? n : APRS_VIEW_STATIONS, view);
+    return n;
+}
+/* Monitor: status, position and the newest stations on the default page. */
+static void monitor_rows(uint8_t *buf)
+{
+    static const unsigned rows[APRS_VIEW_ROWS] = {0, 2, 3, 4, 5};
+    struct aprs_view_input in;
+    struct aprs_view_station stations[APRS_VIEW_STATIONS];
+    struct aprs_view view;
+    unsigned r, c;
+    (void)monitor_model(&in, stations, APRS_VIEW_STATIONS, &view);
     for (r = 0; r < APRS_VIEW_ROWS; ++r)
         for (c = 0; c < PAGE_COLS; ++c)
             buf[PAGE_HDR + rows[r] * PAGE_COLS + c] = (uint8_t)view.rows[r][c];
 }
+static void ui_page_body(uint8_t *buf);
 void aprs_ui_page(uint8_t *buf)
+{
+    ui_page_body(buf);
+#ifdef APRS_HEAD_PANEL
+    if (STATE->magic == APRS_UI_MAGIC && STATE->owned && !STATE->suspended && our_page() &&
+        rd8(0x139d7u) == STATE->open_depth && ui_panel_kind(buf)) {
+        (void)adl_panel(buf, ADL_RECORD);   /* in place; an invalid page leaves no record */
+    } else if (rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 1u) == ADL_MAGIC1 &&
+               rd8(ADL_RAM + 3u) == ADL_SCREEN_PANEL) {
+        wr8(ADL_RAM, 0);  /* an unowned Version page keeps the stock painter */
+    }
+#endif
+}
+static void ui_page_body(uint8_t *buf)
 {
     const char *action;
     uint8_t command;

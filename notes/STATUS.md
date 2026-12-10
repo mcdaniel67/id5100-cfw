@@ -39,6 +39,26 @@ Not yet checked on the head: Monitor layout, the `!` glyph in the label,
 menu paths. Still open from the same drive: an automatic burst drops the
 page to home (likely stock's TX-time pop; unconfirmed).
 
+**Candidate APRS side: MAIN 1.60-E00 + head 1.26-000 (built 2026-12-10, not
+installed).** Adds the APRS side on dual-watch home and the draw-list head
+([APRS-UI](APRS-UI.md#aprs-side), [HEAD-UI](HEAD-UI.md)). MAIN also keeps the
+1.60 Monitor, `APRS!` badge and fault recovery above. Evidence is host and
+simulation only: all host suites pass; the packed head runs through the real
+head receive, publish and paint code in Unicorn, matching the 1.25 panel
+pixel-for-pixel on six page kinds, drawing six home states on the correct
+half, and falling back to stock on a corrupt record. MAIN audit clean,
+private RAM 3,800/4,096 B; head cave 792/936 B, boot and trailer identical.
+Install-select picks MAIN against 1.59 / 1.01 / 1.25 / 1.14, then CONTROLLER.
+Artifacts `work/releases/aprs-side-1.60/` (package sha256 `7d9a46f5…ae63`)
+and `work/releases/main-1.60/` (MAIN only, `439ed67f…a7cc`).
+
+Before flashing, on the current 1.59 and read-only: capture the block tail
+at home while switching dual-watch, tuning B, opening menus and the scope.
+`python3 tools/dbg.py capture -r 0xfd4:256 -r 0xce9:1 -r 0xcfc:1 --every 0.5
+-n 240 -o work/aprs-side/tail-1.59.log`. It must stay all zero; any stock
+write there means do not flash. Not yet seen on hardware: the APRS side
+itself, tap-to-open, event inversion, font fit, and RX on band B (absent).
+
 **Foreground hang, 1.58 (2026-12-08):** the MAIN watchdog is off at runtime
 (TCSR `18`, TCNT static). A 2.32 s unkeyed main-loop hang did not reset the
 radio. An owner-authorized keyed hang (144.390, low power, dummy load) held

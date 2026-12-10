@@ -173,6 +173,40 @@ The APRS side replaces band B's right half on home; band A is never covered.
   not the presentation.
 
 Concept mockups: the private "ID-5100 APRS Side" artifact,
-https://claude.ai/artifact/RXw4EJyuT9XoMD726ke1d2. Real band geometry and
-font sizes come from the home-renderer trace (ROADMAP E1.1).
+https://claude.ai/artifact/RXw4EJyuT9XoMD726ke1d2.
 
+### Implementation (MAIN 1.60 + head 1.26, simulation-verified)
+
+MAIN composes every APRS pixel as a draw list (`target/ui/aprs_adl.h`) and
+writes it into the display block tail at `+0x340` (MAIN RAM `0xFD4`); the
+stock delta sender carries it. The head runs the stock painter, then executes
+the list only if magic, version, screen, length and CRC all check. Anything
+else leaves the stock screen. Two lists exist:
+
+- **Home** (`ADL_SCREEN_HOME`): written each 250 ms while home is dual-watch
+  (class 3/4, `+0x68` bit 6, no overlay, depth 0), the service is up and the
+  configured APRS band is within ±200 Hz of 144.390. It covers that band's
+  half (A: x 0–158, B: x 160–319) between y 19 and 107. Untuned on home clears
+  it; off home MAIN never writes the region.
+- **Panel** (`ADL_SCREEN_PANEL`): our tagged Version page. It reproduces the
+  1.25 head painter exactly; all six page kinds are pixel-identical in
+  `tools/headsim/adl_drill.py`.
+
+Events: a new station inverts the half for 2.5 s; our own packet heard via
+a digipeater (source = configured call/SSID, a path entry with the H bit)
+shows "Beacon heard / digipeated by <call>" inverted for 3 s and is not
+added to Last Heard. A due beacon held on TX band or frequency shows an
+inverted "Select B to send 4m" bar.
+
+Touch: on the APRS half, the stock head sends class 3/4 with codes
+`06 23 24 25 26 27 2D` (right) or `0C 0D 0E 0F 10 1C` (left). MAIN claims those
+press and hold events and opens the APRS page. The top chips and soft keys
+stay stock, so band focus can still be changed.
+
+Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
+12 (6 px fixed body). Fonts 1, 2, 6 and 7 lack `- . :` and lowercase.
+
+Limits: receive is band A only (AN11); with the APRS band on B the side shows
+but hears nothing until AN0 receive is brought up. Beacons still need the
+APRS band focused. Heard counts are the 12-entry Last Heard. Range is km.
+Hardware has not run any of this; see STATUS for the morning checks.

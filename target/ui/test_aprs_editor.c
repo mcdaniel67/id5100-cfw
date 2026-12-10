@@ -3,6 +3,37 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+/* AX.25 address field: six shifted characters, then SSID byte. */
+static unsigned ax25(uint8_t *out, const char *call, unsigned ssid, unsigned repeated, unsigned last)
+{
+    unsigned i, n=(unsigned)strlen(call);
+    for(i=0;i<6u;++i)out[i]=(uint8_t)((i<n?call[i]:' ')<<1);
+    out[6]=(uint8_t)(0x60u|ssid<<1|(repeated?0x80u:0u)|(last?1u:0u));
+    return 7;
+}
+static void test_own(void)
+{
+    uint8_t f[64];
+    char digi[10]={0};
+    struct aprs_heard heard={0};
+    unsigned n=0;
+    n+=ax25(f+n,"APRS",0,0,0);
+    n+=ax25(f+n,"NI7O",9,0,0);
+    n+=ax25(f+n,"W7ACC",10,1,0);     /* repeated by W7ACC-10 */
+    n+=ax25(f+n,"WIDE2",1,0,1);      /* not yet used */
+    f[n++]=3;f[n++]=0xf0;memcpy(f+n,"!4740.00N/12200.00W>",20);n+=20;
+    assert(aprs_heard_own(f,n,"NI7O",9,digi) && !strcmp(digi,"W7ACC-10"));
+    assert(!aprs_heard_own(f,n,"NI7O",7,digi));          /* different SSID */
+    assert(!aprs_heard_own(f,n,"NI7OX",9,digi));         /* different call */
+    f[20]&=(uint8_t)~0x80u;                              /* nobody repeated it */
+    assert(!aprs_heard_own(f,n,"NI7O",9,digi));
+    f[20]|=0x80u; f[27]|=0x80u;                          /* two hops: the last one heard */
+    assert(aprs_heard_own(f,n,"NI7O",9,digi) && !strcmp(digi,"WIDE2-1"));
+    assert(aprs_heard_add(&heard,f,n,1000)==1 && aprs_heard_add(&heard,f,n,2000)==2);
+    assert(heard.count==1 && heard.entries[0].packets==2);
+    f[8]=0x01; assert(!aprs_heard_own(f,n,"NI7O",9,digi) && aprs_heard_add(&heard,f,n,3000)==0);
+}
+
 static void test_heard(void)
 {
     struct aprs_heard heard = {0};
@@ -73,7 +104,7 @@ int main(void)
 {
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
-    unsigned i;test_station_range();test_heard();aprs_editor_init(&s);aprs_preferences_default(&p);
+    unsigned i;test_station_range();test_heard();test_own();aprs_editor_init(&s);aprs_preferences_default(&p);
     assert(aprs_editor_key(&s,EDITOR_MENU,&p)==EDITOR_NONE&&s.page==EDITOR_ACTIONS);
     aprs_editor_render(&s,&p,0,0,b.page);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SEND); /* no automatic arm */

@@ -18,6 +18,8 @@ CAVE = 0x08084C58
 PAINTER = 0x08048CBE
 PANEL_VECTOR = 0x0804C4E0
 STOCK_PAGE = 0x0803E9E9
+HOME_VECTORS = tuple(0x0804C430 + 8 * index for index in range(4))  # classes 1-4
+STOCK_HOME = 0x08038A79
 VERSION = 0x08084C04
 RUNTIME_VERSION = 0x080325EC
 RUNTIME_VERSION_STOCK = bytes.fromhex("31 20 8d f8 10 00 04 a8 32 21 41 70 31 21 81 70 30 21 c1 70 01 71 41 71")
@@ -30,11 +32,13 @@ def command(*args):
     return subprocess.check_output([str(arg) for arg in args], text=True, cwd=ROOT)
 
 
-def assemble(directory, panel):
+def assemble(directory, panel, adl=False):
     elf = directory / "aprs-title.elf"
     sources = []
     if panel:
         sources = ["-Wl,-u,aprs_panel_paint", ROOT / "target/ui/head_panel.c", ROOT / "target/ui/aprs_head_draw.c"]
+    if adl:
+        sources = ["-Wl,-u,adl_panel_paint,-u,adl_home_paint", ROOT / "target/ui/head_adl.c"]
     command("arm-none-eabi-gcc", "-mcpu=cortex-m3", "-mthumb", "-nostdlib", "-Os", "-ffreestanding",
             "-fno-builtin", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra", "-Werror",
             "-Wl,--gc-sections,-u,title_hook",
@@ -53,12 +57,17 @@ def assemble(directory, panel):
     hook, shim = result
     if len(hook) != len(ORIGINAL_CALL) or not 0 < len(shim) <= 0x08085000 - CAVE:
         raise ValueError("controller hook or shim extends beyond its verified bounds")
+    def linked(name):
+        match = re.search(rf"^([0-9a-f]+) <{name}>:", listing, re.MULTILINE)
+        if not match or not CAVE <= int(match[1], 16) < CAVE + len(shim):
+            raise ValueError(f"head callback {name} was not linked into the audited payload")
+        return int(match[1], 16) | 1
+
     target = None
     if panel:
-        match = re.search(r"^([0-9a-f]+) <aprs_panel_paint>:", listing, re.MULTILINE)
-        if not match or not CAVE <= int(match[1], 16) < CAVE + len(shim):
-            raise ValueError("head panel callback was not linked into the audited payload")
-        target = int(match[1], 16) | 1
+        target = linked("aprs_panel_paint")
+    if adl:
+        target = (linked("adl_panel_paint"), linked("adl_home_paint"))
     return hook, shim, target
 
 
@@ -67,11 +76,13 @@ def extract(path):
     return patcher.extract(raw, build, verify_hashes=official)
 
 
-def build(main_artifact, main_manifest, output, trigger, panel=False):
+def build(main_artifact, main_manifest, output, trigger, panel=False, adl=False):
     if main_artifact.resolve() == output.resolve():
         raise ValueError("choose a different path for the combined image")
+    if panel and adl:
+        raise ValueError("choose either the 1.25 panel painter or the draw-list executor")
     output.parent.mkdir(parents=True, exist_ok=True)
-    hook, shim, target = assemble(output.parent, panel)
+    hook, shim, target = assemble(output.parent, panel, adl)
     if not re.fullmatch(r"[0-9]\.[0-9]{2}-000", trigger):
         raise ValueError("head version must have the stock regional suffix -000")
     runtime = bytearray(RUNTIME_VERSION_STOCK)
@@ -81,9 +92,16 @@ def build(main_artifact, main_manifest, output, trigger, panel=False):
                (CAVE, b"\xff" * len(shim), shim, "payload", "head rendering in verified controller cave"),
                (VERSION, b"1.21-000", trigger.encode("ascii"), "install-trigger", "controller updater version"),
                (RUNTIME_VERSION, RUNTIME_VERSION_STOCK, bytes(runtime), "payload", "controller startup serial version"))
-    if target is not None:
+    if panel:
         entries += ((PANEL_VECTOR, STOCK_PAGE.to_bytes(4, "little"), target.to_bytes(4, "little"),
                      "payload", "use shared layout renderer for tagged Version pages"),)
+    if adl:
+        panel_paint, home_paint = target
+        entries += ((PANEL_VECTOR, STOCK_PAGE.to_bytes(4, "little"), panel_paint.to_bytes(4, "little"),
+                     "payload", "draw-list executor after the stock Version painter"),)
+        entries += tuple((vector, STOCK_HOME.to_bytes(4, "little"), home_paint.to_bytes(4, "little"),
+                          "payload", f"draw-list executor after the stock home painter (class {index + 1})")
+                         for index, vector in enumerate(HOME_VECTORS))
     with manifest.open("w") as file:
         file.write(main_manifest.read_text())
         for address, stock, replacement, role, reason in entries:
@@ -144,8 +162,11 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--head-trigger", required=True)
     parser.add_argument("--panel", action="store_true", help="add dashboard, list, detail and editor rendering")
+    parser.add_argument("--adl", action="store_true",
+                        help="draw-list executor for the Version panel and the home APRS side")
     args = parser.parse_args()
-    build(args.main_artifact.resolve(), args.main_manifest.resolve(), args.output.resolve(), args.head_trigger, args.panel)
+    build(args.main_artifact.resolve(), args.main_manifest.resolve(), args.output.resolve(), args.head_trigger,
+          args.panel, args.adl)
 
 
 if __name__ == "__main__":

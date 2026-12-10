@@ -107,11 +107,14 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
    voice. Monochrome, side by side; tap opens the full APRS screen. Design:
    [APRS-UI](APRS-UI.md#aprs-side). Head work on a non-truck unit; a bricked
    head is swapped from the other radios.
-   1. Trace dual-watch home (classes 3/4) in the head simulator; find what
-      paints band B and spare display-block bytes for an APRS-side record.
-   2. Paint the driving view over B when B is on 144.390 and the record is
-      valid; fall back to stock B otherwise.
-   3. Right-half tap opens the full screen (class `0x27` list, compass, detail).
+   1. [x] Trace dual-watch home in the head simulator; block tail `+0x340`
+      is unread by home (`home_drill.py`, fuzz).
+   2. [x] Draw-list head 1.26 paints the side when the APRS band is on
+      144.390; stock otherwise (simulation). Bench: block-tail capture,
+      then install on a non-truck radio.
+   3. [x] Tap on the APRS half opens the APRS page (MAIN claims stock touch
+      codes). The class `0x27` full screen remains future work.
+   3a. [ ] Receive on band B (AN0, ADC unit 0) so B can be the data side.
    4. Beacon on B while A has focus (dummy load; voice on A always wins).
    5. Mic-E and course/speed, beacon-heard matching, sort, then messages.
 2. Rust head firmware on the spare (Cortex-M3), starting read-only and speaking

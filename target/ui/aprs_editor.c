@@ -168,18 +168,56 @@ void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,u
     if(s->notice[0])row(b,5,s->notice);
 }
 
-void aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)
+/* AX.25 address at frame+at as CALL or CALL-SSID; 0 when malformed. */
+static unsigned address(const uint8_t *frame, unsigned at, char out[10])
+{
+    unsigned i, n = 0, ssid;
+    for(i=at;i<at+6u && frame[i]!=0x40u;++i){
+        unsigned c=frame[i]>>1;
+        if((frame[i]&1u) || !((c>='A' && c<='Z') || (c>='0' && c<='9')))return 0;
+        out[n++]=(char)c;
+    }
+    if(!n)return 0;
+    while(i<at+6u)if(frame[i++]!=0x40u)return 0;
+    ssid=(frame[at+6u]>>1)&15u;
+    if(ssid){
+        out[n++]='-';
+        if(ssid>=10u)out[n++]='1';
+        out[n++]=(char)('0'+ssid%10u);
+    }
+    out[n]=0;
+    return n;
+}
+
+int aprs_heard_own(const uint8_t *frame, unsigned length, const char *call, unsigned ssid, char digi[10])
+{
+    char source[10], mine[10], hop[10];
+    unsigned i, n = 0, at, found = 0;
+    if(length < 15u || !address(frame,7,source))return 0;
+    while(n<6u && call[n])mine[n]=call[n],++n;
+    if(ssid){mine[n++]='-';if(ssid>=10u)mine[n++]='1';mine[n++]=(char)('0'+ssid%10u);}
+    mine[n]=0;
+    for(i=0;i<10u && source[i]==mine[i];++i)if(!source[i])break;
+    if(i>=10u || source[i]!=mine[i])return 0;
+    for(at=14u;!(frame[at-1u]&1u) && at+7u<=length;at+=7u){
+        if(!address(frame,at,hop))return 0;
+        if(frame[at+6u]&0x80u){for(i=0;i<10u;++i)digi[i]=hop[i];found=1;}
+    }
+    return (int)found;
+}
+
+int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)
 {
     struct aprs_heard_entry entry = {0};
     unsigned i, n = 0, ssid, at = 0;
-    if(length < 15u)return;
+    if(length < 15u)return 0;
     for(i=7;i<13u && frame[i]!=0x40u;++i){
         unsigned c=frame[i]>>1;
-        if((frame[i]&1u) || !((c>='A' && c<='Z') || (c>='0' && c<='9')))return;
+        if((frame[i]&1u) || !((c>='A' && c<='Z') || (c>='0' && c<='9')))return 0;
         entry.call[n++]=(char)c;
     }
-    if(!n)return;
-    while(i<13u)if(frame[i++]!=0x40u)return;
+    if(!n)return 0;
+    while(i<13u)if(frame[i++]!=0x40u)return 0;
     ssid=(frame[13]>>1)&15u;
     if(ssid){
         entry.call[n++]='-';
@@ -207,10 +245,12 @@ void aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned len
             break;
         }
     }
+    n=i<heard->count?2u:1u;
     if(i==heard->count && heard->count<APRS_HEARD_CAPACITY)++heard->count;
     if(i==APRS_HEARD_CAPACITY)--i;
     for(;i>0;--i)heard->entries[i]=heard->entries[i-1];
     heard->entries[0]=entry;
+    return (int)n;
 }
 
 static unsigned heard_age(char *line, unsigned at, uint32_t seconds)

@@ -75,6 +75,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 | `1C400`, `1C440`, `1C450` | TX state, ignored legacy command, APIX record |
 | `1C480`, `1C500`, `1C600`, `1C680` | Staged metadata, packed NRZI, frame, build scratch |
 | `1C800..1CBBF`, `1CBC0..1CBFF` | Staged settings state, stage-2 FCU context |
+| `0FD4..10D3` | Display-block tail: APRS draw list (ADL v1), home or panel |
 | `1CC00..1CCFF` | APRS settings editor |
 | `1CD00..1CFFF` | Bounded Last Heard history and detail snapshot |
 | `1B700..1B76F`, `1B800` | RX control, DMA ring of 1024 u16 |
@@ -127,6 +128,10 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   Back marker and row6 explicit QUICK command. Header/CPU-M guards stay stock.
   Stock head title follows the page header's phrase index. Version and an
   optional INFORMATION alias share the same painter; see `HEAD-UI`.
+- Draw list: MAIN writes `aprs_adl.h` records at block `+0x340`; head 1.26
+  executes them after the stock home (classes 1–4) and Version painters,
+  CRC-guarded, stock on any mismatch. APRS side on dual-watch home; see
+  `APRS-UI#aprs-side`, `HEAD-UI`.
 - Dedicated class `0x27` prototype validates a 101-byte APRS frame at `+0x88`
   and renders Last Heard and detail with revision-tagged touch. Tested through
   stock head RX/publish in simulation. Physical hooks remain open.

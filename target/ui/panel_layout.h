@@ -13,6 +13,8 @@ enum ui_panel_action { PANEL_NO_ACTION = 0, PANEL_SELECT = 8, PANEL_MENU = 16, P
 #define PANEL_CONFIRM_KEY 0x0cu
 #define PANEL_HEADER 9u
 #define PANEL_COLS 26u
+#define PANEL_FONT 12u
+#define PANEL_CONTENT_WIDTH 283u /* the stock Version rail starts here */
 
 static inline unsigned ui_panel_kind(const uint8_t *page)
 {

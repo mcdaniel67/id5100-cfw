@@ -84,6 +84,14 @@ So the MAIN→CONTROLLER offset space is `0 … 0x443` = settings block,
 `0x444` = the small record. This matches `HEAD-UI.md`: "copies `data` to
 `inbound + offset` when `offset < 0x444`".
 
+### Delta sender (`FUN_FFF8F980`)
+
+When `0x12423` bit 0 is set, the sender compares the live block (`0xC94`)
+with its shadow (`0x10D8`) region by region and sends each changed run with
+`FUN_FFF8FAE3`: `+0x000` (7), `+0x008` (0x60), `+0x068` (0x14C), `+0x1B4`
+(0x190), `+0x344` (0xFC), `+0x440` (1). The APRS draw list at `+0x340..+0x43F`
+travels this way; MAIN sets bit 0 after changing it.
+
 ## 3. The 0x444-byte store (RAM `0xC94`) — MAIN owns it
 
 | fact | evidence |
