@@ -189,21 +189,37 @@ static unsigned address(const uint8_t *frame, unsigned at, char out[10])
     return n;
 }
 
+/* Generic path aliases a digipeater marks as used (new-N paradigm); the
+ * station that repeated the frame is the named entry before them. */
+static int alias(const char *call)
+{
+    static const char *const names[] = {"WIDE", "RELAY", "TRACE", "TEMP", "ECHO", "GATE"};
+    unsigned i, k;
+    for (i = 0; i < sizeof names / sizeof names[0]; ++i) {
+        for (k = 0; names[i][k] && call[k] == names[i][k]; ++k) {}
+        if (!names[i][k]) return 1;
+    }
+    return 0;
+}
+
 int aprs_heard_own(const uint8_t *frame, unsigned length, const char *call, unsigned ssid, char digi[10])
 {
     char source[10], mine[10], hop[10];
-    unsigned i, n = 0, at, found = 0;
+    unsigned i, n = 0, at;
     if(length < 15u || !address(frame,7,source))return 0;
     while(n<6u && call[n])mine[n]=call[n],++n;
     if(ssid){mine[n++]='-';if(ssid>=10u)mine[n++]='1';mine[n++]=(char)('0'+ssid%10u);}
     mine[n]=0;
     for(i=0;i<10u && source[i]==mine[i];++i)if(!source[i])break;
     if(i>=10u || source[i]!=mine[i])return 0;
+    /* Our source is ours whatever the path says: it never enters Last Heard.
+     * Untraced paths carry no H bit, so the repeater may stay unknown. */
+    digi[0]=0;
     for(at=14u;!(frame[at-1u]&1u) && at+7u<=length;at+=7u){
-        if(!address(frame,at,hop))return 0;
-        if(frame[at+6u]&0x80u){for(i=0;i<10u;++i)digi[i]=hop[i];found=1;}
+        if(!address(frame,at,hop))break;
+        if((frame[at+6u]&0x80u) && !alias(hop))for(i=0;i<10u;++i)digi[i]=hop[i];
     }
-    return (int)found;
+    return 1;
 }
 
 int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)

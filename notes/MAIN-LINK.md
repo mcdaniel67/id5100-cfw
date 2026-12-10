@@ -90,7 +90,10 @@ When `0x12423` bit 0 is set, the sender compares the live block (`0xC94`)
 with its shadow (`0x10D8`) region by region and sends each changed run with
 `FUN_FFF8FAE3`: `+0x000` (7), `+0x008` (0x60), `+0x068` (0x14C), `+0x1B4`
 (0x190), `+0x344` (0xFC), `+0x440` (1). The APRS draw list at `+0x340..+0x43F`
-travels this way; MAIN sets bit 0 after changing it.
+travels this way; MAIN sets bit 0 after changing it. Every caller of the
+sender is foreground (main loop FFF63B9C/FFF63D29, apply routines, startup
+sync FFF8F79A); no vector reaches it. Besides the sender, only the reset
+clear FFF643E3 touches the whole block by pointer.
 
 ## 3. The 0x444-byte store (RAM `0xC94`) — MAIN owns it
 

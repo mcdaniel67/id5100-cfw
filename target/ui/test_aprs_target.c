@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
@@ -131,6 +132,64 @@ static void test_monitor(void)
     w16(flags, BEACON_PENDING | BEACON_MANUAL); aprs_ui_tick(); assert(badge_mark == '!');
     w16(flags, 0); aprs_ui_tick(); assert(badge_mark == ' ');
 }
+/* Receiver ring at 0x1B700 ("ARX1"), slots of struct afsk_frame. */
+static unsigned ring_written;
+static void ring_put(const uint8_t *frame, unsigned size)
+{
+    const uint32_t base = 0x18000u, stride = sizeof(struct afsk_frame);
+    uint32_t at = base + (ring_written % AFSK_SLOTS) * stride;
+    w32(0x1b700, 0x41525831u); w32(0x1b700 + 0x24, base);
+    aprs_ui_test_ram[at] = (uint8_t)(size >> 8); aprs_ui_test_ram[at + 1] = (uint8_t)size;
+    aprs_ui_test_ram[at + 2] = (uint8_t)(ring_written >> 8); aprs_ui_test_ram[at + 3] = (uint8_t)ring_written;
+    memcpy(aprs_ui_test_ram + at + 4, frame, size);
+    w32(0x1b700 + 0x28, ++ring_written);
+}
+static unsigned frame(uint8_t *out, const char *src, unsigned ssid, int digi)
+{
+    static const char *const calls[3] = {"APRS", 0, "W7ACC"};
+    unsigned n = 0, a, i;
+    for (a = 0; a < (digi ? 3u : 2u); ++a) {
+        const char *c = a == 1 ? src : calls[a];
+        for (i = 0; i < 6; ++i) out[n + i] = (uint8_t)((i < strlen(c) ? c[i] : ' ') << 1);
+        out[n + 6] = (uint8_t)(0x60 | (a == 1 ? ssid : a == 2 ? 10u : 0u) << 1 |
+                               (a == 2 ? 0x80u : 0u) | (a == (digi ? 2u : 1u) ? 1u : 0u));
+        n += 7;
+    }
+    out[n++] = 3; out[n++] = 0xf0;
+    memcpy(out + n, ">hello", 6);
+    return n + 6;
+}
+static void test_side_events(void)
+{
+    const unsigned now = BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms);
+    const unsigned flags = BEACON_STATUS_ADDR + offsetof(struct beacon_status, flags);
+    const struct aprs_call *own = &aprs_settings_active()->packet.source;
+    uint8_t f[64], *rec = aprs_ui_test_ram + ADL_RAM;
+    unsigned n, count = HEARD->count;
+    /* A new station: listed, and the side inverts for 2.5 s. */
+    ring_written = (unsigned)rd32(0x1b700 + 0x28); HEARD->read_index = ring_written;
+    n = frame(f, "KF7NEW", 7, 0); ring_put(f, n);
+    w32(now, 10000); aprs_ui_tick();
+    assert(HEARD->count == count + 1 && side_state.event == ADL_EVENT_STATION);
+    w32(now, 12600); aprs_ui_tick(); assert(side_state.event == ADL_EVENT_NONE);
+    /* Our own frame via W7ACC-10: never listed, "Beacon heard" event. */
+    n = frame(f, own->call, own->ssid, 1); ring_put(f, n);
+    w32(now, 13000); aprs_ui_tick();
+    assert(HEARD->count == count + 1 && side_state.event == ADL_EVENT_HEARD);
+    assert(!strcmp(side_state.heard_by, "W7ACC-10"));
+    assert(memmem(rec, ADL_SIZE, "W7ACC-10", 8) && memmem(rec, ADL_SIZE, "Beacon heard", 12));
+    w32(now, 16600); aprs_ui_tick(); assert(side_state.event == ADL_EVENT_NONE);
+    /* Beacon held on band focus: the bar says so and taps stay stock. */
+    dashboard_in.armed = 1; dashboard_in.pending = 1; dashboard_in.wait_reason = WAIT_BAND;
+    dashboard_in.now_ms = 17000; dashboard_in.pending_since_ms = 17000u - 240000u;
+    w16(flags, BEACON_PENDING);
+    w32(now, 17000); aprs_ui_tick();
+    assert(side_state.warn && memmem(rec, ADL_SIZE, "Select B to send  4m", 20));
+    mapped = 0x55; key(3, 0x24);
+    assert(aprs_ui_action(0x21) == mapped && !STATE->pending_open);
+    release();
+    dashboard_in.pending = 0; w16(flags, 0);
+}
 static void test_side(void)
 {
     const unsigned now = BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms);
@@ -140,6 +199,12 @@ static void test_side(void)
     dashboard_in.runner_valid = dashboard_in.rx_valid = dashboard_in.gps_valid = 1;
     dashboard_in.rx_state = 1;
     aprs_ui_test_ram[0xc94 + 0x68] = 0x40;           /* dual-watch */
+    memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);  /* a 1.25 head: no side, no claim */
+    w32(0x670 + 0x20, 144390000u); aprs_settings_state()->active.band = 1;
+    w32(now, 900); aprs_ui_tick();
+    assert(rec[0] == 0 && !side_state.shown);
+    w32(0x670 + 0x20, 0);
+    memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
     aprs_settings_state()->active.band = 1;          /* APRS on band B */
     w32(now, 1000); aprs_ui_tick();
     assert(rec[0] == 0 && !side_state.shown);        /* B not on 144.390 yet */
@@ -176,9 +241,9 @@ static void test_side(void)
     memset(rec, 0x5a, ADL_SIZE);
     screen(0x21, 0); w32(0x670 + 0x20, 144390000u); w32(now, 4000); aprs_ui_tick();
     assert(rec[0] == 0x5a && rec[ADL_SIZE - 1] == 0x5a);
-    /* Our own beacon heard through a digipeater inverts the side as an event. */
     screen(0, 0); memset(rec, 0, ADL_SIZE); w32(now, 5000); aprs_ui_tick();
     assert(rec[0] == 'A' && side_state.event == ADL_EVENT_NONE);
+    test_side_events();
 }
 int main(void)
 {

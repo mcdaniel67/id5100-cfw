@@ -79,12 +79,45 @@ def runs(offsets):
     return result
 
 
+TOUCH = 0x080334F0
+TOUCH_RESULT = 0x2000A000
+
+
+def touch_codes(image: bytes, cls=HOME_CLASS, step=4):
+    """Key codes the stock head emits for taps on dual-watch home, per half."""
+    from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
+    drill = HomeDrill(image)
+    drill.paint(home_block(True, cls))
+    uc = drill.head.uc
+    halves = {"left": set(), "right": set()}
+    for y in range(24, 108, step):            # below the chips, above the soft keys
+        for x in range(0, 320, step):
+            if 156 <= x <= 163:
+                continue
+            uc.mem_write(TOUCH_RESULT, b"\0\0\0")
+            for reg, value in zip((UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3),
+                                  (1, x, y, TOUCH_RESULT)):
+                uc.reg_write(reg, value)
+            drill._call(TOUCH, count=5_000_000)
+            result = bytes(uc.mem_read(TOUCH_RESULT, 3))
+            if result[0] == cls and result[1] != 0xFF:
+                halves["left" if x < 160 else "right"].add(result[1])
+    return halves
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, default=ROOT / "work/images/F_app.bin")
     parser.add_argument("--raster", type=Path, help="save the dual-watch home framebuffer as PBM")
+    parser.add_argument("--touch", action="store_true", help="print the per-half touch codes (class 3 and 4)")
     args = parser.parse_args()
     image = args.image.read_bytes()
+    if args.touch:
+        for cls in (3, 4):
+            halves = touch_codes(image, cls)
+            for half in ("left", "right"):
+                print(f"class {cls} {half}: " + " ".join(f"{code:02x}" for code in sorted(halves[half])))
+        return
     union = set()
     for cls in (1, 2, 3, 4):
         for dual in (False, True):

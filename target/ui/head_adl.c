@@ -21,11 +21,15 @@ _Static_assert(sizeof(struct stock_text) == 12, "stock head text layout");
 static void text(unsigned x, unsigned y, unsigned width, unsigned style,
                  const uint8_t *data, unsigned length)
 {
-    struct stock_rect box = {(uint16_t)x, (uint8_t)y, 0, (uint16_t)width, 0, 0};
+    struct stock_rect box;
+    if (x >= 320u || y >= 128u) return;
+    /* Stock aligns inside x..x+width without checking the screen edge. */
+    if (width > 320u - x) width = 320u - x;
+    box = (struct stock_rect){(uint16_t)x, (uint8_t)y, 0, (uint16_t)width, 0, 0};
     struct stock_text run = {(uint8_t)ADL_FONT(style), {0}, data, (uint8_t)length,
                              (uint8_t)ADL_ALIGN(style), 0, 0};
     while (length && data[length - 1] == ' ') run.length = (uint8_t)--length;
-    if (length && x < 320u && y < 128u) TEXT(&box, &run, style >> 7);
+    if (length) TEXT(&box, &run, style >> 7);
 }
 
 static void circle(unsigned cx, unsigned cy, int r)
@@ -49,7 +53,9 @@ static void run(unsigned screen)
     if (r[0] != ADL_MAGIC0 || r[1] != ADL_MAGIC1 || r[2] != ADL_VERSION || r[3] != screen ||
         length > ADL_MAX_OPS || (r[6] | r[7] << 8) != adl_crc(r, length)) return;
     for (op = r + ADL_HEADER, end = op + length; op < end;) {
-        unsigned kind = op[0], x = op[1] | op[2] << 8, y = op[3], left = (unsigned)(end - op);
+        unsigned kind, x, y, left = (unsigned)(end - op);
+        if (left < ADL_CIRCLE_BYTES) return;   /* the shortest operation */
+        kind = op[0]; x = op[1] | op[2] << 8; y = op[3];
         if (kind >= ADL_CLEAR && kind <= ADL_XOR) {
             if (left < ADL_RECT_BYTES) return;
             unsigned w = op[4] | op[5] << 8, h = op[6];

@@ -158,7 +158,9 @@ ACK/retry, QSY and KISS.
 
 Owner-approved target UI (2026-12-09). The display is a 320×128 monochrome
 LCD with resistive touch, and dual-watch places band A left and band B right.
-The APRS side replaces band B's right half on home; band A is never covered.
+The APRS side replaces the APRS band's half on home (B right, A left); the
+other band, your voice band, is never covered. Receive is band A only today,
+so the working setup is APRS on A, covering A's frequency and meter.
 
 - Driving view: state and NEXT countdown, newest station (call, direction,
   distance, age), heard count, last TX with the digipeater that heard it, and
@@ -166,7 +168,9 @@ The APRS side replaces band B's right half on home; band A is never covered.
 - Hierarchy uses only size, weight and inversion: no color, no gray.
 - Events invert the APRS half for about two seconds. Modal pop-ups never
   appear, and messages are the only thing allowed to chime.
-- Problems are instructions ("Select B to send"); F3 reads `APRS!`.
+- Problems are instructions ("Select B to send"); F3 reads `APRS!`. While
+  that bar shows, taps on the half stay stock so the same gesture can
+  select the band (stock touch semantics unverified on hardware).
 - A tap opens the DR-style full screen: station list left, compass right,
   soft keys BEACON / SORT / MSG / SETUP / BACK; tap a row for detail.
 - Native D-PRS screens (RX History, GPS Position RX) are plumbing candidates,
@@ -192,16 +196,20 @@ else leaves the stock screen. Two lists exist:
   1.25 head painter exactly; all six page kinds are pixel-identical in
   `tools/headsim/adl_drill.py`.
 
-Events: a new station inverts the half for 2.5 s; our own packet heard via
-a digipeater (source = configured call/SSID, a path entry with the H bit)
-shows "Beacon heard / digipeated by <call>" inverted for 3 s and is not
-added to Last Heard. A due beacon held on TX band or frequency shows an
-inverted "Select B to send 4m" bar.
+Events: a new station inverts the half for 2.5 s. Any frame with our
+call/SSID as source is ours (we never hear ourselves while keyed): it is not
+added to Last Heard and shows "Beacon heard" inverted for 3 s, naming the
+last path entry with the H bit that is not a WIDEn/RELAY/TRACE-style alias,
+or "repeated on the air" for an untraced path. A due beacon held on band
+focus shows an inverted "Select B to send 4m" bar; a wrong frequency on the
+APRS band removes the side instead (F3 `APRS!`).
 
 Touch: on the APRS half, the stock head sends class 3/4 with codes
-`06 23 24 25 26 27 2D` (right) or `0C 0D 0E 0F 10 1C` (left). MAIN claims those
-press and hold events and opens the APRS page. The top chips and soft keys
-stay stock, so band focus can still be changed.
+`06 23 24 25 26 27 2D` (right) or `0C 0D 0E 0F 10 1C` (left)
+(`tools/headsim/home_drill.py --touch`). MAIN claims those press and hold
+events and opens the APRS page, except while the warning bar shows. The side
+and the claim both require head 1.26+ (`12[6-9]000` at `12038`); with an
+older head home stays fully stock. Top chips and soft keys stay stock.
 
 Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 12 (6 px fixed body). Fonts 1, 2, 6 and 7 lack `- . :` and lowercase.
@@ -209,4 +217,5 @@ Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 Limits: receive is band A only (AN11); with the APRS band on B the side shows
 but hears nothing until AN0 receive is brought up. Beacons still need the
 APRS band focused. Heard counts are the 12-entry Last Heard. Range is km.
-Hardware has not run any of this; see STATUS for the morning checks.
+No liveness signal: if MAIN's service stops on home, the head keeps the last
+list. Hardware has not run any of this; see STATUS for the morning checks.

@@ -215,8 +215,8 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
 
     if (s->event == ADL_EVENT_HEARD) {
         adl_text(&b, x0, 32, w, ADL_STYLE(ADL_FONT_LARGE, 1, 0), "Beacon heard");
-        adl_text(&b, x0, 55, w, ADL_STYLE(12, 1, 0), "digipeated by");
-        adl_text(&b, x0, 68, w, ADL_STYLE(ADL_FONT_MEDIUM, 1, 0), s->heard_by[0] ? s->heard_by : "direct");
+        adl_text(&b, x0, 55, w, ADL_STYLE(12, 1, 0), s->heard_by[0] ? "digipeated by" : "repeated on the air");
+        if (s->heard_by[0]) adl_text(&b, x0, 68, w, ADL_STYLE(ADL_FONT_MEDIUM, 1, 0), s->heard_by);
         put(line, age(line, 0, s->heard_age_s), " ago");
         adl_text(&b, x0, 86, w, ADL_STYLE(12, 1, 0), line);
         adl_rect(&b, ADL_XOR, x0, top, w, h);

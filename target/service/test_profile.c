@@ -223,6 +223,27 @@ static void key_fault_recovery(uint32_t at)
     MMIO8(0x1c3f8) = 'A'; aprs_run_step_at(t + RUN_KEY_TIMEOUT + 2u, 1, SERVICE_TX_ALLOWED);
     assert(r->phase != BEACON_PHASE_FAULT && r->armed && !MMIO8(0x1c3f8));
 }
+/* A route timeout had the transmitter keyed: it never retries by itself, even
+ * after stock unkeys. An ARM pressed during a clock fault is dropped. */
+static void route_and_clock_commands(void)
+{
+    volatile struct beacon_status *r = RUN_STATE_HOST;
+    uint32_t t = to_phase(BEACON_PHASE_ROUTE);
+    aprs_run_step_at(t + RUN_ROUTE_TIMEOUT + 1u, 1, SERVICE_TX_ALLOWED);
+    assert_latched(BEACON_FAULT_ROUTE, 1);
+    TX_PATH_STATE = 0; counters_clear();
+    aprs_run_step_at(t + 3600000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && r->fault == BEACON_FAULT_ROUTE && !beacon_run_requests);
+    MMIO8(0x1c3f8) = 'D'; aprs_run_step_at(t + 3600001u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_IDLE && !r->armed);
+    /* Clock fault: the pressed ARM is consumed while the clock is bad. */
+    aprs_run_step_at(t + 3600002u, 0, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && r->fault == BEACON_FAULT_CLOCK);
+    MMIO8(0x1c3f8) = 'A'; aprs_run_step_at(t + 3600003u, 0, SERVICE_TX_ALLOWED);
+    assert(!MMIO8(0x1c3f8));
+    aprs_run_step_at(t + 3600004u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && !r->armed);   /* nothing armed later */
+}
 /* A fault taken while keyed stays latched: ARM is refused until stock unkeys. */
 static void keyed_fault_needs_idle(void)
 {
@@ -436,6 +457,7 @@ int main(void)
     handoff_test();
     fault_path_tests();
     keyed_fault_needs_idle();
+    route_and_clock_commands();
     puts("fault paths: key/route timeout, TX lost, stall, deadline, clock/RX loss, release timeout, latch, save block, slot wrap passed");
     puts("pending: carrier/rebusy, backoff, GPS/voice/frequency, fresh position, completion cadence, disarm and wrap passed");
     puts("integrated profile: screen events inert, explicit arm permission, disarm and clock-fault release passed");

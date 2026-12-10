@@ -41,6 +41,15 @@ static void wr8(uint32_t a, uint8_t b) { *(volatile uint8_t *)a = b; }
 static uint16_t rd16(uint32_t a) { return (uint16_t)((unsigned)rd8(a) << 8 | rd8(a+1)); }
 static uint32_t rd32(uint32_t a) { return (uint32_t)rd16(a) << 16 | rd16(a+2); }
 static int our_page(void) { return rd16(0x13983u) == 0x56u; }
+/* Head 1.26+ executes the APRS draw list. Older heads would leave the side
+ * invisible while MAIN still claimed taps on that half, so both wait for it. */
+static int head_has_adl(void)
+{
+    unsigned minor = rd8(0x1203au);
+    return rd16(0x12038u) == 0x3132u && minor >= '6' && minor <= '9' &&
+        rd8(0x1203bu) == '0' && rd16(0x1203cu) == 0x3030u;
+}
+
 #ifdef APRS_HEAD_PANEL
 static const uint8_t aprs_panel_kinds[] = {
     [EDITOR_STATUS] = PANEL_DASHBOARD, [EDITOR_ACTIONS] = PANEL_LIST,
@@ -80,7 +89,7 @@ static unsigned displayed_panel_action(void)
 #endif
 #define SIDE_EVENT_MS 2500u
 static struct {
-    uint8_t shown, side, event;
+    uint8_t shown, side, event, warn;
     uint16_t crc;
     uint32_t event_until, composed, heard_at;
     char heard_by[APRS_VIEW_CALL];
@@ -254,10 +263,12 @@ uint32_t aprs_ui_action(uint32_t event)
     ctx.details_visible = (uint8_t)details_visible();
     ctx.service_ready = (uint8_t)service_ready();
     /* A tap on the APRS side opens the APRS page instead of selecting the band.
-     * The top chips and soft keys stay stock, so band focus is still reachable. */
-    if ((event == 0x21u || event == 0x22u) && side_state.shown && !STATE->owned && live_match &&
-        (cls == 3 || cls == 4) && cls == rd8(0xce9u) && !detail && side_touch(side_state.side, code) &&
-        side_home()) {
+     * While the side asks for band focus ("Select B to send") the tap stays
+     * stock, so the same gesture selects the band. Top chips and soft keys
+     * always stay stock. */
+    if ((event == 0x21u || event == 0x22u) && side_state.shown && !side_state.warn && !STATE->owned &&
+        live_match && cls >= 1 && cls <= 4 && cls == rd8(0xce9u) && !detail &&
+        side_touch(side_state.side, code) && side_home() && !rd8(0xacfcu) && head_has_adl()) {
         if (event == 0x21u && !STATE->controls.pressed) {
             struct aprs_control_context open = ctx;
             open.home_entry_allowed = 1;
@@ -393,8 +404,10 @@ static void heard_tick(void)
 static int side_home(void)
 {
     unsigned cls = rd8(0xce9u);
-    return rd16(0x13983u) == 0 && (cls == 3 || cls == 4) && (rd8(0xc94u + 0x68u) & 0x40u) &&
-        !rd8(0xacfcu) && !rd8(0x139d7u);
+    /* The head draws the home list for classes 1-4 whenever dual-watch is
+     * set, so MAIN refreshes it for the same screens, overlays included. */
+    return rd16(0x13983u) == 0 && cls >= 1 && cls <= 4 && (rd8(0xc94u + 0x68u) & 0x40u) &&
+        !rd8(0x139d7u);
 }
 static int side_tuned(unsigned band)
 {
@@ -416,7 +429,8 @@ static void side_clear(void)
 }
 static void side_tick(void)
 {
-    /* Private RAM, not stack: the stock main loop's headroom is unmeasured. */
+    /* The largest piece lives in private RAM: the stock main loop's stack
+     * headroom is unmeasured. in/view match the Monitor page's stack use. */
     static struct adl_side model;
     struct aprs_view_input in;
     struct aprs_view view;
@@ -426,7 +440,7 @@ static void side_tick(void)
         side_state.shown = 0;       /* not ours to write off home */
         return;
     }
-    if (!service_ready() || !side_tuned(band)) {
+    if (!service_ready() || !side_tuned(band) || !head_has_adl()) {
         side_clear();
         return;
     }
@@ -447,9 +461,11 @@ static void side_tick(void)
     } else {
         side_state.event = ADL_EVENT_NONE;
     }
-    if (in.runner_valid && in.pending && (in.armed || in.manual_pending) &&
-        (in.wait_reason == WAIT_BAND || in.wait_reason == WAIT_FREQUENCY)) {
-        const char *text = in.wait_reason == WAIT_BAND ? "Select ? to send  " : "Tune ? to 144.390  ";
+    /* Only band focus can hold a beacon while the side shows: a wrong
+     * frequency on the APRS band removes the side itself (F3 shows APRS!). */
+    model.warn = 0;
+    if (in.runner_valid && in.pending && (in.armed || in.manual_pending) && in.wait_reason == WAIT_BAND) {
+        const char *text = "Select ? to send  ";
         unsigned at = 0, unit;
         uint32_t age = (now - in.pending_since_ms) / 1000u;
         char digits[10];
@@ -462,16 +478,20 @@ static void side_tick(void)
         model.warn_text[at] = 0;
     }
     previous = rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 3u) == ADL_SCREEN_HOME ? side_state.crc : 0x10000u;
-    /* Composed in place: the delta sender runs in this same foreground loop. */
+    /* Composed in place. Every caller of the stock sender FFF8F81C is
+     * foreground (main loop FFF63B9C/FFF63D29, apply routines, startup sync
+     * FFF8F79A); no vector reaches it, so it never sees a half-built list. */
     if (!adl_home(&model, ADL_RECORD, 0)) { side_dirty(); side_state.shown = 0; return; }
     side_state.composed = now;
     side_state.side = (uint8_t)band;
+    side_state.warn = model.warn;
     side_state.shown = 1;
     crc = (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8);
     side_state.crc = (uint16_t)crc;
     if (crc != previous) side_dirty();
 }
-/* Touch codes the stock head sends for each dual-watch half (home_drill grid). */
+/* Touch codes the stock head sends for each dual-watch half:
+ * `tools/headsim/home_drill.py --touch` (classes 3 and 4 agree). */
 static int side_touch(unsigned side, unsigned code)
 {
     static const uint8_t right[] = {0x06, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d};
@@ -628,6 +648,7 @@ void aprs_ui_page(uint8_t *buf)
     } else if (rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 1u) == ADL_MAGIC1 &&
                rd8(ADL_RAM + 3u) == ADL_SCREEN_PANEL) {
         wr8(ADL_RAM, 0);  /* an unowned Version page keeps the stock painter */
+        side_dirty();
     }
 #endif
 }

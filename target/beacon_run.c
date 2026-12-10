@@ -12,7 +12,8 @@
  *   - a measured fix is mandatory: policy is NO_FIX_OFF, so a manual or stale
  *     position produces no packet at all (no NOFIX frames from this build);
  *   - one burst at a time, one frame per slot, interval counted in passes;
- *   - any fault latches and stops the runner until a reboot;
+ *   - a fault stops the runner; the integrated build clears it on an explicit
+ *     ARM/DISARM once TX is idle, and retries only a key timeout (pre-RF);
  *   - the release path is the proven one (route cleanup, then request 0).
  *
  * `RUN_INTERVAL` is in main-loop passes: measured 1216.1 passes/s on 1.31
@@ -308,11 +309,13 @@ static int pending_ready(uint32_t now)
 }
 #endif
 #ifdef INTEGRATED_BUILD
-/* Fault recovery. RF-on faults (TX lost, stall, deadline, clock, RX) stay
- * latched until the operator presses ARM or DISARM. Pre-RF faults (stock never
- * keyed, route never ready) retry by themselves after a cooldown, capped per
- * hour, and only when AUTO was armed at the fault. Nothing clears while the
- * stock TX path, mic PTT or our modulator still holds anything. */
+/* Fault recovery. Only a key timeout is pre-RF: stock never reported keyed,
+ * so nothing went on the air. It retries by itself after a cooldown, capped
+ * per hour, and only when AUTO was armed at the fault. Every other fault had
+ * the transmitter keyed (ROUTE is entered after keyed(), so a route timeout is
+ * dead carrier) and stays latched until the operator presses ARM or DISARM.
+ * Nothing clears while the stock TX path, mic PTT or our modulator still
+ * holds anything. */
 #define RUN_RETRY_COOLDOWN 60000u
 #define RUN_RETRY_WINDOW 3600000u
 #define RUN_RETRY_MAX 3u
@@ -332,7 +335,7 @@ static void clear_fault(uint32_t pass)
 static void fault_retry(uint32_t pass)
 {
     volatile struct beacon_status *r = RUN;
-    if (!retry_armed || (r->fault != BEACON_FAULT_KEY && r->fault != BEACON_FAULT_ROUTE)) return;
+    if (!retry_armed || r->fault != BEACON_FAULT_KEY) return;
     if ((uint32_t)(pass - retry_since) < RUN_RETRY_COOLDOWN || !tx_path_idle() ||
         !aprs_settings_tx_ok()) return;
     if (!retry_count || (uint32_t)(pass - retry_window) >= RUN_RETRY_WINDOW) {
@@ -348,7 +351,7 @@ static void run_fault(uint8_t fault)
 {
     volatile struct beacon_status *r = RUN;
 #ifdef INTEGRATED_BUILD
-    retry_armed = r->armed && (fault == BEACON_FAULT_KEY || fault == BEACON_FAULT_ROUTE);
+    retry_armed = r->armed && fault == BEACON_FAULT_KEY;
     retry_since = run_now;
 #endif
     /* Leave the radio in a known state: abort modulation, drop the route. */
@@ -493,6 +496,11 @@ void aprs_run_step(void)
     ((volatile struct beacon_status_timed *)r)->now_ms = now_ms;
     if (!clock_ok || tx_permitted == SERVICE_TX_RESOURCE_FAULT) {
         uint8_t fault = !clock_ok ? BEACON_FAULT_CLOCK : BEACON_FAULT_RX;
+#ifdef INTEGRATED_BUILD
+        /* Drop, never defer, a command pressed now: a queued ARM must not
+         * clear the fault and arm unattended when the clock recovers. */
+        if (rd8(0x1c3f8u)) wr8(0x1c3f8u, 0);
+#endif
         if (r->phase != BEACON_PHASE_FAULT) {
             if (r->phase != BEACON_PHASE_IDLE) run_fault(fault);
             else {

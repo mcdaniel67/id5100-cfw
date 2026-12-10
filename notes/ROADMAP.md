@@ -57,9 +57,10 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 - [x] Bench, 2026-12-08: unkeyed 8 units no reset (IRQ saw 2330 ms);
       keyed 11 units reset, back disarmed and fault-free. RF drop timing
       not recorded.
-- [x] Fault classes (1.60, host-tested): pre-RF faults retry after 60 s, at
-      most three an hour; RF-on faults stay latched until ARM/DISARM, and
-      only clear once the TX path is idle.
+- [x] Fault classes (1.60, host-tested): a key timeout (pre-RF) retries
+      after 60 s, at most three an hour; every other fault (ROUTE included:
+      it is keyed carrier) stays latched until ARM/DISARM, clears only once
+      the TX path is idle, and commands pressed during a clock fault drop.
 - [ ] App CRC check in `plat_entry`; mismatch enters the stock boot server.
       Prove it with a deliberately corrupted image.
 - [ ] Main-loop stall maxima on the status page (RAM and `combined.py` done).
