@@ -30,11 +30,12 @@ void aprs_home_badge(char band)
         uint8_t c = rd8(0xe41u + i);
         if (rd8(0xe28u + i) != (uint8_t)header[i]) return;
         if (c != ' ') blank = 0;
-        if (c != (uint8_t)marker[i] && (i != 4u || (c != 'A' && c != 'B'))) ours = 0;
+        if (c != (uint8_t)marker[i] && (i != 4u || (c != 'A' && c != 'B' && c != '!'))) ours = 0;
     }
     if (!blank && !ours) return; /* never replace an assigned stock label */
     for (i = 0; i < 4; ++i) wr8(0xe41u + i, (uint8_t)marker[i]);
-    wr8(0xe45u, band == 'A' || band == 'B' ? (uint8_t)band : ' ');
+    /* A/B: armed band. '!': a due beacon is held by the radio's band/frequency. */
+    wr8(0xe45u, band == 'A' || band == 'B' || band == '!' ? (uint8_t)band : ' ');
     ++badge_writes;
 }
 

@@ -185,6 +185,62 @@ static void assert_stays_latched(uint32_t from)
     for (i = 2; i < 400000u; i += 997u) aprs_run_step_at(from + i, 1, SERVICE_TX_ALLOWED);
     assert(r->phase == BEACON_PHASE_FAULT && r->fault == fault && !beacon_run_requests);
 }
+/* A pre-RF fault with AUTO armed retries after the cooldown, at most three
+ * times an hour; ARM and DISARM clear it at once because TX is idle. */
+static void key_fault_recovery(uint32_t at)
+{
+    volatile struct beacon_status *r = RUN_STATE_HOST;
+    uint32_t n, t = at, requests;
+    counters_clear();
+    MMIO8(0x1c3f8) = 'N'; aprs_run_step_at(t + 1, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && !(r->flags & BEACON_MANUAL));
+    aprs_run_step_at(t + 59999u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && !beacon_run_requests);
+    MMIO8(0x11d3b) = 1; /* mic PTT held: never retry under voice */
+    aprs_run_step_at(t + 60000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT);
+    MMIO8(0x11d3b) = 0;
+    for (n = 1; n <= 3; ++n) {
+        aprs_run_step_at(t + 60000u, 1, SERVICE_TX_ALLOWED);
+        assert(r->phase != BEACON_PHASE_FAULT && r->armed && r->fault == BEACON_FAULT_NONE);
+        /* Stock still never keys: the retry walks the gates and times out again. */
+        for (t += 60000u; r->phase != BEACON_PHASE_FAULT; t += 10u)
+            aprs_run_step_at(t, 1, SERVICE_TX_ALLOWED);
+        assert(r->fault == BEACON_FAULT_KEY && beacon_run_requests);
+    }
+    requests = beacon_run_requests;
+    aprs_run_step_at(t + 600000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && beacon_run_requests == requests); /* hourly cap */
+    /* DISARM acknowledges and stops retries. */
+    MMIO8(0x1c3f8) = 'D'; aprs_run_step_at(t + 600001u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_IDLE && !r->fault && !r->armed);
+    aprs_run_step_at(t + 7200000u, 1, SERVICE_TX_ALLOWED);
+    assert(!r->armed && beacon_run_requests == requests);
+    /* A fresh fault, then ARM clears and re-arms immediately. */
+    t = to_phase(BEACON_PHASE_REQUEST);
+    aprs_run_step_at(t + RUN_KEY_TIMEOUT + 1u, 1, SERVICE_TX_ALLOWED);
+    assert_latched(BEACON_FAULT_KEY, 0);
+    MMIO8(0x1c3f8) = 'A'; aprs_run_step_at(t + RUN_KEY_TIMEOUT + 2u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase != BEACON_PHASE_FAULT && r->armed && !MMIO8(0x1c3f8));
+}
+/* A fault taken while keyed stays latched: ARM is refused until stock unkeys. */
+static void keyed_fault_needs_idle(void)
+{
+    volatile struct beacon_status *r = RUN_STATE_HOST;
+    uint32_t t = to_phase(BEACON_PHASE_STREAM);
+    TX_PATH_STATE = 0; aprs_run_step_at(t + 1, 1, SERVICE_TX_ALLOWED);
+    assert_latched(BEACON_FAULT_TX_LOST, 1);
+    TX_PATH_STATE = 0x80;   /* stock still reports keyed */
+    MMIO8(0x1c3f8) = 'A'; aprs_run_step_at(t + 2, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && !r->armed);
+    aprs_run_step_at(t + 200000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT); /* RF-on faults never auto-retry */
+    TX_PATH_STATE = 0; counters_clear();
+    aprs_run_step_at(t + 400000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_FAULT && !beacon_run_requests);
+    MMIO8(0x1c3f8) = 'A'; aprs_run_step_at(t + 400001u, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase != BEACON_PHASE_FAULT && r->armed);
+}
 static void fault_path_tests(void)
 {
     volatile struct beacon_status *r = RUN_STATE_HOST;
@@ -196,7 +252,7 @@ static void fault_path_tests(void)
     assert(r->phase == BEACON_PHASE_REQUEST);
     aprs_run_step_at(t + RUN_KEY_TIMEOUT + 1u, 1, SERVICE_TX_ALLOWED);
     assert_latched(BEACON_FAULT_KEY, 0);
-    assert_stays_latched(t + 1000u);
+    key_fault_recovery(t + RUN_KEY_TIMEOUT + 1u);
 
     /* Keyed but the audio route never becomes ready. */
     t = to_phase(BEACON_PHASE_ROUTE);
@@ -379,6 +435,7 @@ int main(void)
     voice_priority_test();
     handoff_test();
     fault_path_tests();
+    keyed_fault_needs_idle();
     puts("fault paths: key/route timeout, TX lost, stall, deadline, clock/RX loss, release timeout, latch, save block, slot wrap passed");
     puts("pending: carrier/rebusy, backoff, GPS/voice/frequency, fresh position, completion cadence, disarm and wrap passed");
     puts("integrated profile: screen events inert, explicit arm permission, disarm and clock-fault release passed");

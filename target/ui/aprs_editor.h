@@ -4,7 +4,10 @@
 #include "aprs_geo.h"
 #define APRS_EDITOR_ADDR 0x1cc00u
 #define APRS_EDITOR_MAGIC 0x45444931u
-enum { EDITOR_STATUS,EDITOR_ACTIONS,EDITOR_SETTINGS,EDITOR_VALUE,EDITOR_HEARD,EDITOR_HEARD_DETAIL };
+/* EDITOR_STATUS is the Monitor page; EDITOR_DETAILS shows the dashboard counters. */
+enum { EDITOR_STATUS,EDITOR_ACTIONS,EDITOR_SETTINGS,EDITOR_VALUE,EDITOR_HEARD,EDITOR_HEARD_DETAIL,EDITOR_DETAILS };
+/* Menu rows, in display order. */
+enum { ACTION_SEND,ACTION_AUTO,ACTION_HEARD,ACTION_DETAILS,ACTION_SETUP,ACTION_BACK,ACTION_COUNT };
 enum { EDITOR_MENU,EDITOR_QUICK,EDITOR_BACK };
 enum { EDITOR_NONE,EDITOR_SEND,EDITOR_ARM,EDITOR_DISARM,EDITOR_APPLY,EDITOR_SAVE,EDITOR_REVERT };
 struct aprs_editor {
@@ -17,6 +20,7 @@ struct aprs_editor {
 void aprs_editor_init(struct aprs_editor *);
 unsigned aprs_editor_key(struct aprs_editor *,unsigned key,struct aprs_preferences *);
 void aprs_editor_dial(struct aprs_editor *,unsigned dial,int delta,struct aprs_preferences *);
+/* armed: 0 off, 1 AUTO armed, 2 Beacon Now pending, 3 latched fault (ARM clears). */
 void aprs_editor_render(struct aprs_editor *,const struct aprs_preferences *,unsigned armed,unsigned status,uint8_t *page);
 void aprs_editor_notice(struct aprs_editor *,const char *);
 #define APRS_HEARD_ADDR 0x1cd00u

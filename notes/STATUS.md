@@ -24,6 +24,21 @@ identical to the truck's 1.25; package sha256 `0c453e87…1626`
 ([rollback](../docs/INSTALL.md#rollback)). The individual confirmation and
 Back paths still need a recorded panel test.
 
+**Candidate MAIN 1.60-E00 (built 2026-12-09, not installed):** owner drive
+feedback on 1.59. Adds the Monitor default page (status plus the newest three
+stations) and moves settings to Menu → Station setup. The counter dashboard
+becomes Status details. F3 shows **APRS!** while a due beacon waits on TX band
+or frequency. Fault recovery: ARM or DISARM clears a latched fault once the
+TX path is idle, and the page labels it "CLEAR FAULT + ARM". Key and route
+timeouts with AUTO armed retry after 60 s, at most three an hour. Faults
+taken while keyed stay latched. MAIN only; head stays 1.25. Host suites,
+clean build, audit and install-select passed (MAIN selected against 1.59 /
+1.01 / 1.25 / 1.14). Artifact sha256 `ab0802da…4a77`, rx-elf-gcc 15.2.0,
+from the commit that records this paragraph (`work/releases/main-1.60/`).
+Not yet checked on the head: Monitor layout, the `!` glyph in the label,
+menu paths. Still open from the same drive: an automatic burst drops the
+page to home (likely stock's TX-time pop; unconfirmed).
+
 **Foreground hang, 1.58 (2026-12-08):** the MAIN watchdog is off at runtime
 (TCSR `18`, TCNT static). A 2.32 s unkeyed main-loop hang did not reset the
 radio. An owner-authorized keyed hang (144.390, low power, dummy load) held

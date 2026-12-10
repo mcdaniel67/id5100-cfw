@@ -307,9 +307,50 @@ static int pending_ready(uint32_t now)
     return 1;
 }
 #endif
+#ifdef INTEGRATED_BUILD
+/* Fault recovery. RF-on faults (TX lost, stall, deadline, clock, RX) stay
+ * latched until the operator presses ARM or DISARM. Pre-RF faults (stock never
+ * keyed, route never ready) retry by themselves after a cooldown, capped per
+ * hour, and only when AUTO was armed at the fault. Nothing clears while the
+ * stock TX path, mic PTT or our modulator still holds anything. */
+#define RUN_RETRY_COOLDOWN 60000u
+#define RUN_RETRY_WINDOW 3600000u
+#define RUN_RETRY_MAX 3u
+static uint32_t run_now, retry_since, retry_window;
+static uint8_t retry_armed, retry_count;
+static int tx_path_idle(void)
+{
+    return !(rd8(0x12422u) & 0x80u) && !rd8(0x11fddu) && !voice_ptt() &&
+        !APRS_STATE_->active && !APRS_STATE_->draining;
+}
+static void clear_fault(uint32_t pass)
+{
+    volatile struct beacon_status *r = RUN;
+    r->phase = BEACON_PHASE_IDLE; r->fault = BEACON_FAULT_NONE;
+    r->started = pass; r->stall = 0;
+}
+static void fault_retry(uint32_t pass)
+{
+    volatile struct beacon_status *r = RUN;
+    if (!retry_armed || (r->fault != BEACON_FAULT_KEY && r->fault != BEACON_FAULT_ROUTE)) return;
+    if ((uint32_t)(pass - retry_since) < RUN_RETRY_COOLDOWN || !tx_path_idle() ||
+        !aprs_settings_tx_ok()) return;
+    if (!retry_count || (uint32_t)(pass - retry_window) >= RUN_RETRY_WINDOW) {
+        retry_window = pass; retry_count = 0;
+    }
+    if (retry_count >= RUN_RETRY_MAX) return;
+    ++retry_count; retry_armed = 0;
+    clear_fault(pass);
+    r->armed = pass ? pass : 1u; r->next_slot = pass;
+}
+#endif
 static void run_fault(uint8_t fault)
 {
     volatile struct beacon_status *r = RUN;
+#ifdef INTEGRATED_BUILD
+    retry_armed = r->armed && (fault == BEACON_FAULT_KEY || fault == BEACON_FAULT_ROUTE);
+    retry_since = run_now;
+#endif
     /* Leave the radio in a known state: abort modulation, drop the route. */
     if (APRS_STATE_->active || APRS_STATE_->draining) aprs_fixed_abort();
 #ifdef INTEGRATED_BUILD
@@ -353,6 +394,10 @@ static void key_watch(uint32_t pass)
      * service command can arm TX. A touch with MENU's id must never arm it. */
     uint8_t cmd = rd8(0x1c3f8u);
     if (cmd) wr8(0x1c3f8u, 0);
+    /* An explicit ARM or DISARM acknowledges a latched fault once TX is idle. */
+    if ((cmd == 'A' || cmd == 'D') && r->phase == BEACON_PHASE_FAULT && tx_path_idle())
+        clear_fault(pass);
+    if (cmd == 'D') retry_armed = 0;
     if (cmd == 'A' && r->phase != BEACON_PHASE_FAULT && aprs_settings_tx_ok()) {
         r->armed = pass ? pass : 1u; r->next_slot = pass;
     } else if (cmd == 'D') {
@@ -426,6 +471,9 @@ void aprs_run_step(void)
         r->interval = RUN_INTERVAL; r->freq_hz = RUN_APRS_HZ;
         r->flags = 0; r->last_skip_freq = 0; r->last_skip_busy = 0;
         r->reserved = 0;
+#ifdef INTEGRATED_BUILD
+        run_now = retry_since = retry_window = 0; retry_armed = retry_count = 0;
+#endif
         r->rev = RUN_REV;
 #ifdef BEACON_TIMED
         ((volatile struct beacon_status_timed *)r)->now_ms = now_ms;
@@ -459,7 +507,13 @@ void aprs_run_step(void)
     }
     pass = now_ms;
 #endif
+#ifdef INTEGRATED_BUILD
+    run_now = pass;
+#endif
     key_watch(pass);
+#ifdef INTEGRATED_BUILD
+    if (r->phase == BEACON_PHASE_FAULT) fault_retry(pass);
+#endif
     if (r->phase == BEACON_PHASE_FAULT) return;
 #ifdef INTEGRATED_BUILD
     if (!r->armed && !(r->flags & BEACON_MANUAL)) {

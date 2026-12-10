@@ -28,6 +28,16 @@ struct aprs_view_input {
      * timestamp, so this model never claims a station age. */
     char grid[APRS_VIEW_GRID];
     char station[APRS_VIEW_CALL];
+    char tx_band;   /* 'A'/'B' from active settings, 0 when the adapter does not know */
+};
+/* One Last Heard row for the Monitor layout. `age_s` comes from MAIN's own
+ * consumption time of the CRC-good ring, never from the packet. */
+#define APRS_VIEW_STATIONS 3u
+struct aprs_view_station {
+    char call[APRS_VIEW_CALL];
+    uint32_t age_s;
+    uint16_t range_tenths_km, bearing_deg; /* valid only with has_range */
+    uint8_t has_range;
 };
 struct aprs_view {
     uint32_t next_seconds;
@@ -36,4 +46,8 @@ struct aprs_view {
     char rows[APRS_VIEW_ROWS][APRS_VIEW_COLS]; /* no NUL; page adapter owns placement */
 };
 void aprs_view_build(const struct aprs_view_input *, struct aprs_view *);
+/* Monitor: the default APRS page. Row 0 state + next/wait, row 1 GPS and last
+ * TX (or an RX problem), rows 2..4 the newest stations. Same row contract. */
+void aprs_view_monitor(const struct aprs_view_input *, const struct aprs_view_station *,
+                       unsigned count, struct aprs_view *);
 #endif

@@ -54,6 +54,22 @@ static void tail(char *row, unsigned from, const char *label, const char *s, uns
         tail(row, from, 0, s, smax);
     }
 }
+static uint8_t view_state(const struct aprs_view_input *in)
+{
+    if (!in->runner_valid) return VIEW_UNKNOWN;
+    if (in->fault || in->phase >= BEACON_PHASE_FAULT || (in->rx_valid && in->rx_fault)) return VIEW_FAULT;
+    if (in->phase >= BEACON_PHASE_REQUEST) return VIEW_TX;
+    if (in->manual_pending) return VIEW_MANUAL;
+    if (!in->armed) return VIEW_OFF;
+    return in->gps_valid ? VIEW_ARMED : VIEW_GPS;
+}
+static void clear(struct aprs_view *v)
+{
+    unsigned r, c;
+    v->next_seconds = 0; v->countdown_valid = 0;
+    for (r = 0; r < APRS_VIEW_ROWS; ++r)
+        for (c = 0; c < APRS_VIEW_COLS; ++c) v->rows[r][c] = ' ';
+}
 void aprs_view_build(const struct aprs_view_input *in, struct aprs_view *v)
 {
     static const char *const labels[] = { "APRS?", "OFF  ", "GPS  ", "ARMED", "TX   ", "FAULT", "ONCE " };
@@ -63,18 +79,9 @@ void aprs_view_build(const struct aprs_view_input *in, struct aprs_view *v)
     static const char *const waits[] = { "", "CHANNEL", "GPS", "WRONG CHANNEL",
                                          "VOICE BUSY", "CLEAR", "RESOURCE", "TX BAND" };
     static const char *const rx[] = { "RX OFF", "RX RUN", "RX BUSY", "RX HOLD", "RX FAULT", "RX TX" };
-    unsigned r, c;
-    uint8_t state = VIEW_UNKNOWN;
-    v->next_seconds = 0; v->countdown_valid = 0;
-    for (r = 0; r < APRS_VIEW_ROWS; ++r)
-        for (c = 0; c < APRS_VIEW_COLS; ++c) v->rows[r][c] = ' ';
-    if (in->runner_valid) {
-        if (in->fault || in->phase >= BEACON_PHASE_FAULT || (in->rx_valid && in->rx_fault)) state = VIEW_FAULT;
-        else if (in->phase >= BEACON_PHASE_REQUEST) state = VIEW_TX;
-        else if (in->manual_pending) state = VIEW_MANUAL;
-        else if (!in->armed) state = VIEW_OFF;
-        else state = in->gps_valid ? VIEW_ARMED : VIEW_GPS;
-    }
+    unsigned c;
+    uint8_t state = view_state(in);
+    clear(v);
     v->state = state;
     for (c = 0; c < 5; ++c) v->label[c] = labels[state][c];
 
@@ -156,4 +163,108 @@ void aprs_view_build(const struct aprs_view_input *in, struct aprs_view *v)
     }
     if (in->rx_valid && in->station[0])
         tail(v->rows[4], c, "LAST ", in->station, APRS_VIEW_CALL - 1u);
+}
+
+/* Compact elapsed time for the Monitor: 59s, 4m, 3h, 2d. */
+static unsigned short_age(char *row, unsigned col, uint32_t seconds)
+{
+    const char *unit = "s";
+    if (seconds >= 86400u) { seconds /= 86400u; unit = "d"; }
+    else if (seconds >= 3600u) { seconds /= 3600u; unit = "h"; }
+    else if (seconds >= 60u) { seconds /= 60u; unit = "m"; }
+    return text(row, number(row, col, seconds), unit);
+}
+/* Right-align a short string when it clears `from`; otherwise leave the row. */
+static void right(char *row, unsigned from, const char *s)
+{
+    unsigned n = 0, i;
+    while (s[n]) ++n;
+    if (n && n <= APRS_VIEW_COLS && APRS_VIEW_COLS - n > from)
+        for (i = 0; i < n; ++i) row[APRS_VIEW_COLS - n + i] = s[i];
+}
+static void station_row(char *row, const struct aprs_view_station *s)
+{
+    static const char *const compass[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    unsigned c;
+    textn(row, 0, s->call, APRS_VIEW_CALL - 1u);
+    short_age(row, 10, s->age_s);
+    if (!s->has_range) return;
+    if (s->range_tenths_km < 1000u)
+        c = text(row, number(row, text(row, number(row, 15, s->range_tenths_km / 10u), "."), s->range_tenths_km % 10u), "km");
+    else
+        c = text(row, number(row, 15, s->range_tenths_km / 10u), "km");
+    if (s->bearing_deg < 360u)
+        text(row, c + 1u, compass[((s->bearing_deg + 22u) / 45u) % 8u]);
+}
+void aprs_view_monitor(const struct aprs_view_input *in, const struct aprs_view_station *stations,
+                       unsigned count, struct aprs_view *v)
+{
+    static const char *const phases[] = { "IDLE", "KEYING", "ROUTE", "SENDING", "RELEASE", "FAULT" };
+    static const char *const faults[] = { "", "KEY", "ROUTE", "TX LOST", "STALL",
+                                          "DEADLINE", "ARM", "CLOCK", "RX" };
+    static const char *const waits[] = { "", "BUSY", "GPS", "FREQ", "VOICE", "CLEAR", "RX", "TX BAND" };
+    static const char *const rx[] = { "RX OFF", "", "", "", "RX FAULT", "" };
+    uint8_t state = view_state(in);
+    unsigned c, i;
+    clear(v);
+    v->state = state;
+
+    /* Title: what APRS is doing and, when armed, when or why not yet. */
+    switch (state) {
+    case VIEW_OFF: c = text(v->rows[0], 0, "APRS OFF"); break;
+    case VIEW_MANUAL: c = text(v->rows[0], 0, "BEACON NOW"); break;
+    case VIEW_ARMED: case VIEW_GPS: c = text(v->rows[0], 0, "ARMED"); break;
+    case VIEW_TX: c = text(v->rows[0], text(v->rows[0], 0, "TX "), in->phase < 6 ? phases[in->phase] : "?"); break;
+    case VIEW_FAULT:
+        c = text(v->rows[0], text(v->rows[0], 0, "FAULT "), in->fault && in->fault < 9 ? faults[in->fault] :
+                 in->rx_valid && in->rx_fault ? "RX" : "?");
+        break;
+    default: c = text(v->rows[0], 0, "APRS SERVICE OFFLINE"); break;
+    }
+    if ((state == VIEW_ARMED || state == VIEW_GPS || state == VIEW_MANUAL || state == VIEW_OFF) &&
+        (in->tx_band == 'A' || in->tx_band == 'B')) {
+        char band[2] = { in->tx_band, 0 };
+        c = text(v->rows[0], c + 1u, band);
+    }
+    if ((state == VIEW_ARMED || state == VIEW_GPS || state == VIEW_MANUAL) && in->pending) {
+        c = text(v->rows[0], c + 2u, "WAIT");
+        if (in->wait_reason && in->wait_reason < sizeof waits / sizeof waits[0])
+            c = text(v->rows[0], c + 1u, waits[in->wait_reason]);
+        short_age(v->rows[0], c + 1u, (in->now_ms - in->pending_since_ms) / 1000u);
+    } else if (state == VIEW_GPS) {
+        text(v->rows[0], c + 2u, "NO GPS");
+    } else if (state == VIEW_ARMED) {
+        uint32_t remaining = in->next_ms - in->now_ms;
+        if ((int32_t)remaining > 0) v->next_seconds = remaining / 1000u + (remaining % 1000u != 0);
+        v->countdown_valid = 1;
+        c = text(v->rows[0], c + 2u, "NEXT ");
+        if (v->next_seconds >= 60u) {
+            c = text(v->rows[0], number(v->rows[0], c, v->next_seconds / 60u), ":");
+            if (v->next_seconds % 60u < 10u) c = text(v->rows[0], c, "0");
+            number(v->rows[0], c, v->next_seconds % 60u);
+        } else {
+            text(v->rows[0], number(v->rows[0], c, v->next_seconds), "s");
+        }
+    }
+
+    /* Position on the left; last local TX on the right unless RX needs attention. */
+    c = text(v->rows[1], 0, in->gps_valid ? "GPS" : "GPS WAIT");
+    if (in->gps_valid) c = in->grid[0] ? textn(v->rows[1], c + 1u, in->grid, APRS_VIEW_GRID - 1u)
+                                       : text(v->rows[1], c, " FIX");
+    if (!in->rx_valid) right(v->rows[1], c, "RX ?");
+    else if (in->rx_fault || in->rx_state > 5) right(v->rows[1], c, "RX FAULT");
+    else if (rx[in->rx_state][0]) right(v->rows[1], c, rx[in->rx_state]);
+    else if (in->runner_valid && in->tx_frames && in->last_tx_ms) {
+        char last[APRS_VIEW_COLS + 1u] = {0};
+        unsigned n = short_age(last, text(last, 0, "TX "), (in->now_ms - in->last_tx_ms) / 1000u);
+        text(last, n, " ago");
+        right(v->rows[1], c, last);
+    }
+
+    if (!count) {
+        text(v->rows[2], 0, "No stations heard yet");
+        return;
+    }
+    for (i = 0; i < count && i < APRS_VIEW_STATIONS; ++i)
+        station_row(v->rows[2 + i], &stations[i]);
 }

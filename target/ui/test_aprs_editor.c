@@ -80,7 +80,18 @@ int main(void)
     aprs_editor_dial(&s,0,1,&p);aprs_editor_render(&s,&p,0,0,b.page);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM);
     aprs_editor_render(&s,&p,1,0,b.page);assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
-    s.selected=2;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
+    aprs_editor_render(&s,&p,3,0,b.page);assert(!memcmp(b.page+PAGE_HDR+PAGE_COLS*3,"> Clear fault + ARM",19));
+    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM); /* a faulted runner is re-armed, not disarmed */
+    aprs_editor_render(&s,&p,1,0,b.page);
+    /* Menu order: send, auto, Last Heard, Status details, Setup, Back. */
+    s.selected=ACTION_HEARD;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_HEARD);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_ACTIONS&&s.selected==ACTION_HEARD);
+    s.selected=ACTION_DETAILS;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_DETAILS);
+    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE&&s.page==EDITOR_DETAILS);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_ACTIONS&&s.selected==ACTION_DETAILS);
+    s.selected=ACTION_BACK;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_STATUS);
+    aprs_editor_key(&s,EDITOR_MENU,&p);aprs_editor_dial(&s,0,-1,&p);assert(s.selected==ACTION_BACK);
+    s.selected=ACTION_SETUP;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
     s.selected=10;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);assert(p.interval_s==210);
     aprs_editor_key(&s,EDITOR_BACK,&p);assert(p.interval_s==180&&s.page==EDITOR_SETTINGS);
     s.selected=0;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);

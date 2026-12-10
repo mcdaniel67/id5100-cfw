@@ -19,6 +19,84 @@ static int row_has(const struct aprs_view *v, unsigned r, unsigned col, const ch
     size_t n = strlen(s);
     return col + n <= APRS_VIEW_COLS && !memcmp(v->rows[r] + col, s, n);
 }
+/* Monitor rows: 0 title, 1 GPS/last TX or RX problem, 2..4 stations. */
+static void test_monitor(void)
+{
+    struct aprs_view_input in = {0};
+    struct aprs_view_station st[APRS_VIEW_STATIONS] = {{{0}, 0, 0, 0, 0}};
+    struct { uint32_t before; struct aprs_view view; uint32_t after; } g = {0x12345678, {0}, 0xabcdef01};
+    struct aprs_view *v = &g.view;
+    unsigned r, c, k;
+    aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "APRS SERVICE OFFLINE") && row_is(v, 1, "GPS WAIT"));
+    assert(row_has(v, 1, 22, "RX ?") && row_is(v, 2, "No stations heard yet"));
+    in.runner_valid = in.rx_valid = in.gps_valid = 1; in.rx_state = 1; in.tx_band = 'A';
+    strcpy(in.grid, "CN87ux");
+    aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "APRS OFF A ") && row_is(v, 1, "GPS CN87ux "));
+    assert(!memcmp(v->rows[1] + 10, "                ", 16)); /* no TX yet */
+    in.armed = 1; in.now_ms = 1000000; in.next_ms = 1000000 + 134001; /* rounds up */
+    aprs_view_monitor(&in, st, 0, v);
+    assert(v->state == VIEW_ARMED && v->countdown_valid && v->next_seconds == 135);
+    assert(row_is(v, 0, "ARMED A  NEXT 2:15 "));
+    in.next_ms = 1000000 + 61000; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  NEXT 1:01 "));
+    in.next_ms = 1000000 + 9000; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  NEXT 9s "));
+    in.tx_frames = 3; in.last_tx_ms = 1000000 - 245000;
+    aprs_view_monitor(&in, st, 0, v);
+    assert(row_has(v, 1, 17, "TX 4m ago"));
+    /* The case from the drive: due beacon held while the other VFO has focus. */
+    in.pending = 1; in.wait_reason = 7; in.pending_since_ms = 1000000 - 720000;
+    aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  WAIT TX BAND 12m "));
+    in.wait_reason = 3; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  WAIT FREQ 12m "));
+    in.wait_reason = 99; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  WAIT 12m "));
+    in.pending = 0; in.gps_valid = 0; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "ARMED A  NO GPS ") && row_is(v, 1, "GPS WAIT "));
+    in.gps_valid = 1;
+    in.rx_state = 0; aprs_view_monitor(&in, st, 0, v);
+    assert(row_has(v, 1, 20, "RX OFF")); /* RX problem outranks last TX */
+    in.rx_fault = 1; aprs_view_monitor(&in, st, 0, v);
+    assert(v->state == VIEW_FAULT && row_is(v, 0, "FAULT RX ") && row_has(v, 1, 18, "RX FAULT"));
+    in.rx_fault = 0; in.rx_state = 1;
+    in.phase = BEACON_PHASE_STREAM; aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "TX SENDING "));
+    in.phase = 0; in.armed = 0; in.manual_pending = 1; in.tx_band = 'B';
+    aprs_view_monitor(&in, st, 0, v);
+    assert(row_is(v, 0, "BEACON NOW B "));
+    in.manual_pending = 0; in.armed = 1; in.tx_band = 'A';
+    strcpy(st[0].call, "K7ABC-12"); st[0].age_s = 59; st[0].has_range = 1;
+    st[0].range_tenths_km = 123; st[0].bearing_deg = 44;
+    strcpy(st[1].call, "NI7O-9"); st[1].age_s = 7200; st[1].has_range = 1;
+    st[1].range_tenths_km = 12345; st[1].bearing_deg = 359;
+    strcpy(st[2].call, "W7ACC-10"); st[2].age_s = 172800;
+    aprs_view_monitor(&in, st, 3, v);
+    assert(row_is(v, 2, "K7ABC-12  59s  12.3km NE "));
+    assert(row_is(v, 3, "NI7O-9    2h   1234km N "));
+    assert(row_is(v, 4, "W7ACC-10  2d "));
+    st[0].bearing_deg = 360; aprs_view_monitor(&in, st, 1, v); /* unknown bearing */
+    assert(row_is(v, 2, "K7ABC-12  59s  12.3km ") && row_is(v, 3, "          "));
+    /* Extremes stay printable and inside the guarded rows. */
+    for (k = 0; k < 256; ++k) {
+        in.phase = (uint8_t)k; in.rx_state = (uint8_t)k; in.wait_reason = (uint8_t)k;
+        in.fault = (uint8_t)(k >> 3); in.pending = (uint8_t)(k & 1u); in.manual_pending = (uint8_t)(k & 2u);
+        in.tx_band = (char)k; in.tx_frames = UINT16_MAX;
+        in.now_ms = UINT32_MAX; in.next_ms = 0; in.pending_since_ms = 1; in.last_tx_ms = 1;
+        for (r = 0; r < APRS_VIEW_STATIONS; ++r) {
+            memset(st[r].call, 'W', APRS_VIEW_CALL - 1u); st[r].call[APRS_VIEW_CALL - 1u] = 0;
+            st[r].age_s = UINT32_MAX; st[r].has_range = 1;
+            st[r].range_tenths_km = UINT16_MAX; st[r].bearing_deg = (uint16_t)(k * 7u);
+        }
+        aprs_view_monitor(&in, st, k % 5u, v);
+        for (r = 0; r < APRS_VIEW_ROWS; ++r)
+            for (c = 0; c < APRS_VIEW_COLS; ++c)
+                assert(v->rows[r][c] >= 32 && v->rows[r][c] <= 126);
+        assert(g.before == 0x12345678 && g.after == 0xabcdef01);
+    }
+}
 int main(void)
 {
     struct aprs_view_input in = {0};
@@ -129,6 +207,7 @@ int main(void)
                 assert(v->rows[r][c] >= 32 && v->rows[r][c] <= 126);
         assert(guarded.before == 0x12345678 && guarded.after == 0xabcdef01);
     }
+    test_monitor();
     puts("APRS view: state/TX/fault titles, GPS+locator+RX row, TX age, wait reasons, "
          "countdown wrap, right-aligned callsign and bounds passed");
     return 0;

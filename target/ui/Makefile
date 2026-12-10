@@ -17,8 +17,8 @@ $(BUILD)/test_aprs_controls: test_aprs_controls.c aprs_controls.c aprs_controls.
 $(BUILD)/test_aprsnav: test_aprsnav.c ../modules/aprsnav/aprsnav.c | $(BUILD)
 	$(HOSTCC) $(CFLAGS) -DMODULE_HOST_TEST -DAPRSNAV_HOST_TEST test_aprsnav.c -o $@
 $(BUILD)/test_aprs_target: ../service/runner.h ../beacon_status.h test_aprs_target.c aprs_target.c aprs_target.h ../aprs_gps.c ../aprs_gps.h aprs_controls.c aprs_controls.h aprs_editor.c aprs_editor.h aprs_geo.c aprs_geo.h ../settings/runtime.c ../settings/preferences.c | $(BUILD)
-	$(HOSTCC) $(CFLAGS) -DAPRS_UI_HOST_TEST -DAPRS_HEAD_TITLE -DAPRS_HEAD_PANEL test_aprs_target.c aprs_controls.c aprs_editor.c aprs_geo.c ../aprs_gps.c ../settings/runtime.c ../settings/preferences.c ../aprs_packet.c -o $@
-$(BUILD)/test_aprs_target: aprs_head_title.h panel_layout.h
+	$(HOSTCC) $(CFLAGS) -DAPRS_UI_HOST_TEST -DAPRS_HEAD_TITLE -DAPRS_HEAD_PANEL test_aprs_target.c aprs_controls.c aprs_editor.c aprs_geo.c aprs_view.c ../aprs_gps.c ../settings/runtime.c ../settings/preferences.c ../aprs_packet.c -o $@
+$(BUILD)/test_aprs_target: aprs_head_title.h panel_layout.h aprs_view.c aprs_view.h
 $(BUILD)/test_aprs_editor: test_aprs_editor.c aprs_editor.c aprs_editor.h aprs_geo.c aprs_geo.h ../settings/preferences.c ../aprs_packet.c | $(BUILD)
 	$(HOSTCC) $(CFLAGS) test_aprs_editor.c aprs_editor.c aprs_geo.c ../settings/preferences.c ../aprs_packet.c -o $@
 check: $(BUILD)/test_aprs_editor $(BUILD)/test_aprs_view $(BUILD)/test_dashboard $(BUILD)/test_uiprobe $(BUILD)/test_homebadge $(BUILD)/test_aprs_controls $(BUILD)/test_aprsnav $(BUILD)/test_aprs_target $(BUILD)/test_aprs_screen

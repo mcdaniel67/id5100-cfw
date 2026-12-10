@@ -11,9 +11,16 @@ Entry never arms. QUICK executes the displayed ARM/DISARM command once per
 fresh press; holds cannot toggle. Back is stock navigation and does not
 disarm. Boot disarms. The F3 label shows **APRSA**/**APRSB** while AUTO is
 armed (configured TX band) and **APRS** when disarmed, using the existing
-five-byte label slot.
+five-byte label slot. From 1.60 it shows **APRS!** while a due beacon (auto or
+Beacon Now) is held by radio setup: TX band not focused or wrong frequency.
+There is no automatic band switch; the beacon waits for the operator.
 
-Menu opens Beacon Now, Last Heard and Settings. Beacon Now queues one bounded
+The page opens on **Monitor**: title row with state, band and NEXT countdown
+or WAIT reason plus age; GPS locator with last local TX age (an RX OFF/FAULT
+replaces it); then the three newest Last Heard stations with age and, when
+both positions are known, range and compass direction. Menu, in order:
+Beacon now, ARM/DISARM, Last Heard, Status details (the earlier counter
+dashboard), Station setup, Back to monitor. Beacon Now queues one bounded
 request without arming, behind the same GPS/channel/voice gates and a
 30-second minimum since the last completed TX. Settings cover callsign/SSID,
 symbol, comment, two path entries, interval (60–3600 s) and TX band; RX stays
@@ -100,8 +107,9 @@ A passing host suite does not catch a stale target object (1.41 checked RUN1
 rev3 against rev4); release builds are clean and audit the actual guard bytes.
 
 DR/DPRS visual reuse is unqualified. MAIN text transport does not provide
-arbitrary graphics or touch registration; further head painter changes wait
-for head recovery qualification. Boundaries: [HEAD-UI](HEAD-UI.md).
+arbitrary graphics or touch registration; further head painter changes run
+on a non-truck unit (recovery by swap; see CLAUDE.md risk posture).
+Boundaries: [HEAD-UI](HEAD-UI.md).
 
 
 ## Last Heard

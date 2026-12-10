@@ -51,10 +51,14 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
     unsigned i,length;char *text;
     s->notice[0]=0;
     if(s->page==EDITOR_STATUS){if(key==EDITOR_MENU){s->page=EDITOR_ACTIONS;s->selected=0;}return EDITOR_NONE;}
+    if(s->page==EDITOR_DETAILS){
+        if(key==EDITOR_BACK || key==EDITOR_MENU){s->page=EDITOR_ACTIONS;s->selected=ACTION_DETAILS;}
+        return EDITOR_NONE;
+    }
     if(s->page==EDITOR_HEARD || s->page==EDITOR_HEARD_DETAIL){
         if(key==EDITOR_BACK || key==EDITOR_MENU){
             if(s->page==EDITOR_HEARD_DETAIL)s->page=EDITOR_HEARD;
-            else{s->page=EDITOR_ACTIONS;s->selected=3;}
+            else{s->page=EDITOR_ACTIONS;s->selected=ACTION_HEARD;}
         }else if(key==EDITOR_QUICK && s->page==EDITOR_HEARD && s->heard_count)
             s->page=EDITOR_HEARD_DETAIL;
         return EDITOR_NONE;
@@ -68,24 +72,25 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
                 text[length]=0;
             }
             s->page=EDITOR_SETTINGS;s->selected=s->field;
-        }else if(s->page==EDITOR_SETTINGS){s->page=EDITOR_ACTIONS;s->selected=2;}
+        }else if(s->page==EDITOR_SETTINGS){s->page=EDITOR_ACTIONS;s->selected=ACTION_SETUP;}
         else s->page=EDITOR_STATUS;
         return EDITOR_NONE;
     }
     if(key!=EDITOR_QUICK)return EDITOR_NONE;
     if(s->page==EDITOR_ACTIONS){
         switch(s->selected){
-        case 0:return EDITOR_SEND;
-        case 1:return s->displayed_auto=='D'?EDITOR_DISARM:EDITOR_ARM;
-        case 2:s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;
-        case 3:s->page=EDITOR_HEARD;s->selected=0;return EDITOR_NONE;
+        case ACTION_SEND:return EDITOR_SEND;
+        case ACTION_AUTO:return s->displayed_auto=='D'?EDITOR_DISARM:EDITOR_ARM;
+        case ACTION_HEARD:s->page=EDITOR_HEARD;s->selected=0;return EDITOR_NONE;
+        case ACTION_DETAILS:s->page=EDITOR_DETAILS;return EDITOR_NONE;
+        case ACTION_SETUP:s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;
         default:s->page=EDITOR_STATUS;return EDITOR_NONE;
         }
     }
     if(s->page==EDITOR_SETTINGS){
         if(s->selected==12)return EDITOR_APPLY;
         if(s->selected==13)return EDITOR_SAVE;
-        if(s->selected==14){s->page=EDITOR_ACTIONS;s->selected=2;return EDITOR_REVERT;}
+        if(s->selected==14){s->page=EDITOR_ACTIONS;s->selected=ACTION_SETUP;return EDITOR_REVERT;}
         s->field=s->selected;s->before=*p;s->cursor=0;
         text=field_text(p,s->field,&length);
         for(i=0;i<24;++i)s->text[i]=' ';
@@ -106,7 +111,7 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     if(!delta)return;
     s->notice[0]=0;
     if(s->page==EDITOR_ACTIONS || s->page==EDITOR_SETTINGS){
-        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_ACTIONS?5:15);return;
+        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_ACTIONS?ACTION_COUNT:15);return;
     }
     if(s->page==EDITOR_HEARD && s->heard_count)
         s->selected=(uint8_t)wrap(s->selected,delta,s->heard_count);
@@ -142,18 +147,18 @@ void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,u
     for(i=0;i<PAGE_LINES;++i)row(b,i,"");
     row(b,1,"APRS MENU / BACK: STATUS");
     if(s->page==EDITOR_ACTIONS){
-        const char *items[]={"Beacon now",armed==2?"Cancel pending beacon":armed?"DISARM automatic TX":"ARM automatic TX","Station settings","Last Heard","Back to status"};
-        row(b,0,"APRS ACTIONS");s->displayed_auto=armed?'D':'A';start=s->selected/4u*4u;
-        for(i=0;i<4&&start+i<5;++i){n=add(linebuf,0,start+i==s->selected?"> ":"  ");add(linebuf,n,items[start+i]);row(b,i+2,linebuf);}
-        row(b,6,"QUICK: SELECT MENU: STATUS");
+        const char *items[ACTION_COUNT]={"Beacon now",armed==3?"Clear fault + ARM":armed==2?"Cancel pending beacon":armed?"DISARM automatic TX":"ARM automatic TX","Last Heard","Status details","Station setup","Back to monitor"};
+        row(b,0,"APRS MENU");s->displayed_auto=armed==1||armed==2?'D':'A';start=s->selected/4u*4u;
+        for(i=0;i<4&&start+i<ACTION_COUNT;++i){n=add(linebuf,0,start+i==s->selected?"> ":"  ");add(linebuf,n,items[start+i]);row(b,i+2,linebuf);}
+        row(b,6,"QUICK: SELECT MENU: MONITOR");
     }else if(s->page==EDITOR_SETTINGS){
-        row(b,0,status==3?"APRS SETTINGS / SAVING":status==1&&!dirty?"APRS SETTINGS / SAVED":status==2&&!dirty?"APRS SETTINGS / RAM ONLY":"APRS SETTINGS (DRAFT)");start=s->selected/4u*4u;
+        row(b,0,status==3?"APRS SETUP / SAVING":status==1&&!dirty?"APRS SETUP / SAVED":status==2&&!dirty?"APRS SETUP / RAM ONLY":"APRS SETUP (DRAFT)");start=s->selected/4u*4u;
         for(i=0;i<4&&start+i<15;++i){
             n=add(linebuf,0,start+i==s->selected?"> ":"  ");
             n=add(linebuf,n,fields[start+i]);value(v,start+i,p);
             if(v[0]){n=add(linebuf,n,": ");add(linebuf,n,v);}row(b,i+2,linebuf);
         }
-        row(b,6,"QUICK: EDIT MENU: ACTIONS");
+        row(b,6,"QUICK: EDIT MENU: BACK");
     }else{
         row(b,0,fields[s->field]);field_text((struct aprs_preferences *)p,s->field,&n);
         if(n){row(b,2,s->text);for(i=0;i<26;++i)linebuf[i]=i==s->cursor?'^':' ';linebuf[26]=0;row(b,3,linebuf);row(b,4,"LEFT cursor / RIGHT value");}

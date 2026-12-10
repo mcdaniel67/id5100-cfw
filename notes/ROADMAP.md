@@ -57,13 +57,24 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 - [x] Bench, 2026-12-08: unkeyed 8 units no reset (IRQ saw 2330 ms);
       keyed 11 units reset, back disarmed and fault-free. RF drop timing
       not recorded.
-- [ ] Fault classes: pre-RF faults (key and route timeout) retry after a
-      cooldown with an hourly cap; RF-on faults (deadline, stall, TX lost,
-      clock, RX) stay latched until the operator clears them.
+- [x] Fault classes (1.60, host-tested): pre-RF faults retry after 60 s, at
+      most three an hour; RF-on faults stay latched until ARM/DISARM, and
+      only clear once the TX path is idle.
 - [ ] App CRC check in `plat_entry`; mismatch enters the stock boot server.
       Prove it with a deliberately corrupted image.
 - [ ] Main-loop stall maxima on the status page (RAM and `combined.py` done).
 - [ ] Full pre-flash checks ([BUILD](../docs/BUILD.md), [INSTALL](../docs/INSTALL.md)).
+
+## C2. Build 1.60: drive feedback (2026-12-09)
+
+- [x] Monitor default page, Menu → Station setup / Status details, F3
+      `APRS!` while TX band or frequency holds a due beacon (host-tested).
+- [ ] Install and check on the head: layout, `!` glyph, menu paths.
+- [ ] Page drops to home on an automatic burst. Confirm the stock pop with
+      a UIV1/depth capture around one dummy-load Beacon Now, then keep or
+      restore the view across our own burst (not after Back). Deferred by owner.
+- [ ] TX on the configured band without moving VFO focus
+      ([band control](APRS-SERVICE.md)); separate research and bench item.
 
 ## D. Qualify and release
 
@@ -91,9 +102,9 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
 
 ## E. Platform, after release
 
-1. Head recovery on the spare: debug-board attach under reset, matching full
-   backups, an independent restore drill. No head work before this passes.
-   [Head recovery](HEAD-UI.md)
+1. Head development on a non-truck unit: custom home/monitor painting,
+   dedicated APRS screen. A bricked head is swapped from the other radios;
+   the debug-board restore drill is optional, not a gate. [Head recovery](HEAD-UI.md)
 2. Rust head firmware on the spare (Cortex-M3), starting read-only and speaking
    the stock link protocol. MAIN stays C: no usable Rust backend for RX.
 3. A second RMU1 app on the shared input and layout API.

@@ -25,7 +25,12 @@ void aprs_ui_test_module_page(uint8_t *buf, struct overlay *overlay)
     assert(!overlay);
     buf[PAGE_HDR] = 'U';
 }
-void aprs_home_badge(char band) { (void)band; }
+static char badge_mark;
+void aprs_home_badge(char band) { badge_mark = band; }
+/* The dashboard adapter is the RAM interpreter; the binding test supplies
+ * its own model input so Monitor composition can be checked here. */
+static struct aprs_view_input dashboard_in;
+void aprs_dashboard_input(struct aprs_view_input *in) { *in = dashboard_in; }
 uint32_t aprs_ui_test_map(uint32_t event) { (void)event; ++maps; return mapped; }
 void aprs_ui_test_push(uint16_t id, uint16_t state)
 {
@@ -69,6 +74,63 @@ static void open_view(void)
     for (unsigned i = 0; i < PAGE_COLS; ++i)
         assert(aprs_ui_test_ram[0xd1cu + PAGE_HDR + PAGE_COLS + i] == ' ');
 }
+static int page_row(unsigned row, const char *text)
+{
+    return !memcmp(aprs_ui_test_ram + 0xd1cu + PAGE_HDR + PAGE_COLS * row, text, strlen(text));
+}
+static void w16(unsigned a, unsigned n)
+{
+    aprs_ui_test_ram[a] = (uint8_t)(n >> 8); aprs_ui_test_ram[a + 1] = (uint8_t)n;
+}
+static void test_monitor(void)
+{
+    uint8_t *page = aprs_ui_test_ram + 0xd1c;
+    const unsigned flags = BEACON_STATUS_ADDR + offsetof(struct beacon_status, flags);
+    const unsigned wait = BEACON_STATUS_ADDR + offsetof(struct beacon_status, reserved);
+    const unsigned armed = BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed);
+    reset(); open_view();
+    memset(&dashboard_in, 0, sizeof dashboard_in);
+    dashboard_in.runner_valid = dashboard_in.armed = dashboard_in.rx_valid = dashboard_in.gps_valid = 1;
+    w32(armed, 1);
+    dashboard_in.rx_state = 1; dashboard_in.now_ms = 50000; dashboard_in.next_ms = 80000;
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 50000);
+    aprs_ui_page(page);
+    assert(page_row(0, "ARMED A  NEXT 30s") && page_row(3, "No stations heard yet"));
+    assert(page_row(6, "QUICK: DISARM TX")); /* binding row stays authoritative */
+    w32(armed, 0); aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_FAULT;
+    aprs_ui_page(page); assert(page_row(6, "QUICK: CLEAR FAULT + ARM") && STATE->displayed_command == 'A');
+    assert(details_visible());
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A'); /* press clears + arms */
+    aprs_ui_test_ram[0x1c3f8] = 0; release();
+    aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_IDLE;
+    w32(armed, 1);
+    HEARD->count = 2;
+    strcpy(HEARD->entries[0].call, "K7ABC-9"); HEARD->entries[0].time_ms = 20000;
+    strcpy(HEARD->entries[1].call, "NI7O"); HEARD->entries[1].time_ms = 0;
+    aprs_ui_page(page);
+    assert(page_row(3, "K7ABC-9   30s ") && page_row(4, "NI7O      50s "));
+    assert(page_row(5, "                          ")); /* no GPS: no invented range */
+    aprs_settings_state()->active.band = 1;
+    aprs_ui_page(page); assert(page_row(0, "ARMED B  NEXT 30s"));
+    /* Status details leaves the dashboard counters and owns only rows 1 and 6. */
+    memcpy(page + PAGE_HDR, "DASHBOARD ROW 0", 15);
+    EDITOR->page = EDITOR_DETAILS; aprs_ui_page(page);
+    assert(page_row(0, "DASHBOARD ROW 0") && page_row(1, "APRS MENU / BACK: STATUS"));
+    assert(page_row(6, "BACK: MENU") && !STATE->displayed_command && details_visible());
+    key(0x1d, 8); assert(!aprs_ui_action(0x21));
+    assert(EDITOR->page == EDITOR_ACTIONS && EDITOR->selected == ACTION_DETAILS);
+    release();
+    /* Home badge: band while armed; '!' only while radio setup holds a due beacon. */
+    screen(0, 0); release(); assert(!STATE->owned);
+    aprs_settings_state()->active.band = 0;
+    w32(armed, 1); aprs_ui_tick(); assert(badge_mark == 'A');
+    w16(flags, BEACON_PENDING); w16(wait, WAIT_CHANNEL); aprs_ui_tick(); assert(badge_mark == 'A');
+    w16(wait, WAIT_BAND); aprs_ui_tick(); assert(badge_mark == '!');
+    w16(wait, WAIT_FREQUENCY); aprs_ui_tick(); assert(badge_mark == '!');
+    w32(armed, 0); aprs_ui_tick(); assert(badge_mark == ' '); /* stale pending, disarmed */
+    w16(flags, BEACON_PENDING | BEACON_MANUAL); aprs_ui_tick(); assert(badge_mark == '!');
+    w16(flags, 0); aprs_ui_tick(); assert(badge_mark == ' ');
+}
 int main(void)
 {
     uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
@@ -109,7 +171,7 @@ int main(void)
     assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_ACTIONS);
     assert(!aprs_ui_test_ram[0x1c3f8]); /* Menu cannot arm or send a beacon. */
     release();
-    EDITOR->selected = 2;
+    EDITOR->selected = ACTION_SETUP;
     aprs_ui_page(title_page);
     assert(ui_panel_action(title_page) == PANEL_SELECT);
     key(0x1d, PANEL_CONFIRM_KEY);
@@ -232,7 +294,7 @@ int main(void)
     aprs_ui_test_ram[0x1c3f8]=0;
     assert(!aprs_ui_action(0x22) && !aprs_ui_test_ram[0x1c3f8]);
     release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,1);aprs_ui_action(0x21);
-    release();aprs_ui_test_ram[0x12049]=2;aprs_ui_tick();assert(EDITOR->selected==2);
+    release();aprs_ui_test_ram[0x12049]=ACTION_SETUP;aprs_ui_tick();assert(EDITOR->selected==ACTION_SETUP);
     aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
     assert(EDITOR->page==EDITOR_SETTINGS);
     EDITOR->selected=12;aprs_settings_state()->draft.interval_s=420;
@@ -285,6 +347,7 @@ int main(void)
     assert(aprs_ui_action(0x21) == 0 && aprs_ui_test_ram[0x1c3f8] == 'A');
     assert(module_calls == 5);
 
+    test_monitor();
     puts("APRS target UI: deferred stock navigation, displayed explicit commands, key consumption, "
          "repeats, stock-overlay suspension/resume at exact depth and leave guards passed");
     return 0;

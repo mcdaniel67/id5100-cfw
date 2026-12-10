@@ -38,6 +38,13 @@ int main(void)
     homebadge_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed) + 3] = 0;
     tick();
     assert(!memcmp(homebadge_test_ram + 0xe41, "APRS ", 5));
+    /* The '!' warning is ours: it may be written and replaced, never left stale. */
+    aprs_home_badge('!');
+    assert(!memcmp(homebadge_test_ram + 0xe41, "APRS!", 5));
+    aprs_home_badge('A');
+    assert(!memcmp(homebadge_test_ram + 0xe41, "APRSA", 5));
+    aprs_home_badge('?');
+    assert(!memcmp(homebadge_test_ram + 0xe41, "APRS ", 5));
     puts("home marker: exact five-byte writes, F3/home/menu guards, assigned slot preservation passed");
     return 0;
 }

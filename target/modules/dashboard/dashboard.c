@@ -15,6 +15,7 @@
 #include <stddef.h>
 
 void page(uint8_t *, struct overlay *);
+void aprs_dashboard_input(struct aprs_view_input *);
 MODULE_HEADER(1, page);
 #ifdef MODULE_HOST_TEST
 extern uint8_t dashboard_test_ram[0x20000];
@@ -98,17 +99,12 @@ static void last_heard(char out[APRS_VIEW_CALL], uint32_t base, uint32_t wr)
     }
     out[n] = 0;
 }
-void page(uint8_t *buf, struct overlay *o)
+/* The single RAM interpreter for view input; the permanent UI's Monitor
+ * layout reuses it instead of reading the same blocks a second way. */
+void aprs_dashboard_input(struct aprs_view_input *out)
 {
     struct aprs_view_input in = {0};
-    struct aprs_view view;
     struct aprs_input gps;
-    static const unsigned rows[APRS_VIEW_ROWS] = {0, 2, 3, 4, 5};
-    static const char signature[] = "CPU M";
-    unsigned r, c;
-    (void)o;
-    for (c = 0; c < 5; ++c)
-        if (buf[PAGE_HDR + PAGE_COLS + 7 + c] != (uint8_t)signature[c]) return;
     in.runner_valid = rd32(RUN_FIELD(magic)) == BEACON_STATUS_MAGIC &&
         rd16(RUN_FIELD(rev)) == BEACON_STATUS_TIMED_REV && rd32(0x1c3f0u) == 0x53564331u;
     in.armed = rd32(RUN_FIELD(armed)) != 0;
@@ -130,6 +126,19 @@ void page(uint8_t *buf, struct overlay *o)
         in.rx_overruns = rd32(RXB_ADDR + RXB_OVERRUNS);
         last_heard(in.station, rd32(RXB_ADDR + RXB_FRAMES_ADDR), rd32(RXB_ADDR + RXB_WR));
     }
+    *out = in;
+}
+void page(uint8_t *buf, struct overlay *o)
+{
+    struct aprs_view_input in;
+    struct aprs_view view;
+    static const unsigned rows[APRS_VIEW_ROWS] = {0, 2, 3, 4, 5};
+    static const char signature[] = "CPU M";
+    unsigned r, c;
+    (void)o;
+    for (c = 0; c < 5; ++c)
+        if (buf[PAGE_HDR + PAGE_COLS + 7 + c] != (uint8_t)signature[c]) return;
+    aprs_dashboard_input(&in);
     aprs_view_build(&in, &view);
     for (r = 0; r < APRS_VIEW_ROWS; ++r)
         for (c = 0; c < APRS_VIEW_COLS; ++c)
