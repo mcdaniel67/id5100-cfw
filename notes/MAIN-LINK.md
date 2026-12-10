@@ -92,8 +92,15 @@ with its shadow (`0x10D8`) region by region and sends each changed run with
 (0x190), `+0x344` (0xFC), `+0x440` (1). The APRS draw list at `+0x340..+0x43F`
 travels this way; MAIN sets bit 0 after changing it. Every caller of the
 sender is foreground (main loop FFF63B9C/FFF63D29, apply routines, startup
-sync FFF8F79A); no vector reaches it. Besides the sender, only the reset
-clear FFF643E3 touches the whole block by pointer.
+sync FFF8F79A); no vector reaches it. Besides the sender, the reset clear
+FFF643E3 and four screen rebuilds touch the whole block by pointer: FUN_fff14fa4,
+fff15035, fff150b8 and fff16feb each `memset(0xC9C, 0, 0x438)` (+0x008..+0x43F)
+before refilling stock fields. FUN_fff14b7a runs the rebuild on `0x12423` bit
+0x20 (about twice a second on dual-watch home) and FUN_fff63d29 calls the
+sender right after it, so a cleared draw list reached the head before MAIN's
+tick could restore it (bench, 2026-12-10: the side flickered). MAIN 1.61
+shortens the four clears to 0x338, so they stop at +0x33F; MAIN clears its own
+home record off home.
 
 ## 3. The 0x444-byte store (RAM `0xC94`) — MAIN owns it
 

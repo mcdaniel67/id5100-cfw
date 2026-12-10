@@ -131,7 +131,8 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
 - Draw list: MAIN writes `aprs_adl.h` records at block `+0x340`; head 1.26
   executes them after the stock home (classes 1–4) and Version painters,
   CRC-guarded, stock on any mismatch. APRS side on dual-watch home; see
-  `APRS-UI#aprs-side`, `HEAD-UI`.
+  `APRS-UI#aprs-side`, `HEAD-UI`. Stock rebuilds `memset(0xC9C, 0, 0x438)`
+  then send; MAIN 1.61 patches the four clears to 0x338 so the tail persists.
 - Dedicated class `0x27` prototype validates a 101-byte APRS frame at `+0x88`
   and renders Last Heard and detail with revision-tagged touch. Tested through
   stock head RX/publish in simulation. Physical hooks remain open.

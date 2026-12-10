@@ -41,6 +41,8 @@ SLOT = 0xFFF0047C
 SLOT_STOCK = bytes.fromhex("fff024d3")
 PAGE_SLOT = 0xFFFA5278                      # page-handler table entry (8-byte records)
 PAGE_SLOT_STOCK = bytes.fromhex("fff335d5")  # fff335d5: sets r8 = 0xD1C and builds the version page
+# CPU address of each `mov.l #0xc9c,r1` that starts a display-block rebuild clear.
+BLOCK_CLEARS = (0xFFF14FC6, 0xFFF15035, 0xFFF150BD, 0xFFF17007)
 
 
 def swap(b: bytes) -> bytes:
@@ -88,6 +90,31 @@ def hook(image: bytes, name: str, site: int, stock: bytes, target: int) -> tuple
     expect = image[lo - IMAGE_BASE:hi - IMAGE_BASE]
     replace = swap(bytes(cpu))
     return lo, expect, replace
+
+
+def block_clear(image: bytes, site: int) -> tuple[int, bytes, bytes]:
+    """Shorten a stock display-block rebuild clear so it stops below the draw list.
+
+    Each site is `mov.l #0xc9c,r1; mov.l #0x438,r3; mov.l #0,r2; sstr.b`
+    (FUN_fff14fa4, fff15035, fff150b8, fff16feb). The rebuild runs right before
+    the delta sender in the main loop, so a cleared draw list always reached
+    the head before MAIN could restore it.
+    """
+    stock = bytes.fromhex("fb129c0c0000fb3a3804")      # mov.l #0xc9c,r1; mov.l #0x438,r3
+    lo, hi = site + 9 & ~3, site + 10 + 3 & ~3            # only the word holding the imm16 high byte
+    start = site & ~3
+    cpu = cpu_window(image, start, site + len(stock) + 3 & ~3)[site - start:site - start + len(stock)]
+    if bytes(cpu) != stock:
+        raise SystemExit(f"block clear at 0x{site:08x} is {bytes(cpu).hex(' ')}")
+    cpu[9] = 0x03                                         # imm16 0x0438 -> 0x0338
+    text = disasm(bytes(cpu), site)
+    ops = [(m[0], m[1].strip()) for m in
+           re.findall(r"^\s*[0-9a-f]+:\s+(?:[0-9a-f]{2} )+\s*\t(\S+)\s*(.*)$", text, re.M)]
+    if ops != [("mov.l", "#0xc9c, r1"), ("mov.l", "#824, r3")]:
+        raise SystemExit(f"block clear at 0x{site:08x} does not disassemble as expected:\n{text}")
+    word = cpu_window(image, lo, hi)
+    word[site + 9 - lo] = 0x03
+    return lo, image[lo - IMAGE_BASE:hi - IMAGE_BASE], swap(bytes(word))
 
 
 def hexs(b: bytes) -> str:
@@ -208,6 +235,19 @@ def main(argv=None) -> int:
         'reason = "build banner marker"',
         "",
     ]
+    for site in BLOCK_CLEARS:
+        lo, expect, replace = block_clear(image, site)
+        lines += [
+            "[[patch]]",
+            'image = "M_app"',
+            f'at = "0x{lo:08x}"',
+            f'expect = "{hexs(expect)}"',
+            f'replace = "{hexs(replace)}"',
+            'role = "payload"',
+            f'reason = "screen rebuild at 0x{site:08x}: memset(0xC9C, 0, 0x438) -> 0x338, leaving the '
+            'APRS draw list at block +0x340..+0x43F to MAIN (stock never fills it); stored (word-swapped) order"',
+            "",
+        ]
     a.output.write_text("\n".join(lines))
     print(f"wrote {a.output} (payload {len(payload)} B, sha256 {digest[:16]}…)")
     return 0

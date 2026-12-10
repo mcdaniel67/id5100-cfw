@@ -437,7 +437,11 @@ static void side_tick(void)
     unsigned band = aprs_settings_active()->band ? 1u : 0u, i, crc, previous;
     uint32_t now = heard_now();
     if (!side_home()) {
-        side_state.shown = 0;       /* not ours to write off home */
+        /* The patched stock rebuild no longer clears block +0x340, so a home
+         * list left behind would show under overlays with frozen ages. A
+         * panel record belongs to aprs_ui_page. */
+        if (rd8(ADL_RAM + 3u) == ADL_SCREEN_HOME) side_clear();
+        side_state.shown = 0;
         return;
     }
     if (!service_ready() || !side_tuned(band) || !head_has_adl()) {

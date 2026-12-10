@@ -8,7 +8,9 @@
  *
  * Evidence for the location: the home painter and its overlays never read
  * +0x340..+0x43F in simulation (tools/headsim/home_drill.py plus a 27-run
- * band-data fuzz), and MAIN code names no address in 0xFD4..0x10D3.
+ * band-data fuzz), and MAIN code names no address in 0xFD4..0x10D3. Stock
+ * screen rebuilds did clear it (memset 0xC9C, 0x438) right before the sender;
+ * from MAIN 1.61 the four clears stop at +0x33F (build_platform_hooks.py).
  * Layout and limits: notes/APRS-UI.md#aprs-side. */
 #ifndef ID5100_APRS_ADL_H
 #define ID5100_APRS_ADL_H
