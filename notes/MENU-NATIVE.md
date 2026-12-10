@@ -38,7 +38,7 @@ marked otherwise. Nothing here has been patched or run.
 - Setting id s in 146..247 uses record s-146 of the head table at
   `08074A2C` (102 x 32 bytes: options pointer, max index, flags, English
   label, ..., Japanese label); 100 of 102 option ranges match MAIN's
-  descriptors. Example: Units (menu 59) = settings 172–178; Altitude/Distance
+  descriptors. Example: Units (screen 66, index record 59) = settings 172–178; Altitude/Distance
   is 173, value byte `138FB` (0 m, 1 ft/mi). The bench radio reads `01`
   (live). Setting ids below 146 use other head tables, not yet mapped.
 
@@ -55,12 +55,13 @@ marked otherwise. Nothing here has been patched or run.
 
 ## Plan
 
-1. **Entry (MAIN + head 1.27).** Copy the top list (menu 0) into a MAIN
-   cave with one more `{1, 105}` item and repoint index record 0. Point
-   index record 105 at an APRS list. Head: label row 104 -> "APRS".
-   First list content: one action that opens our APRS Settings page (screen
-   0x56, editor Settings), so the entry works before native rows do.
-   Needs a hook-site change in MAIN: run the QUICK probe drill.
+1. **Entry (MAIN + head 1.27).** Copy the top list (index record 0) into a
+   MAIN cave with one more `{1, screen}` item for a free screen id, give that
+   screen a class-05 page-handler record and an index record holding the
+   APRS list, and give its head label row the text "APRS". First list
+   content: one action that opens our APRS Settings page (screen 0x56,
+   editor Settings), so the entry works before native rows do. Needs a
+   hook-site change in MAIN: run the QUICK probe drill.
 2. **Native rows.** Add setting descriptors for TX band, interval and path
    hops (option-index values) with our own value addresses and an apply
    callback that writes our draft and requests a journal save. Never let a
@@ -84,4 +85,4 @@ marked otherwise. Nothing here has been patched or run.
 - Live walk: done for MENU, GPS, GPS SET, DISPLAY, Units and the setting
   editor (bench radio after its ribbon repair). Still needed: the head block.
 - The head simulator rendering the stock MENU from a captured block, then
-  the same block with item 105 added, before any head flash.
+  the same block with the APRS item added, before any head flash.
