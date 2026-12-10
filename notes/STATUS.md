@@ -33,8 +33,9 @@ TX path is idle, and the page labels it "CLEAR FAULT + ARM". Key and route
 timeouts with AUTO armed retry after 60 s, at most three an hour. Faults
 taken while keyed stay latched. MAIN only; head stays 1.25. Host suites,
 clean build, audit and install-select passed (MAIN selected against 1.59 /
-1.01 / 1.25 / 1.14). Artifact sha256 `ab0802da…4a77`, rx-elf-gcc 15.2.0,
-from the commit that records this paragraph (`work/releases/main-1.60/`).
+1.01 / 1.25 / 1.14). The current MAIN artifact is the APRS-side build below
+(`work/releases/main-1.60/`, `ed99281f…8930`, source `c017a71`); earlier 1.60
+images were never installed and are superseded.
 Not yet checked on the head: Monitor layout, the `!` glyph in the label,
 menu paths. Still open from the same drive: an automatic burst drops the
 page to home (likely stock's TX-time pop; unconfirmed).
@@ -47,10 +48,14 @@ simulation only: all host suites pass; the packed head runs through the real
 head receive, publish and paint code in Unicorn, matching the 1.25 panel
 pixel-for-pixel on six page kinds, drawing six home states on the correct
 half, and falling back to stock on a corrupt record. MAIN audit clean,
-private RAM 3,800/4,096 B; head cave 792/936 B, boot and trailer identical.
+private RAM 3,800/4,096 B; head cave 804/936 B, boot and trailer identical.
 Install-select picks MAIN against 1.59 / 1.01 / 1.25 / 1.14, then CONTROLLER.
-Artifacts `work/releases/aprs-side-1.60/` (package sha256 `7d9a46f5…ae63`)
-and `work/releases/main-1.60/` (MAIN only, `439ed67f…a7cc`).
+Two independent reviews (safety, operator behaviour) were fixed in
+`c017a71`: the side needs head 1.26+, ROUTE faults no longer auto-retry,
+clock-fault commands drop, own-beacon detection names the real digipeater.
+Artifacts from `c017a71` (`BUILD-INFO` in each folder):
+`work/releases/aprs-side-1.60/` (package `378b8329…eb69`, head image
+`247edd2a…2dc3`) and `work/releases/main-1.60/` (MAIN only, `ed99281f…8930`).
 
 Before flashing, on the current 1.59 and read-only: capture the block tail
 at home while switching dual-watch, tuning B, opening menus and the scope.
