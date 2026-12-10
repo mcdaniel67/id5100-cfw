@@ -6,7 +6,7 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.63-E00 with head CONTROLLER 1.26-000** (draw-list
+The bench radio runs **MAIN 1.64-E00 with head CONTROLLER 1.26-000** (draw-list
 executor) and NI7O4 debug at 9600 baud, 1.60 and 1.26 written over the cable on
 2026-12-10 (MAIN 3,444 frames, sampled readback 41,984 bytes; head 4,128
 writes, checksum acknowledged; disarmed, fault 0). Remote entry is now
@@ -30,7 +30,14 @@ lists without help text, miles/km (miles default), plain `APRS` F3 label and
 an About page on the radio's Version page. Host suites and the head
 simulator passed; installed the same day (3,447 frames, sampled readback
 43,520 bytes, disarmed, fault 0, units mi, F3 `APRS `, home record present).
-Not yet checked on the head: the new list, Settings rows, About, mi ranges.
+Owner check: About liked; the list mixed TX controls into Last Heard and the
+knob stopped. **MAIN 1.64-E00** (`work/releases/main-1.64/`, `7775eea5…c3d8`,
+source `d5384ba`): Last Heard page with AUTO latch and BEACON buttons on the
+stock touch zones 1D:0A / 1D:0C, knob restored, Settings/Status behind Menu.
+Host suites and the head simulator passed; installed the same day (3,452
+frames, sampled readback, disarmed, fault 0). Remote entry qualified through
+1.64. The button touch zones are simulator-proven only: the bench head has no
+touch, so they need the truck or a repaired ribbon.
 
 Before that, its front keys (MENU/HOME/DR/QUICK) and touch produced no events
 at 0x12046 while the dial, GPS and mic keys worked. Restoring the stock head
