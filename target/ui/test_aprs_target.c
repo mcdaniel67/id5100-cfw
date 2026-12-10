@@ -26,6 +26,11 @@ void aprs_ui_test_module_page(uint8_t *buf, struct overlay *overlay)
     assert(!overlay);
     buf[PAGE_HDR] = 'U';
 }
+static unsigned menu_builds;
+uint32_t aprs_ui_test_menu_page(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    (void)b; (void)c; (void)d; ++menu_builds; return a + 1u;
+}
 static char badge_mark;
 void aprs_home_badge(char band) { badge_mark = band; }
 /* The dashboard adapter is the RAM interpreter; the binding test supplies
@@ -289,6 +294,46 @@ static void test_side(void)
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_HOME && side_state.shown);
     test_side_events();
 }
+
+/* MENU > APRS: the top MENU labels our item APRS on a 1.27 head; opening the
+ * Version screen from the top MENU adopts it on Settings; Back returns. */
+static void test_menu(void)
+{
+    uint8_t *ram = aprs_ui_test_ram;
+    unsigned i;
+    reset();
+    /* Top MENU working list: 21 stock items then ours at index 21. */
+    for (i = 0; i < 21; ++i) { ram[0x11068 + 3*i] = 1; ram[0x11068 + 3*i + 2] = (uint8_t)(i + 3); }
+    ram[0x11068 + 63] = 1; ram[0x11068 + 64] = 0; ram[0x11068 + 65] = 0x56;
+    ram[0xbf27] = 22; ram[0xbf21] = 16; ram[0xbf25] = 8;   /* count, page top, per page */
+    for (i = 0; i < 8; ++i) { ram[0xd24 + 4*i] = 1; ram[0xd24 + 4*i + 1] = (uint8_t)(i + 18); }
+    ram[0xd24 + 4*5] = 1; ram[0xd24 + 4*5 + 1] = 0x55; ram[0xd24 + 4*5 + 2] = 0;   /* our cell */
+    memcpy(ram + 0x12038, "126000", 6);
+    assert(aprs_menu_page(41, 0, 0, 0) == 42 && menu_builds == 1);
+    assert(ram[0xd24 + 21] == 0x55);                  /* 1.26 head: no APRS row, untouched */
+    memcpy(ram + 0x12038, "127000", 6);
+    (void)aprs_menu_page(1, 0, 0, 0);
+    assert(ram[0xd24 + 21] == 1 && ram[0xd24 + 17] == 22); /* only our cell */
+    ram[0xbf21] = 0; ram[0xd24 + 21] = 0x55; (void)aprs_menu_page(1, 0, 0, 0);
+    assert(ram[0xd24 + 21] == 0x55);                  /* our item is off this page */
+    /* Opening Version from Others > Information stays About. */
+    ram[0x13987] = 0; ram[0x13988] = 0; ram[0x1398b] = 0; ram[0x1398c] = 0x54;
+    screen(0x56, 2); ram[0xce9] = 0x1d; aprs_ui_tick();
+    assert(!STATE->owned);
+    /* From the top MENU (screen 1 under it): adopt on Settings, never arm. */
+    ram[0x1398c] = 1; aprs_ui_tick();
+    assert(STATE->owned && STATE->open_depth == 2 && MENU_FROM_TOP(STATE) && EDITOR->page == EDITOR_SETTINGS);
+    assert(!ram[0x1c3f8] && STATE->controls.open);
+    aprs_ui_page(ram + 0xd1c);
+    /* Back on Settings is stock's (pops to MENU); then we let go. */
+    key(0x1d, 8); assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_SETTINGS); release();
+    screen(1, 1); ram[0xce9] = 6; aprs_ui_tick();
+    assert(!STATE->owned && !MENU_FROM_TOP(STATE));
+    /* Menu from Settings still reaches Last Heard; Back there returns. */
+    ram[0x1398c] = 1; screen(0x56, 2); ram[0xce9] = 0x1d; aprs_ui_tick(); assert(STATE->owned);
+    release(); aprs_ui_page(ram + 0xd1c);          /* the selecting press lifts first */
+    key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_STATUS); release();
+}
 int main(void)
 {
     uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
@@ -513,6 +558,7 @@ int main(void)
 
     test_monitor();
     test_side();
+    test_menu();
     puts("APRS target UI: deferred stock navigation, displayed explicit commands, key consumption, "
          "repeats, stock-overlay suspension/resume at exact depth and leave guards passed");
     return 0;

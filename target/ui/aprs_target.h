@@ -25,4 +25,5 @@ typedef char aprs_ui_fits[(sizeof(struct aprs_ui_state) <= 0x50u) ? 1 : -1];
 void aprs_ui_tick(void);
 uint32_t aprs_ui_action(uint32_t event);
 void aprs_ui_page(uint8_t *buf);
+uint32_t aprs_menu_page(uint32_t, uint32_t, uint32_t, uint32_t);
 #endif

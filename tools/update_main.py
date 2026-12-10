@@ -211,7 +211,7 @@ def enter_listener(port, utility, candidate_main=None, *, controller_version=Non
     trigger = dbg.peek(port, FLASH + 0x480, 8)
     if trigger not in (b"1.54-E00", b"1.55-E00", b"1.56-E00", b"1.57-E00", b"1.58-E00",
                        b"1.59-E00", b"1.60-E00",
-                       b"1.61-E00", b"1.62-E00", b"1.63-E00", b"1.64-E00", b"1.65-E00"):
+                       b"1.61-E00", b"1.62-E00", b"1.63-E00", b"1.64-E00", b"1.65-E00", b"1.66-E00"):
         raise ValueError(f"remote entry is unqualified for {trigger!r}")
     if trigger == candidate_main:
         raise ValueError("candidate and installed MAIN triggers match")

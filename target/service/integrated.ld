@@ -17,5 +17,7 @@ SECTIONS {
  ASSERT(_beacon_reset_entry == 0xfffcdd08, "reset API moved")
  ASSERT(_integrated_page_entry == 0xfffcdd0c, "page API moved")
  ASSERT(_integrated_ui_action_entry == 0xfffcdd10, "UI action API moved")
+ ASSERT(_integrated_menu_entry == 0xfffcdd14, "menu API moved")
+ ASSERT(__integrated_end <= 0xffffaf00, "payload reaches the APRS menu list")
  /DISCARD/ : { *(.modhdr) *(.comment) *(.note*) *(.eh_frame*) }
 }

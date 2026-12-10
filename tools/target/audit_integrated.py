@@ -77,10 +77,23 @@ def main():
     assert ui_cpu[4] == 3 and ui_cpu[5:] == stock_cpu[5:], "UI hook filler or adjacent branch changed"
     for address, symbol in ((0xfffcdd00, "_aprs_tgi3a_entry"), (0xfffcdd04, "_integrated_tick"),
                             (0xfffcdd08, "_integrated_reset"), (0xfffcdd0c, "_integrated_page"),
-                            (0xfffcdd10, "_aprs_ui_action")):
+                            (0xfffcdd10, "_aprs_ui_action"), (0xfffcdd14, "_integrated_menu_gate")):
         text = disasm(address, 4)
         assert re.search(rf"bra\.a\s+0x{svc[symbol]:x}\b", text), text
         listings.append(text)
+    gate = disasm(svc["_integrated_menu_gate"], 0x18)
+    assert re.search(r"jmp\s+r14", gate) and "0xfff2e062" in gate and \
+        re.search(rf"bra\.a\s+0x{svc['_aprs_menu_page']:x}\b", gate), gate
+    listings.append(gate)
+    # MENU > APRS data: top list copy, index record 0 and screen 1's page slot.
+    base = 0xFFF00000
+    stock_list = stock[0xFFFBDFA3 - base:0xFFFBDFA3 - base + 66]
+    assert image[0xFFFFAF00 - base:0xFFFFAF00 - base + 69] == stock_list + bytes([1, 0, 0x56])
+    assert image[0xFFFFAF00 - base + 69:0xFFFFB000 - base] == stock[0xFFFFAF00 - base + 69:0xFFFFB000 - base]
+    assert image[0xFFFA8B6C - base:0xFFFA8B74 - base] == bytes([23, 0, 0, 0, 0xff, 0xff, 0xaf, 0])
+    assert image[0xFFFA8B74 - base:0xFFFA8B78 - base] == stock[0xFFFA8B74 - base:0xFFFA8B78 - base]
+    assert image[0xFFFA4FD0 - base:0xFFFA4FD4 - base] == (0xfffcdd14).to_bytes(4, "big")
+    assert image[0xFFFA4FD4 - base:0xFFFA4FD8 - base] == stock[0xFFFA4FD4 - base:0xFFFA4FD8 - base]
     (out / "hooks.txt").write_text("\n".join(listings))
     payload = (ROOT / "work/integrated-build/integrated.bin").read_bytes()
     assert image[0xcdd00:0xcdd00+len(payload)] == payload

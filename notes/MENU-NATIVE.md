@@ -84,6 +84,35 @@ Avoid the stock list engine (and its unknown screen -> record map):
   don't repoint a row. A small head hook in the label lookup returns
   "\x0dAPRS" / "APRS" for our row only (head 1.27; 132 bytes of cave left).
 
+## Live proof and the built design (2026-12-10)
+
+- **Selecting a submenu item pushes the screen named by its id.** A RAM-only
+  test put `{1, 0x56}` into the top MENU working list (`110A7`), with count
+  `BF26` 0x16 and last index `BF22` 0x15 (the cursor bound). Selecting it
+  pushed screen 0x56 at depth 2 (our About page); Back returned to MENU.
+  The menu then rebuilt its own list. `13DFF` stayed 0.
+- Index records are `FFFA8B6C + 12 * r` = `{count, pad[3], list ptr BE,
+  flags}`; the top list is record 0, 22 items (one hidden at run time).
+- Screen stack: entries `{screen u16, state u16}` from `13987`, depth
+  `139D7`, current screen `13983`.
+
+Built as MAIN 1.66 + head 1.27 (`work/releases/aprs-menu-1.66/`):
+- MAIN copies the top list to `FFFFAF00` with `{1, 0x56}` appended, sets
+  record 0 to 23 items there, and points screen 1's page-handler word
+  (`FFFA4FD0`, stock `FFF2E062`) at the gated service entry `FFFCDD14`.
+  Armed, it calls the stock builder and moves our cell's label row from 85
+  (Version) to row 1, only on a head 1.27+.
+- When the Version screen opens with screen 1 under it, MAIN adopts it on
+  APRS Settings (never arming); Back there is stock and returns to MENU.
+  Opened any other way it stays About.
+- Head 1.27 gives label row 1 (stock: blank) "APRS" with the GPS icon
+  (`0x0D`); strings at `08084FE8`. The packed head passes `adl_drill.py`, and
+  the captured MENU renders the APRS cell.
+- Open checks: the setting editor (screen 2, class 7) crashes the simulator,
+  so whether anything else draws row 1 is unproven; check a setting
+  editor's title on hardware. This changes a page-handler word: run the
+  QUICK probe drill.
+
 ## Candidate resources
 
 - ~~Menu id 105~~: retracted. That analysis used index positions as ids.

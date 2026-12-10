@@ -27,6 +27,8 @@ static uint8_t rd8(uint32_t a) { return aprs_ui_test_ram[a]; }
 static void wr8(uint32_t a, uint8_t b) { aprs_ui_test_ram[a] = b; }
 #define STOCK_MAP aprs_ui_test_map
 #define STOCK_PUSH aprs_ui_test_push
+#define STOCK_MENU_PAGE aprs_ui_test_menu_page
+extern uint32_t aprs_ui_test_menu_page(uint32_t, uint32_t, uint32_t, uint32_t);
 #else
 #define HEARD ((struct aprs_heard *)APRS_HEARD_ADDR)
 #define STATE ((struct aprs_ui_state *)APRS_UI_ADDR)
@@ -37,6 +39,7 @@ static void wr8(uint32_t a, uint8_t b) __attribute__((noipa));
 static void wr8(uint32_t a, uint8_t b) { *(volatile uint8_t *)a = b; }
 #define STOCK_MAP ((uint32_t (*)(uint32_t))0xfff3a371u)
 #define STOCK_PUSH ((void (*)(uint16_t, uint16_t))0xfff5423eu)
+#define STOCK_MENU_PAGE ((uint32_t (*)(uint32_t, uint32_t, uint32_t, uint32_t))0xfff2e062u)
 #endif
 static uint16_t rd16(uint32_t a) { return (uint16_t)((unsigned)rd8(a) << 8 | rd8(a+1)); }
 static uint32_t rd32(uint32_t a) { return (uint32_t)rd16(a) << 16 | rd16(a+2); }
@@ -44,8 +47,26 @@ static int our_page(void) { return rd16(0x13983u) == 0x56u; }
 /* Distances follow the radio's Menu > Units > Altitude/Distance (stock
  * setting 173, byte 138FB: 0 m/km, 1 ft/mi). Read only. */
 static unsigned stock_km(void) { return rd8(0x138fbu) == 0u; }
+/* Stock screen stack: entries {screen u16, state u16} from 13987, depth at
+ * 139D7; the current screen is 13983. The screen under the current one. */
+static unsigned screen_below(void)
+{
+    unsigned depth = rd8(0x139d7u);
+    return depth ? rd16(0x13987u + 4u * (depth - 1u)) : 0xffffu;
+}
+/* Our MENU item is {1, 0x56} in the top list (build_integrated.py). Opening
+ * the Version screen straight from the top MENU (screen 1) means it. */
+#define MENU_ITEM_SCREEN 0x56u
+#define MENU_FROM_TOP(s) ((s)->reserved[0])
 /* Head 1.26+ executes the APRS draw list. Older heads would leave the side
  * invisible while MAIN still claimed taps on that half, so both wait for it. */
+/* Head 1.27+ carries the APRS label in menu label row 1. */
+static int head_has_menu_label(void)
+{
+    unsigned minor = rd8(0x1203au);
+    return rd16(0x12038u) == 0x3132u && minor >= '7' && minor <= '9' &&
+        rd8(0x1203bu) == '0' && rd16(0x1203cu) == 0x3030u;
+}
 static int head_has_adl(void)
 {
     unsigned minor = rd8(0x1203au);
@@ -145,6 +166,7 @@ static void leave(const struct aprs_control_context *ctx)
 {
     STATE->owned = 0; STATE->suspended = 0; STATE->open_depth = 0;
     STATE->displayed_command = 0;
+    MENU_FROM_TOP(STATE) = 0;
     STATE->module_press_claimed = 0;
     aprs_editor_init(EDITOR);
     (void)aprs_controls_step(&STATE->controls, UI_LEAVE, ctx);
@@ -308,7 +330,8 @@ uint32_t aprs_ui_action(uint32_t event)
         (code == 0x0au || code == PANEL_CONFIRM_KEY) ? code : 0u;
     if(STATE->owned && !STATE->suspended && our_page() && rd8(0xce9u)==0x1du &&
        live_match && cls==0x1du && !detail &&
-       (arrow || touch || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u)) &&
+       (arrow || touch || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u &&
+        !(MENU_FROM_TOP(STATE) && EDITOR->page==EDITOR_SETTINGS))) &&
        (event==0x21u || event==0x22u)) {
         if(event==0x21u && ctx.details_visible && ctx.service_ready && !STATE->controls.pressed) {
             STATE->controls.pressed=1;
@@ -534,6 +557,24 @@ void aprs_ui_tick(void)
             STATE->suspended = 0;
             ++STATE->resumes;
         }
+    }
+    /* MENU > APRS: stock pushed the Version screen from the top MENU. Adopt
+     * it on Settings. Opened any other way (Others > Information) it stays
+     * the About page. Adopting never arms. */
+    if (!STATE->owned && !STATE->pending_open && our_page() && rd8(0xce9u) == 0x1du &&
+        screen_below() == 1u && head_has_menu_label() && service_ready()) {
+        struct aprs_control_context open = ctx;
+        open.home_entry_allowed = 1;
+        (void)aprs_controls_step(&STATE->controls, UI_OPEN, &open);
+        STATE->owned = 1;
+        STATE->suspended = 0;
+        STATE->open_depth = rd8(0x139d7u);
+        ++STATE->opens;
+        MENU_FROM_TOP(STATE) = 1;
+        aprs_editor_init(EDITOR);
+        aprs_settings_state()->draft = aprs_settings_state()->active;
+        EDITOR->page = EDITOR_SETTINGS;
+        EDITOR->selected = 0;
     }
     if (STATE->pending_open) {
         unsigned from_side = STATE->pending_open == 2u;
@@ -872,4 +913,27 @@ static void ui_page_body(uint8_t *buf)
     }
     main_rows(buf);
     STATE->displayed_command = 0;
+}
+
+/* Top MENU page (screen 1). The stock builder labels each cell with label
+ * row id-1, so our {1, 0x56} item would read "Version". Point that one cell
+ * at label row 1, which head 1.27 names APRS. Cells are 4-byte records
+ * {01, row LE16, ..} from D24 (block +0x90); the working list is 11068
+ * (3 bytes per item), count BF26, first visible BF20, cells per page BF24. */
+#define MENU_LIST 0x11068u
+#define MENU_CELLS 0xd24u
+#define APRS_MENU_ROW 1u
+uint32_t aprs_menu_page(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    uint32_t r = STOCK_MENU_PAGE(a, b, c, d);
+    unsigned count = rd16(0xbf26u), top = rd16(0xbf20u), per = rd16(0xbf24u), i;
+    if (!head_has_menu_label() || per > 8u || count > 100u) return r;
+    for (i = 0; i < count; ++i)
+        if (rd8(MENU_LIST + 3u * i) == 1u && rd16(MENU_LIST + 3u * i + 1u) == MENU_ITEM_SCREEN) break;
+    if (i < count && i >= top && i < top + per) {
+        uint32_t cell = MENU_CELLS + 4u * (i - top);
+        if (rd8(cell) == 1u && rd8(cell + 1u) == MENU_ITEM_SCREEN - 1u && rd8(cell + 2u) == 0u)
+            wr8(cell + 1u, APRS_MENU_ROW);
+    }
+    return r;
 }

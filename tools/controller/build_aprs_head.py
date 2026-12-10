@@ -26,6 +26,22 @@ RUNTIME_VERSION_STOCK = bytes.fromhex("31 20 8d f8 10 00 04 a8 32 21 41 70 31 21
 ORIGINAL_CALL = bytes.fromhex("0a f0 3f f9")
 TRAILER = 0xBF000
 STOCK = ROOT / "extracted/5100_fu_release_e8.exe"
+# MENU > APRS label (notes/MENU-NATIVE.md): MAIN points the APRS cell of the
+# top MENU at label row 1 (stock: blank, all four strings ""). Row records
+# are 20 bytes: flags, English upper, English mixed (leading icon byte),
+# Japanese upper, Japanese mixed. Icon 0x0D is the stock GPS icon.
+LABEL_TABLE = 0x0807B7F0
+LABEL_ROW = 1
+LABEL_ROW_STOCK = bytes.fromhex("00 01 01 00") + bytes.fromhex("48 9f 07 08") * 4
+LABEL_STRINGS = 0x08084FE8
+LABEL_TEXT = b"APRS\0\0\0\0" + b"\x0dAPRS\0\0\0"
+
+
+def menu_label_entries():
+    upper, mixed = LABEL_STRINGS, LABEL_STRINGS + 8
+    row = bytes.fromhex("01 01 01 00") + b"".join(a.to_bytes(4, "little") for a in (upper, mixed, upper, mixed))
+    return ((LABEL_TABLE + 20 * LABEL_ROW, LABEL_ROW_STOCK, row, "payload", "menu label row 1 -> APRS (top MENU entry)"),
+            (LABEL_STRINGS, b"\xff" * len(LABEL_TEXT), LABEL_TEXT, "payload", "APRS menu label strings"))
 
 
 def command(*args):
@@ -102,6 +118,9 @@ def build(main_artifact, main_manifest, output, trigger, panel=False, adl=False)
         entries += tuple((vector, STOCK_HOME.to_bytes(4, "little"), home_paint.to_bytes(4, "little"),
                           "payload", f"draw-list executor after the stock home painter (class {index + 1})")
                          for index, vector in enumerate(HOME_VECTORS))
+        if CAVE + len(shim) > LABEL_STRINGS:
+            raise ValueError("head cave code reaches the menu label strings")
+        entries += menu_label_entries()
     with manifest.open("w") as file:
         file.write(main_manifest.read_text())
         for address, stock, replacement, role, reason in entries:

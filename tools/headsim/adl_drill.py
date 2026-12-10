@@ -55,6 +55,8 @@ def adl_image(stock: bytes, build: Path, vectors=True) -> bytes:
         put(build_aprs_head.PANEL_VECTOR, panel.to_bytes(4, "little"))
         for vector in build_aprs_head.HOME_VECTORS:
             put(vector, home.to_bytes(4, "little"))
+        for address, _stock, data, _role, _reason in build_aprs_head.menu_label_entries():
+            put(address, data)
     return bytes(image)
 
 
