@@ -6,7 +6,7 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.64-E00 with head CONTROLLER 1.26-000** (draw-list
+The bench radio runs **MAIN 1.65-E00 with head CONTROLLER 1.26-000** (draw-list
 executor) and NI7O4 debug at 9600 baud, 1.60 and 1.26 written over the cable on
 2026-12-10 (MAIN 3,444 frames, sampled readback 41,984 bytes; head 4,128
 writes, checksum acknowledged; disarmed, fault 0). Remote entry is now
@@ -38,6 +38,10 @@ Host suites and the head simulator passed; installed the same day (3,452
 frames, sampled readback, disarmed, fault 0). Remote entry qualified through
 1.64. The button touch zones are simulator-proven only: the bench head has no
 touch, so they need the truck or a repaired ribbon.
+**MAIN 1.65-E00** (`work/releases/main-1.65/`, `ea6f0300…c055`): distances
+follow the radio's Units > Altitude/Distance (`138FB`, live `01` ft/mi) and
+the Distance row is gone; installed the same day (sampled readback, disarmed,
+fault 0). Native MENU integration is mapped, not built: [MENU-NATIVE](MENU-NATIVE.md).
 
 Before that, its front keys (MENU/HOME/DR/QUICK) and touch produced no events
 at 0x12046 while the dial, GPS and mic keys worked. Restoring the stock head
