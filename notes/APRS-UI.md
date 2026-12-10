@@ -153,3 +153,26 @@ station settings and Last Heard. Remaining items are in the
 [roadmap](ROADMAP.md): independent data-band operation, SmartBeaconing (needs
 speed/course/time from GPS), own-packet-heard feedback, then messages with
 ACK/retry, QSY and KISS.
+
+## APRS side
+
+Owner-approved target UI (2026-12-09). The display is a 320×128 monochrome
+LCD with resistive touch, and dual-watch places band A left and band B right.
+The APRS side replaces band B's right half on home; band A is never covered.
+
+- Driving view: state and NEXT countdown, newest station (call, direction,
+  distance, age), heard count, last TX with the digipeater that heard it, and
+  a mini compass with the newest station as a solid dot.
+- Hierarchy uses only size, weight and inversion: no color, no gray.
+- Events invert the APRS half for about two seconds. Modal pop-ups never
+  appear, and messages are the only thing allowed to chime.
+- Problems are instructions ("Select B to send"); F3 reads `APRS!`.
+- A tap opens the DR-style full screen: station list left, compass right,
+  soft keys BEACON / SORT / MSG / SETUP / BACK; tap a row for detail.
+- Native D-PRS screens (RX History, GPS Position RX) are plumbing candidates,
+  not the presentation.
+
+Concept mockups: the private "ID-5100 APRS Side" artifact,
+https://claude.ai/artifact/RXw4EJyuT9XoMD726ke1d2. Real band geometry and
+font sizes come from the home-renderer trace (ROADMAP E1.1).
+

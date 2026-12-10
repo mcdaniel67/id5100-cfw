@@ -102,9 +102,18 @@ Receive only; no TX authorization involved. [ACARS](ACARS.md)
 
 ## E. Platform, after release
 
-1. Head development on a non-truck unit: custom home/monitor painting,
-   dedicated APRS screen. A bricked head is swapped from the other radios;
-   the debug-board restore drill is optional, not a gate. [Head recovery](HEAD-UI.md)
+1. **APRS side (owner-approved UI, 2026-12-09).** Band B, the right half of
+   dual-watch home, becomes a DR-style APRS view; band A on the left stays
+   voice. Monochrome, side by side; tap opens the full APRS screen. Design:
+   [APRS-UI](APRS-UI.md#aprs-side). Head work on a non-truck unit; a bricked
+   head is swapped from the other radios.
+   1. Trace dual-watch home (classes 3/4) in the head simulator; find what
+      paints band B and spare display-block bytes for an APRS-side record.
+   2. Paint the driving view over B when B is on 144.390 and the record is
+      valid; fall back to stock B otherwise.
+   3. Right-half tap opens the full screen (class `0x27` list, compass, detail).
+   4. Beacon on B while A has focus (dummy load; voice on A always wins).
+   5. Mic-E and course/speed, beacon-heard matching, sort, then messages.
 2. Rust head firmware on the spare (Cortex-M3), starting read-only and speaking
    the stock link protocol. MAIN stays C: no usable Rust backend for RX.
 3. A second RMU1 app on the shared input and layout API.
