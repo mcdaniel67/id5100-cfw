@@ -58,6 +58,32 @@ stock MENU with its icon. Painting needed the block written to the visible
 copy directly: the simulated publish step declined this block (not
 investigated).
 
+## How a list screen finds its list (open)
+
+`13DFF` holds the **index record** of the open list (0 on the top MENU) and
+also indexes per-list cursor memory at `139D8` (3 bytes per record). Reads are
+in FUN_fff2b75b (item visibility, keyed on the record), fff2bad2, fff2c7bf
+and others; no direct byte store was found, and no flat table maps screen id
+to record or back (searched strides 1–16, both directions). The shared list
+handler `FFF2E11B` builds the class-6 page from the already loaded working
+list `11068`; it also checks `138FB` for settings 53, 63 and 75.
+
+## Preferred design: our screen, stock look
+
+Avoid the stock list engine (and its unknown screen -> record map):
+
+- A **free screen id** gets our handler in the page-handler table
+  (`FFFA4FC8 + 8 * id`, as the Version page already uses `page_entry`).
+  Free (handler 0): 36–41 and 248–296.
+- Our handler writes the class-6/5 menu page format at `D1C` (block
+  `+0x88`), so the head's stock painter draws it with the native look; our
+  existing key hook (`aprs_ui_action`) drives it on that screen.
+- The top list (index record 0) is copied to a cave with one more
+  `{1, screen}` item; selecting it opens screen = id, as for every submenu.
+- Label: the free screens' label rows are in use (LATITUDE, NAME, ...), so
+  don't repoint a row. A small head hook in the label lookup returns
+  "\x0dAPRS" / "APRS" for our row only (head 1.27; 132 bytes of cave left).
+
 ## Candidate resources
 
 - ~~Menu id 105~~: retracted. That analysis used index positions as ids.
@@ -89,10 +115,10 @@ investigated).
 
 ## Next
 
-1. Decompile `FFF2E11B` (the shared list handler) and find how it picks
-   the index record for a screen.
-2. Find unused screen ids with class-05 records (or blank records) and
-   unused head label rows.
+1. Head: find the label lookup routine and size a row hook; render the
+   top MENU with the APRS item through it in the simulator.
+2. MAIN: pick the screen id, write the page-handler patch and our page
+   builder; prove on the simulator, then the QUICK probe drill and bench.
 3. ~~Capture the top MENU block~~: done; APRS renders in the simulator.
 
 ## Needed before patching
