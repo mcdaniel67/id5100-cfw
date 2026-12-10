@@ -6,7 +6,7 @@ specific notes retain historical receipts and must not override this page.
 
 ## Current checkpoint
 
-The bench radio runs **MAIN 1.61-E00 with head CONTROLLER 1.26-000** (draw-list
+The bench radio runs **MAIN 1.62-E00 with head CONTROLLER 1.26-000** (draw-list
 executor) and NI7O4 debug at 9600 baud, 1.60 and 1.26 written over the cable on
 2026-12-10 (MAIN 3,444 frames, sampled readback 41,984 bytes; head 4,128
 writes, checksum acknowledged; disarmed, fault 0). Remote entry is now
@@ -18,7 +18,12 @@ block +0x008..+0x43F and the sender runs before MAIN's tick
 clears to stop at +0x33F; audit and install-select (MAIN vs 1.60/1.01/1.26/1.14)
 passed. Installed the same day (3,444 frames, sampled readback 42,752 bytes,
 disarmed, fault 0); live and shadow records then held across 15 s of
-sampling with no cleared frames.
+sampling with no cleared frames. The owner confirmed calls and the side on the
+head, but the full-half invert on a new station was distracting while driving.
+**MAIN 1.62-E00** (`work/releases/main-1.62/`, `d2f857e2…51b5`) highlights only
+the new callsign line (the own-beacon card inverts only its title); installed
+the same day (3,444 frames, sampled readback 42,752 bytes, disarmed, fault 0,
+record present). Remote entry qualified through 1.62.
 
 Before that, its front keys (MENU/HOME/DR/QUICK) and touch produced no events
 at 0x12046 while the dial, GPS and mic keys worked. Restoring the stock head
