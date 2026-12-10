@@ -15,8 +15,17 @@ marked otherwise. Nothing here has been patched or run.
   (`tools/menu_tree.py`). Type 1 submenu, 2 setting, 3 action. The working
   list is `11068`, count `BF26`, cursor near `BF20`; the current menu id is
   `13DFF`.
-- Submenu ids up to 136 index that table directly. Larger ids (215 MANAGE
-  MEMORY, 258–261) are special screens without a list.
+- **Live (2026-12-10 walk, `work/bench/menu-walk-20261210-112244.log`):** a
+  submenu item's id is the **screen id** it opens (`13983`): MENU is screen
+  1, GPS 17, GPS SET 18, DISPLAY 63, Units 66; the setting editor is screen
+  2 with the setting id in the state word (`00 AD` = 173). Index records are
+  **not** keyed by screen id: screen 17 loads record 15, 18 record 16, 66
+  record 59, 1 record 0 (with one item hidden). No flat byte/halfword table
+  holds that map. Every list screen's page-handler record (table `FFFA4FC8`,
+  8 bytes: handler, class) is handler `FFF2E11B`, class 05, so the map lives
+  in or behind that handler (not decompiled yet). `tools/menu_tree.py`
+  prints index positions, not screen ids, and its gap-derived list lengths
+  are unreliable where records are out of address order (record 105).
 - Setting descriptors `FFFA5968`: 256 x 40 bytes (+0 value address, +4
   width/flags, +16 range, +20 formatter, +24 apply callback, +28 common
   handler, +32 layout). Values are option indexes; the head draws them.
@@ -35,9 +44,9 @@ marked otherwise. Nothing here has been patched or run.
 
 ## Candidate resources
 
-- Menu id **105**: empty list, blank label row 104, and no MAIN comparison
-  of `13DFF` against 105. Screen id `0x69` is compared in FUN_fff2bc7f, so
-  menu and screen ids may share numbers: prove live before reuse.
+- ~~Menu id 105~~: retracted. That analysis used index positions as ids.
+  A free entry needs a free **screen id** (page-handler record), a head label
+  row for it, and an index record its handler will load.
 - Other empty-list ids with labels (22 NMEA SET, 99 GPS MEMORY DETAIL, 126,
   128, 130, 131) have code references or meaning; avoid.
 - Setting descriptors with no value address: 23, 46–49, 58, 70, 80, 191,
@@ -61,10 +70,18 @@ marked otherwise. Nothing here has been patched or run.
    editor (as MY CALL SIGN / GPS message use). Map that screen before
    promising it.
 
+## Next
+
+1. Decompile `FFF2E11B` (the shared list handler) and find how it picks
+   the index record for a screen.
+2. Find unused screen ids with class-05 records (or blank records) and
+   unused head label rows.
+3. Capture the full display block on the top MENU (read-only) for the head
+   simulator.
+
 ## Needed before patching
 
-- A live walk on a radio whose MENU and touch work (the bench head's front
-  inputs are dead): enter GPS, Units and an empty/hidden id; record
-  `13DFF`, `13983`, the working list and the head block.
+- Live walk: done for MENU, GPS, GPS SET, DISPLAY, Units and the setting
+  editor (bench radio after its ribbon repair). Still needed: the head block.
 - The head simulator rendering the stock MENU from a captured block, then
   the same block with item 105 added, before any head flash.
