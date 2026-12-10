@@ -19,6 +19,7 @@ Older text is in Git history, not an archive folder.
 | Updater, native installer | [UPDATER](UPDATER.md) | Native stock restore; interrupted native write |
 | MAIN boot block and recovery | [BOOT-BLOCK](BOOT-BLOCK.md) | Boot-mode (pad) recovery unproven |
 | Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Head recovery before more head work |
+| APRS in the stock MENU | [MENU-NATIVE](MENU-NATIVE.md) | Live menu walk on a radio with working MENU/touch |
 | ACARS side lane | [ACARS](ACARS.md) | Needs a hardware audio tap for in-radio decode |
 
 Development order: host tests and read-only inspection first; RAM modules
