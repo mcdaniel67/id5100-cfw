@@ -75,7 +75,8 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
       on the radio's Version page (1.63, host and head-simulator tested).
 - [x] Last Heard page with AUTO latch and BEACON buttons on the stock touch
       zones 1D:0A / 1D:0C; knob walks buttons and stations (1.64).
-- [ ] Follow the stock Altitude/Distance unit once its RAM byte is located.
+- [x] Follow the stock Altitude/Distance unit (setting 173, byte 138FB).
+- [ ] APRS as a native section of the stock menu (MAIN list + descriptors, head labels).
 - [ ] Install and check on the head: layout, `!` glyph, menu paths.
 - [ ] Page drops to home on an automatic burst. Confirm the stock pop with
       a UIV1/depth capture around one dummy-load Beacon Now, then keep or

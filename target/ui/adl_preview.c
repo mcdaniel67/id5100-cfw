@@ -105,7 +105,7 @@ static int panels(const char *dir)
     memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 1, page);
     tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-setup.blk", block);
 
-    e.selected = FIELD_UNITS;
+    e.selected = 11;
     memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 0x81, page);
     tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-setup-units.blk", block);
 

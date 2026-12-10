@@ -41,6 +41,9 @@ static void wr8(uint32_t a, uint8_t b) { *(volatile uint8_t *)a = b; }
 static uint16_t rd16(uint32_t a) { return (uint16_t)((unsigned)rd8(a) << 8 | rd8(a+1)); }
 static uint32_t rd32(uint32_t a) { return (uint32_t)rd16(a) << 16 | rd16(a+2); }
 static int our_page(void) { return rd16(0x13983u) == 0x56u; }
+/* Distances follow the radio's Menu > Units > Altitude/Distance (stock
+ * setting 173, byte 138FB: 0 m/km, 1 ft/mi). Read only. */
+static unsigned stock_km(void) { return rd8(0x138fbu) == 0u; }
 /* Head 1.26+ executes the APRS draw list. Older heads would leave the side
  * invisible while MAIN still claimed taps on that half, so both wait for it. */
 static int head_has_adl(void)
@@ -597,7 +600,7 @@ static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_stati
 {
     struct aprs_input fix;
     struct aprs_coordinate from;
-    unsigned have_fix, n, r, c, km = aprs_pref_km(aprs_settings_active());
+    unsigned have_fix, n, r, c, km = stock_km();
     uint32_t now = heard_now();
     aprs_dashboard_input(in);
     in->tx_band = aprs_pref_band(aprs_settings_active()) ? 'B' : 'A';
@@ -843,7 +846,7 @@ static void ui_page_body(uint8_t *buf)
             aprs_geo_from_fix(&fix,&from);
             position=&from;
         }
-        aprs_heard_render(EDITOR,HEARD,heard_now(),position,aprs_pref_km(aprs_settings_active()),buf);
+        aprs_heard_render(EDITOR,HEARD,heard_now(),position,stock_km(),buf);
         STATE->displayed_command=0;
         return;
     }

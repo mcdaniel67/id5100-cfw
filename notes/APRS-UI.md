@@ -34,11 +34,11 @@ bounded request without arming, behind the same GPS/channel/voice gates and
 a 30-second minimum since the last completed TX.
 
 Settings (title shows unsaved edits / saving / RAM only) cover callsign/SSID,
-symbol, comment, two path entries, interval (60–3600 s), TX band and
-Distance (miles default, or km); RX stays on A and frequency on 144.390 MHz.
-Distance is bit 1 of the preference `band` byte (64-byte layout kept for the
-entry utility and `combined.py`) and record byte 76, which older builds
-ignore. Apply requires disarmed, idle and fault-free; Save & apply stops RX
+symbol, comment, two path entries, interval (60–3600 s) and TX band; RX
+stays on A and frequency on 144.390 MHz. Distances follow the radio's
+Menu > Units > Altitude/Distance (stock setting 173, byte `138FB`: 0 m/km,
+1 ft/mi; head label index + 146 = MAIN setting id). 1.63–1.64 had a Distance
+row of their own (preference `band` bit 1, record byte 76), now unused. Apply requires disarmed, idle and fault-free; Save & apply stops RX
 before flash commands. In text fields the left dial moves the cursor and the
 right dial changes characters; Menu accepts, Back cancels. Up (`1D:06:00`)
 and Down (`1D:07:00`) step lists and values.
@@ -237,8 +237,6 @@ Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 
 Limits: receive is band A only (AN11); with the APRS band on B the side shows
 but hears nothing until AN0 receive is brought up. Beacons still need the
-APRS band focused. Heard counts are the 12-entry Last Heard. Distance
-follows our Settings, not the stock Altitude/Distance unit (its RAM byte is
-not located yet).
+APRS band focused. Heard counts are the 12-entry Last Heard.
 No liveness signal: if MAIN's service stops on home, the head keeps the last
 list. Hardware has not run any of this; see STATUS for the morning checks.

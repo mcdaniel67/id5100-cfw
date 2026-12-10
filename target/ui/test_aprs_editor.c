@@ -138,13 +138,10 @@ int main(void)
     aprs_editor_render(&s,&p,0,0x80u,b.page);
     assert(!memcmp(b.page+PAGE_HDR,"SETTINGS   unsaved edits",24));
     assert(!memcmp(b.page+PAGE_HDR+PAGE_COLS*6,"  Comment",9));
-    s.selected=FIELD_UNITS;aprs_editor_render(&s,&p,0,0,b.page);
-    assert(!memcmp(b.page+PAGE_HDR,"SETTINGS ",9)&&!memcmp(b.page+PAGE_HDR+PAGE_COLS*4,"> Distance    miles",19));
-    aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);assert(aprs_pref_km(&p)&&!aprs_pref_band(&p));
-    aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
-    s.selected=11;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,-1,&p);assert(aprs_pref_km(&p)&&aprs_pref_band(&p));
-    aprs_editor_key(&s,EDITOR_BACK,&p);assert(aprs_pref_km(&p)&&!aprs_pref_band(&p)); /* cancel keeps units */
-    p.band=0;
+    s.selected=11;aprs_editor_render(&s,&p,0,0,b.page);
+    assert(!memcmp(b.page+PAGE_HDR,"SETTINGS ",9)&&!memcmp(b.page+PAGE_HDR+PAGE_COLS*3,"> TX band     A",15));
+    aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,-1,&p);assert(aprs_pref_band(&p));
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(!aprs_pref_band(&p)); /* cancel restores */
     s.selected=10;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);assert(p.interval_s==210);
     aprs_editor_key(&s,EDITOR_BACK,&p);assert(p.interval_s==180&&s.page==EDITOR_SETTINGS);
     s.selected=0;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);

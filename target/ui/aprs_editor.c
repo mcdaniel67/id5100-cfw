@@ -27,7 +27,7 @@ static char *field_text(struct aprs_preferences *p,unsigned f,unsigned *length)
 #else
 #define SAVE_LABEL "Apply RAM (no persistence)"
 #endif
-static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","TX band","Distance","Apply RAM only",SAVE_LABEL,"Cancel edits","Status details"};
+static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","TX band","Apply RAM only",SAVE_LABEL,"Cancel edits","Status details"};
 static void value(char *b,unsigned f,const struct aprs_preferences *p)
 {
     unsigned n=0;b[0]=0;
@@ -44,7 +44,6 @@ static void value(char *b,unsigned f,const struct aprs_preferences *p)
     case 9:num(b,0,p->packet.path[1].ssid);break;
     case 10:n=num(b,0,p->interval_s);add(b,n,"s");break;
     case 11:add(b,0,aprs_pref_band(p)?"B (RX stays A)":"A");break;
-    case FIELD_UNITS:add(b,0,aprs_pref_km(p)?"km":"miles");break;
     default:break;
     }
 }
@@ -133,7 +132,6 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     case 9:p->packet.path[1].ssid=(uint8_t)wrap(p->packet.path[1].ssid,delta,16);break;
     case 10:{int v=(int)p->interval_s+delta*30;if(v<60)v=60;if(v>3600)v=3600;p->interval_s=(uint16_t)v;break;}
     case 11:p->band^=(uint8_t)(delta&1?APRS_PREF_TX_B:0u);break;
-    case FIELD_UNITS:p->band^=(uint8_t)(delta&1?APRS_PREF_KM:0u);break;
     default:break;
     }
 }
