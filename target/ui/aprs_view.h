@@ -36,8 +36,8 @@ struct aprs_view_input {
 struct aprs_view_station {
     char call[APRS_VIEW_CALL];
     uint32_t age_s;
-    uint16_t range_tenths_km, bearing_deg; /* valid only with has_range */
-    uint8_t has_range;
+    uint16_t range_tenths, bearing_deg; /* tenths of the display unit; valid only with has_range */
+    uint8_t has_range, km;              /* km: range is kilometres, else miles */
 };
 struct aprs_view {
     uint32_t next_seconds;
@@ -46,6 +46,14 @@ struct aprs_view {
     char rows[APRS_VIEW_ROWS][APRS_VIEW_COLS]; /* no NUL; page adapter owns placement */
 };
 void aprs_view_build(const struct aprs_view_input *, struct aprs_view *);
+/* One station line, cols 0..23: call, age at 10, range at 15, bearing after. */
+void aprs_view_station_row(char *row, const struct aprs_view_station *);
+/* Tenths of a kilometre to tenths of the display unit. */
+static inline uint16_t aprs_view_distance(unsigned tenths_km, unsigned km)
+{
+    uint32_t v = km ? tenths_km : ((uint32_t)tenths_km * 10000u + 8046u) / 16093u; /* 1 mi = 1.6093 km */
+    return (uint16_t)(v > 65535u ? 65535u : v);
+}
 /* Monitor: the default APRS page. Row 0 state + next/wait, row 1 GPS and last
  * TX (or an RX problem), rows 2..4 the newest stations. Same row contract. */
 void aprs_view_monitor(const struct aprs_view_input *, const struct aprs_view_station *,

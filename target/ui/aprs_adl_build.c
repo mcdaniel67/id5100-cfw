@@ -118,37 +118,39 @@ int adl_panel(const uint8_t *page, uint8_t *record)
             if (page_line(page, row)[i] < 32 || page_line(page, row)[i] > 126) return 0;
     }
     adl_begin(&b, record, ADL_SCREEN_PANEL);
-    /* Same order and geometry as the 1.25 head painter (head_panel.c). */
     adl_rect(&b, ADL_CLEAR, 0, 0, PANEL_CONTENT_WIDTH, 128);
     adl_rect(&b, ADL_CLEAR, PANEL_CONTENT_WIDTH, 0, 320 - PANEL_CONTENT_WIDTH, 14);
     adl_row(&b, 8, 4, body, 0, 0);
     adl_rect(&b, ADL_FILL, 4, 18, PANEL_CONTENT_WIDTH - 8, 1);
-    for (i = 0; i < 4; ++i) {
-        const uint8_t *text = page_line(page, i + 2);
-        unsigned y = 25 + 19 * i, inverted = 0;
-        unsigned selected = kind == PANEL_LIST && text[0] == '>';
-        if (kind == PANEL_LIST) {
-            if (selected) {
-                adl_rect(&b, ADL_FILL, 4, y - 2, PANEL_CONTENT_WIDTH - 8, 17);
-                inverted = 1;
-            } else {
+    if (kind == PANEL_LIST) {
+        /* Lists use rows 2..6: five items, no help row; the on-screen OK and
+         * the rail's Back say what the keys do. The last row stops short of
+         * the OK button. */
+        for (i = 0; i < 5; ++i) {
+            const uint8_t *text = page_line(page, i + 2);
+            unsigned y = 24 + 17 * i, w = i == 4 ? 217 : PANEL_CONTENT_WIDTH - 8;
+            unsigned selected = text[0] == '>';
+            if (selected) adl_rect(&b, ADL_FILL, 4, y - 2, w, 16);
+            else if (text[2] != ' ') adl_rect(&b, ADL_FILL, 4, y + 14, w, 1);
+            adl_row(&b, 8, y, ADL_STYLE(body, 0, selected), i + 2, 2);
+        }
+    } else {
+        /* Same order and geometry as the 1.25 head painter (head_panel.c). */
+        for (i = 0; i < 4; ++i) {
+            unsigned y = 25 + 19 * i, inverted = 0;
+            if (kind == PANEL_EDITOR && i == 0) {
                 adl_rect(&b, ADL_CLEAR, 4, y - 2, PANEL_CONTENT_WIDTH - 8, 17);
                 adl_rect(&b, ADL_FILL, 4, y + 14, PANEL_CONTENT_WIDTH - 8, 1);
             }
+            if (kind == PANEL_EDITOR && i == 1) {
+                y -= 5;          /* the cursor belongs with its field */
+                inverted = 1;    /* its origin pixel sits on the field's underline */
+            }
+            adl_row(&b, kind == PANEL_DETAIL ? 12 : 8, y, ADL_STYLE(body, 0, inverted), i + 2, 0);
         }
-        if (kind == PANEL_EDITOR && i == 0) {
-            adl_rect(&b, ADL_CLEAR, 4, y - 2, PANEL_CONTENT_WIDTH - 8, 17);
-            adl_rect(&b, ADL_FILL, 4, y + 14, PANEL_CONTENT_WIDTH - 8, 1);
-        }
-        if (kind == PANEL_EDITOR && i == 1) {
-            y -= 5;          /* the cursor belongs with its field */
-            inverted = 1;    /* its origin pixel sits on the field's underline */
-        }
-        adl_row(&b, kind == PANEL_DETAIL ? 12 : 8, y, ADL_STYLE(body, 0, inverted), i + 2,
-                kind == PANEL_LIST && (selected || text[0] == ' ') ? 2 : 0);
+        adl_rect(&b, ADL_FILL, 4, 106, 214, 1);
+        adl_row(&b, 8, 112, body, 6, 0);
     }
-    adl_rect(&b, ADL_FILL, 4, 106, 214, 1);
-    adl_row(&b, 8, 112, body, 6, 0);
     if (action) {
         adl_rect(&b, ADL_FILL, 225, 99, 54, 26);
         adl_text(&b, 233, 106, 320 - 233, ADL_STYLE(body, 0, 1), actions[(action >> 3) - 1]);
@@ -236,11 +238,11 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
         if (n->has_range) {
             unsigned at = put(line, 0, n->bearing_deg < 360u ? compass8[((n->bearing_deg + 22u) / 45u) % 8u] : "");
             if (at) at = put(line, at, " ");
-            if (n->range_tenths_km < 1000u)
-                at = put(line, number(line, put(line, number(line, at, n->range_tenths_km / 10u), "."),
-                                      n->range_tenths_km % 10u), " km");
+            if (n->range_tenths < 1000u)
+                at = put(line, number(line, put(line, number(line, at, n->range_tenths / 10u), "."),
+                                      n->range_tenths % 10u), n->km ? " km" : " mi");
             else
-                at = put(line, number(line, at, n->range_tenths_km / 10u), " km");
+                at = put(line, number(line, at, n->range_tenths / 10u), n->km ? " km" : " mi");
         } else {
             put(line, 0, "no position");
         }
@@ -261,15 +263,15 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
     adl_rect(&b, ADL_FILL, cx - 1u, cy - 1u, 3, 3);
     adl_text(&b, cx - 2u, cy - r + 3u, 8, ADL_STYLE(0, 0, 0), "N");
     for (i = 0; i < s->station_count && i < ADL_SIDE_STATIONS; ++i)
-        if (s->stations[i].has_range && s->stations[i].range_tenths_km > maxr)
-            maxr = s->stations[i].range_tenths_km;
+        if (s->stations[i].has_range && s->stations[i].range_tenths > maxr)
+            maxr = s->stations[i].range_tenths;
     for (i = s->station_count < ADL_SIDE_STATIONS ? s->station_count : ADL_SIDE_STATIONS; i-- > 0;) {
         const struct aprs_view_station *st = &s->stations[i];
         unsigned step, rr;
         int dx, dy;
         if (!st->has_range || st->bearing_deg >= 360u) continue;
         step = (st->bearing_deg * 32u + 180u) / 360u;
-        rr = 4u + 13u * st->range_tenths_km / maxr;
+        rr = 4u + 13u * st->range_tenths / maxr;
         dx = sine(step) * (int)rr / 64;
         dy = -sine(step + 8u) * (int)rr / 64;
         adl_rect(&b, ADL_FILL, (unsigned)((int)cx + dx - 2), (unsigned)((int)cy + dy - 2), 4, 4);
@@ -278,4 +280,44 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
     /* New station: a bar behind its callsign, clear of the compass. */
     if (s->event == ADL_EVENT_STATION && s->station_count) adl_rect(&b, ADL_XOR, x0, 31, w - 46u, 18);
     return adl_end(&b, seq);
+}
+
+/* ---- About (stock Version page) ----------------------------------------- */
+
+int adl_about(const struct adl_about *a, uint8_t *record)
+{
+    struct adl_builder b;
+    char line[APRS_VIEW_COLS + 1];
+    unsigned at;
+    uint32_t up = a->uptime_s;
+    adl_begin(&b, record, ADL_SCREEN_PANEL);
+    adl_rect(&b, ADL_CLEAR, 0, 0, PANEL_CONTENT_WIDTH, 128);
+    adl_rect(&b, ADL_CLEAR, PANEL_CONTENT_WIDTH, 0, 320 - PANEL_CONTENT_WIDTH, 14); /* stock page counter */
+    /* A little broadcast tower: three wave arcs over a mast. */
+    adl_circle(&b, 34, 46, 9);
+    adl_circle(&b, 34, 46, 17);
+    adl_circle(&b, 34, 46, 25);
+    adl_rect(&b, ADL_CLEAR, 8, 47, 53, 26);
+    adl_rect(&b, ADL_CLEAR, 30, 34, 9, 13);
+    adl_rect(&b, ADL_FILL, 32, 42, 5, 5);
+    adl_rect(&b, ADL_FILL, 33, 47, 3, 52);
+    adl_rect(&b, ADL_FILL, 22, 99, 25, 3);
+    /* Who and what. */
+    adl_text(&b, 72, 8, 205, ADL_STYLE(ADL_FONT_LARGE, 0, 0), a->call[0] ? a->call : "ID-5100");
+    adl_text(&b, 72, 27, 205, ADL_STYLE(ADL_FONT_MEDIUM, 0, 0), a->armed ? "APRS on the air" : "APRS listening");
+    adl_rect(&b, ADL_FILL, 72, 43, 200, 1);
+    at = put(line, put(line, put(line, put(line, 0, "MAIN "), a->main), "   HEAD "), a->head);
+    (void)at;
+    adl_text(&b, 72, 50, 205, ADL_STYLE(12, 0, 0), line);
+    put(line, number(line, put(line, number(line, 0, a->heard), " heard   "), a->sent), " sent");
+    adl_text(&b, 72, 64, 205, ADL_STYLE(12, 0, 0), line);
+    at = put(line, 0, "up ");
+    if (up >= 86400u) at = put(line, number(line, at, up / 86400u), "d ");
+    at = put(line, number(line, at, up / 3600u % 24u), "h ");
+    put(line, number(line, at, up / 60u % 60u), "m");
+    adl_text(&b, 72, 78, 205, ADL_STYLE(12, 0, 0), line);
+    put(line, put(line, 0, "73 de "), a->call[0] ? a->call : "the bench");
+    adl_rect(&b, ADL_FILL, 72, 98, 200, 17);
+    adl_text(&b, 72, 101, 200, ADL_STYLE(ADL_FONT_MEDIUM, 1, 1), line);
+    return adl_end(&b, 0);
 }

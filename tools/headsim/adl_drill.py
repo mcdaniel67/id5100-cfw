@@ -36,6 +36,9 @@ ADL_OFFSET = 0x340
 PAINT = 0x0804C1B6
 TOUCH = 0x080334F0
 TOUCH_RESULT = 0x2000A000
+PANEL_CONTENT_WIDTH = 283
+# Panel kinds whose geometry is unchanged since the 1.25 head painter.
+SAME_AS_125 = {"panel-editor", "panel-detail"}
 
 
 def adl_image(stock: bytes, build: Path, vectors=True) -> bytes:
@@ -133,15 +136,22 @@ def main():
         if args.out:
             png(drill, args.out / (path.stem + ".png"))
         if path.name.startswith("panel-"):
-            _, old = render(reference, without_record(block))
             _, fallback = render(image, corrupt(block))
             _, stock_frame = render(title_only, without_record(block))
-            same = frame == old
             safe = fallback == stock_frame
-            print(f"{path.name:22} matches 1.25 head: {same}  corrupt record -> stock: {safe}")
-            failures += (not same) + (not safe)
-            if not same:
-                print(f"    {differing(frame, old, range(320))} pixels differ")
+            # The rail (Back) right of the content area always stays stock.
+            rail_ok = all(pixel(frame, x, y) == pixel(stock_frame, x, y)
+                          for x in range(PANEL_CONTENT_WIDTH, 320) for y in range(14, 128))
+            if path.stem in SAME_AS_125:
+                _, old = render(reference, without_record(block))
+                same = frame == old
+                print(f"{path.name:22} matches 1.25 head: {same}  rail stock: {rail_ok}  corrupt record -> stock: {safe}")
+                failures += not same
+                if not same:
+                    print(f"    {differing(frame, old, range(320))} pixels differ")
+            else:
+                print(f"{path.name:22} new layout          rail stock: {rail_ok}  corrupt record -> stock: {safe}")
+            failures += (not safe) + (not rail_ok)
         else:
             _, stock_frame = render(stock, without_record(block))
             _, fallback = render(image, corrupt(block))

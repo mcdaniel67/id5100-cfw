@@ -53,7 +53,7 @@ void tick(void)
         rd8(APRS_SETTINGS_ADDR) != 'S' || rd8(APRS_SETTINGS_ADDR+1) != 'E' ||
         rd8(APRS_SETTINGS_ADDR+2) != 'T' || rd8(APRS_SETTINGS_ADDR+3) != '1') return;
     if (rd8(armed) || rd8(armed+1) || rd8(armed+2) || rd8(armed+3)) {
-        aprs_home_badge(rd8(band) == 1 ? 'B' : 'A');
+        aprs_home_badge((rd8(band) & APRS_PREF_TX_B) ? 'B' : 'A');
         return;
     }
 #endif

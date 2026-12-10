@@ -7,28 +7,40 @@ Current [status](STATUS.md); implementation `target/ui/`, dashboard adapter
 ## Operator contract
 
 F3's final **blank** home slot opens APRS; an assigned stock action wins.
-Entry never arms. QUICK executes the displayed ARM/DISARM command once per
-fresh press; holds cannot toggle. Back is stock navigation and does not
-disarm. Boot disarms. The F3 label shows **APRSA**/**APRSB** while AUTO is
-armed (configured TX band) and **APRS** when disarmed, using the existing
-five-byte label slot. From 1.60 it shows **APRS!** while a due beacon (auto or
-Beacon Now) is held by radio setup: TX band not focused or wrong frequency.
-There is no automatic band switch; the beacon waits for the operator.
+Entry never arms. Back is stock navigation and does not disarm. Boot
+disarms. From 1.63 the F3 label reads **APRS** (the home side shows armed
+state), or **APRS!** while a due beacon (auto or Beacon Now) is held by radio
+setup: TX band not focused or wrong frequency. There is no automatic band
+switch; the beacon waits for the operator.
 
-The page opens on **Monitor**: title row with state, band and NEXT countdown
-or WAIT reason plus age; GPS locator with last local TX age (an RX OFF/FAULT
-replaces it); then the three newest Last Heard stations with age and, when
-both positions are known, range and compass direction. Menu, in order:
-Beacon now, ARM/DISARM, Last Heard, Status details (the earlier counter
-dashboard), Station setup, Back to monitor. Beacon Now queues one bounded
-request without arming, behind the same GPS/channel/voice gates and a
-30-second minimum since the last completed TX. Settings cover callsign/SSID,
-symbol, comment, two path entries, interval (60–3600 s) and TX band; RX stays
-on A and frequency on 144.390 MHz. Apply requires disarmed, idle and
-fault-free; Save & apply stops RX before flash commands. In text fields the
-left dial moves the cursor and the right dial changes characters; Menu
-accepts, Back cancels. Up (`1D:06:00`) and Down (`1D:07:00`) step lists and
-values.
+From 1.63 the page is one list (five rows, page rows 2..6, no help row; the
+panel's OK and the rail's Back say what the keys do). The title is the
+state line (state, band, NEXT countdown or WAIT reason plus age) or a notice.
+Rows: **Beacon now**, **Auto TX: ON/OFF** (Cancel pending beacon / Clear
+fault + Auto TX), the 12 Last Heard stations (age, range, compass), Settings,
+Status details. The page opens on Auto TX, so OK does what QUICK did on the
+old Monitor page and an immediate beacon needs a deliberate move. OK on Auto
+TX acts on the label last published (`displayed_auto`), never a fresh toggle;
+nothing acts while settings save or the row-1 marker is not MAIN's. OK on a
+station opens its detail; Back returns to the same row, which follows its
+station as new ones arrive. Menu opens Settings. Beacon Now queues one
+bounded request without arming, behind the same GPS/channel/voice gates and
+a 30-second minimum since the last completed TX.
+
+Settings (title shows unsaved edits / saving / RAM only) cover callsign/SSID,
+symbol, comment, two path entries, interval (60–3600 s), TX band and
+Distance (miles default, or km); RX stays on A and frequency on 144.390 MHz.
+Distance is bit 1 of the preference `band` byte (64-byte layout kept for the
+entry utility and `combined.py`) and record byte 76, which older builds
+ignore. Apply requires disarmed, idle and fault-free; Save & apply stops RX
+before flash commands. In text fields the left dial moves the cursor and the
+right dial changes characters; Menu accepts, Back cancels. Up (`1D:06:00`)
+and Down (`1D:07:00`) step lists and values.
+
+The radio's own Version page (Menu, unowned by APRS) shows **About** on a
+1.26 head: callsign, MAIN and head versions, heard and sent counts, uptime,
+over a small tower drawing. MAIN tags the page and writes the draw list;
+the stock rows stay underneath for older heads.
 
 MAIN pages are dashboard, list, detail and editor layouts from
 `target/ui/layout.c`. Head 1.25 paints them with a title strip, selected rows
@@ -44,15 +56,15 @@ Each row has one writer:
 | Page row | Content / owner |
 |---|---|
 | 0 | APRS state; TX phase or named fault / view |
-| 1 | APRS STATUS / BACK TO EXIT / binding and visibility marker |
+| 1 | `APRS MENU / BACK: STATUS` binding marker on every APRS page (never drawn) |
 | 2 | GPS FIX + locator, or GPS WAIT; RX state / view |
 | 3 | Local TX count and last age; skip count if it fits / view |
 | 4 | NEXT seconds or PEND reason + age / view |
 | 5 | RX count/overruns and newest callsign when it fits / view |
-| 6 | QUICK: ARM TX or QUICK: DISARM TX / binding |
+| 6 | fifth list row; help/footer on editor and detail pages |
 
-Shared content rows map to 0,2,3,4,5. Composition runs stock status/RX page,
-then dashboard, then command binding. Preserve CPU-M signature recognition
+The table is the Status details (dashboard) page; lists use rows 0 and 2..6.
+Composition runs stock status/RX page, then dashboard, then the APRS page. Preserve CPU-M signature recognition
 before APRS text overwrites it; preserve header/page ownership boundaries.
 Counters mean local completions; source callsign is newest CRC-good frame,
 not a deduplicated station table. RX slots have no timestamp: do not invent age.
@@ -114,10 +126,10 @@ Boundaries: [HEAD-UI](HEAD-UI.md).
 
 ## Last Heard
 
-Menu → Last Heard lists 12 source callsigns with SSID, newest first; a repeat
-source refreshes its entry and the oldest is evicted. QUICK opens details:
+The main list carries 12 source callsigns with SSID, newest first; a repeat
+source refreshes its entry and the oldest is evicted. OK opens details:
 age, packet length, count, AX.25 payload preview, and great-circle distance
-(km) with true bearing and compass direction when both positions are known.
+(miles or km) with true bearing and compass direction when both positions are known.
 Unambiguous compressed and uncompressed positions are parsed, including
 timestamped reports; Mic-E, objects and ambiguous positions show no range.
 History is RAM-only and clears at reboot. Ages start when MAIN consumes the
@@ -192,13 +204,15 @@ else leaves the stock screen. Two lists exist:
   configured APRS band is within ±200 Hz of 144.390. It covers that band's
   half (A: x 0–158, B: x 160–319) between y 19 and 107. Untuned on home clears
   it; off home MAIN never writes the region.
-- **Panel** (`ADL_SCREEN_PANEL`): our tagged Version page. It reproduces the
-  1.25 head painter exactly; all six page kinds are pixel-identical in
-  `tools/headsim/adl_drill.py`.
+- **Panel** (`ADL_SCREEN_PANEL`): our tagged Version page. Editor and detail
+  pages reproduce the 1.25 head painter pixel for pixel; lists use five 17 px
+  rows (1.63) and About is its own layout. `tools/headsim/adl_drill.py` checks
+  both, plus a stock rail and stock fallback for a corrupt record.
 
-Events: a new station inverts the half for 2.5 s. Any frame with our
+Events: a new station puts a bar behind its callsign for 2.5 s (1.62; the
+whole half inverted before and was distracting while driving). Any frame with our
 call/SSID as source is ours (we never hear ourselves while keyed): it is not
-added to Last Heard and shows "Beacon heard" inverted for 3 s, naming the
+added to Last Heard and shows a "Beacon heard" card with an inverted title for 3 s, naming the
 last path entry with the H bit that is not a WIDEn/RELAY/TRACE-style alias,
 or "repeated on the air" for an untraced path. A due beacon held on band
 focus shows an inverted "Select B to send 4m" bar; a wrong frequency on the
@@ -216,6 +230,8 @@ Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 
 Limits: receive is band A only (AN11); with the APRS band on B the side shows
 but hears nothing until AN0 receive is brought up. Beacons still need the
-APRS band focused. Heard counts are the 12-entry Last Heard. Range is km.
+APRS band focused. Heard counts are the 12-entry Last Heard. Distance
+follows our Settings, not the stock Altitude/Distance unit (its RAM byte is
+not located yet).
 No liveness signal: if MAIN's service stops on home, the head keeps the last
 list. Hardware has not run any of this; see STATUS for the morning checks.

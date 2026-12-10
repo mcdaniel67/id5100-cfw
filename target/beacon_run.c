@@ -280,7 +280,7 @@ static int pending_ready(uint32_t now)
         t->pending_since_ms = now;
     }
     hz = operating_hz();
-    if (band()!=aprs_settings_active()->band)
+    if (band()!=aprs_pref_band(aprs_settings_active()))
         reason = WAIT_BAND;
     else if (!hz || (hz > RUN_APRS_HZ ? hz - RUN_APRS_HZ : RUN_APRS_HZ - hz) > RUN_FREQ_TOL_HZ)
         reason = WAIT_FREQUENCY;
@@ -557,7 +557,7 @@ void aprs_run_step(void)
         }
         {
         uint32_t hz = operating_hz();
-        if (!idle_ok() || !aprs_settings_tx_ok() || band()!=aprs_settings_active()->band || channel_busy() || !hz ||
+        if (!idle_ok() || !aprs_settings_tx_ok() || band()!=aprs_pref_band(aprs_settings_active()) || channel_busy() || !hz ||
             (hz > RUN_APRS_HZ ? hz - RUN_APRS_HZ : RUN_APRS_HZ - hz) > RUN_FREQ_TOL_HZ) {
             SLOT->magic = 0;
             r->flags &= (uint16_t)~(BEACON_CLEAR | BEACON_READY);

@@ -7,7 +7,7 @@ void aprs_preferences_default(struct aprs_preferences *p)
 { aprs_config_default(&p->packet);p->band=0;p->interval_s=180; }
 int aprs_preferences_valid(const struct aprs_preferences *p)
 {
-    return p->band<=1 && p->interval_s>=APRS_PREFS_MIN_INTERVAL &&
+    return !(p->band & ~(APRS_PREF_TX_B|APRS_PREF_KM)) && p->interval_s>=APRS_PREFS_MIN_INTERVAL &&
         p->interval_s<=APRS_PREFS_MAX_INTERVAL && !p->packet.no_fix_manual &&
         p->packet.destination.ssid==0 &&
         aprs_config_valid(&p->packet);
@@ -27,7 +27,8 @@ void aprs_preferences_encode(uint8_t out[APRS_RECORD_BYTES], const struct aprs_p
     for(i=0;i<APRS_RECORD_BYTES;++i) out[i]=0;
     be32(out,0x41505331u);be16(out+4,1);be16(out+6,APRS_RECORD_BYTES);be32(out+8,seq);
     for(i=0;i<sizeof p->packet;++i) out[12+i]=((const uint8_t *)&p->packet)[i];
-    out[73]=p->band;be16(out+74,p->interval_s);
+    /* Byte 76 (km) is new; older builds ignore it and keep miles. */
+    out[73]=(uint8_t)aprs_pref_band(p);be16(out+74,p->interval_s);out[76]=(uint8_t)aprs_pref_km(p);
     be16(out+116,aprs_crc16(out,116));
     be32(out+120,0x444f4e45u);be32(out+124,seq); /* committed in final 8-byte write */
 }
@@ -38,7 +39,8 @@ int aprs_preferences_decode(const uint8_t in[APRS_RECORD_BYTES], struct aprs_pre
        u32(in+120)!=0x444f4e45u || u32(in+124)!=u32(in+8) ||
        u16(in+116)!=aprs_crc16(in,116) || in[118] || in[119]) return 0;
     for(i=0;i<sizeof p->packet;++i) ((uint8_t *)&p->packet)[i]=in[12+i];
-    p->band=in[73];p->interval_s=(uint16_t)u16(in+74);*seq=u32(in+8);
+    if(in[73]>1u || in[76]>1u) return 0;
+    p->band=(uint8_t)(in[73] | (in[76]?APRS_PREF_KM:0u));p->interval_s=(uint16_t)u16(in+74);*seq=u32(in+8);
     return aprs_preferences_valid(p);
 }
 typedef char packet_wire_size[(sizeof(struct aprs_config)==61u)?1:-1];

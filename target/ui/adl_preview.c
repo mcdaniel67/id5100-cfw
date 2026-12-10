@@ -66,36 +66,60 @@ static int panels(const char *dir)
     aprs_preferences_default(&p);
     heard(&h);
 
-    aprs_editor_init(&e); e.page = EDITOR_ACTIONS; e.selected = ACTION_HEARD;
-    memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 1, 1, page);
-    tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-menu.blk", block);
+    {
+        /* The main list as aprs_target.c main_rows() lays it out. */
+        static const char *const calls[] = {"K7ABC-9", "W7ACC-10", "KF7XYZ-7"};
+        static const unsigned ranges[] = {76, 126, 19}, bearings[] = {44, 225, 90}, ages[] = {59, 120, 360};
+        struct aprs_view_station st;
+        char line[PAGE_COLS + 1];
+        unsigned r, c;
+        memset(page, ' ', sizeof page);
+        aprs_editor_row(page, 0, "ARMED A  NEXT 2:15");
+        aprs_editor_row(page, 1, "APRS MENU / BACK: STATUS");
+        aprs_editor_row(page, 2, "  Beacon now");
+        aprs_editor_row(page, 3, "> Auto TX: ON");
+        for (r = 0; r < 3; ++r) {
+            memset(&st, 0, sizeof st);
+            strcpy(st.call, calls[r]); st.age_s = ages[r]; st.has_range = 1;
+            st.range_tenths = (uint16_t)ranges[r]; st.bearing_deg = (uint16_t)bearings[r];
+            for (c = 0; c < PAGE_COLS; ++c) line[c] = ' ';
+            line[PAGE_COLS] = 0;
+            aprs_view_station_row(line + 2, &st);
+            aprs_editor_row(page, r + 4u, line);
+        }
+        tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-main.blk", block);
+    }
 
     aprs_editor_init(&e); e.page = EDITOR_SETTINGS; e.selected = 5;
     memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 1, page);
     tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-setup.blk", block);
+
+    e.selected = FIELD_UNITS;
+    memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 0x81, page);
+    tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-setup-units.blk", block);
 
     aprs_editor_init(&e); e.page = EDITOR_VALUE; e.field = 0; e.cursor = 2;
     memcpy(e.text, "NI7O                    ", 24); e.text[24] = 0;
     memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 1, page);
     tag(page, PANEL_EDITOR, PANEL_APPLY); panel_block(block, page); bad |= save(dir, "panel-editor.blk", block);
 
-    aprs_editor_init(&e); e.page = EDITOR_HEARD; e.selected = 1;
-    memset(page, ' ', sizeof page); aprs_heard_render(&e, &h, 600000u, 0, page);
-    tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-heard.blk", block);
-
-    e.page = EDITOR_HEARD_DETAIL;
-    memset(page, ' ', sizeof page); aprs_heard_render(&e, &h, 600000u, 0, page);
+    aprs_editor_init(&e); e.page = EDITOR_HEARD_DETAIL;
+    memset(page, ' ', sizeof page); aprs_heard_render(&e, &h, 600000u, 0, 0, page);
     tag(page, PANEL_DETAIL, PANEL_NO_ACTION); panel_block(block, page); bad |= save(dir, "panel-detail.blk", block);
 
     {
-        static const char *const rows[7] = {
-            "ARMED A  NEXT 2:15", "", "GPS CN87ux     TX 4m ago", "K7ABC-9   59s  12.3km NE",
-            "W7ACC-10  2m   20.2km SW", "KF7XYZ-7  6m   3.1km E", "QUICK: DISARM TX"};
-        unsigned r;
+        struct adl_about about;
+        memset(&about, 0, sizeof about);
+        strcpy(about.call, "NI7O-9"); memcpy(about.main, "1.63", 4); memcpy(about.head, "1.26", 4);
+        about.heard = 7; about.sent = 3; about.uptime_s = 2u * 3600u + 13u * 60u; about.armed = 1;
         memset(page, ' ', sizeof page);
-        for (r = 0; r < 7; ++r) memcpy(page + PAGE_HDR + r * PAGE_COLS, rows[r], strlen(rows[r]));
-        tag(page, PANEL_DASHBOARD, PANEL_MENU); panel_block(block, page);
-        bad |= save(dir, "panel-monitor.blk", block);
+        tag(page, PANEL_DETAIL, PANEL_NO_ACTION);
+        memset(block, 0, BLOCK_SIZE);
+        block[5] = 2; block[0x55] = 0x1d;
+        memcpy(block + ADL_PAGE_OFFSET, page, PAGE_BYTES);
+        if (!adl_about(&about, block + ADL_OFFSET)) { fprintf(stderr, "about overflow\n"); bad = 1; }
+        block[0x440] = 1;
+        bad |= save(dir, "panel-about.blk", block);
     }
     return bad;
 }
@@ -106,7 +130,7 @@ static void station(struct aprs_view_station *s, const char *call, uint32_t age,
     strcpy(s->call, call);
     s->age_s = age;
     s->has_range = range != 0;
-    s->range_tenths_km = (uint16_t)range;
+    s->range_tenths = (uint16_t)range;
     s->bearing_deg = (uint16_t)bearing;
 }
 

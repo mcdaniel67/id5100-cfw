@@ -72,8 +72,8 @@ static void open_view(void)
     aprs_ui_tick(); assert(pushes == 1 && STATE->owned && STATE->opens == 1);
     assert(STATE->open_depth == 1 && !STATE->suspended);
     release(); aprs_ui_page(aprs_ui_test_ram+0xd1c);
-    for (unsigned i = 0; i < PAGE_COLS; ++i)
-        assert(aprs_ui_test_ram[0xd1cu + PAGE_HDR + PAGE_COLS + i] == ' ');
+    assert(!memcmp(aprs_ui_test_ram + 0xd1cu + PAGE_HDR + PAGE_COLS, "APRS MENU / BACK: STATUS", 24));
+    assert(EDITOR->page == EDITOR_STATUS && EDITOR->selected == MAIN_AUTO); /* never on Beacon now */
 }
 static int page_row(unsigned row, const char *text)
 {
@@ -96,11 +96,12 @@ static void test_monitor(void)
     dashboard_in.rx_state = 1; dashboard_in.now_ms = 50000; dashboard_in.next_ms = 80000;
     w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 50000);
     aprs_ui_page(page);
-    assert(page_row(0, "ARMED A  NEXT 30s") && page_row(3, "No stations heard yet"));
-    assert(page_row(6, "QUICK: DISARM TX")); /* binding row stays authoritative */
+    /* Main list: status title, Beacon now, Auto TX, Settings, Status; no help row. */
+    assert(page_row(0, "ARMED A  NEXT 30s") && page_row(2, "  Beacon now") && page_row(3, "> Auto TX: ON"));
+    assert(page_row(4, "  Settings") && page_row(5, "  Status details") && page_row(6, "                          "));
+    assert(EDITOR->displayed_auto == 'D' && details_visible());
     w32(armed, 0); aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_FAULT;
-    aprs_ui_page(page); assert(page_row(6, "QUICK: CLEAR FAULT + ARM") && STATE->displayed_command == 'A');
-    assert(details_visible());
+    aprs_ui_page(page); assert(page_row(3, "> Clear fault + Auto TX") && EDITOR->displayed_auto == 'A');
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A'); /* press clears + arms */
     aprs_ui_test_ram[0x1c3f8] = 0; release();
     aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)] = BEACON_PHASE_IDLE;
@@ -109,23 +110,33 @@ static void test_monitor(void)
     strcpy(HEARD->entries[0].call, "K7ABC-9"); HEARD->entries[0].time_ms = 20000;
     strcpy(HEARD->entries[1].call, "NI7O"); HEARD->entries[1].time_ms = 0;
     aprs_ui_page(page);
-    assert(page_row(3, "K7ABC-9   30s ") && page_row(4, "NI7O      50s "));
-    assert(page_row(5, "                          ")); /* no GPS: no invented range */
+    assert(page_row(3, "> Auto TX: ON") && page_row(4, "  K7ABC-9   30s ") && page_row(5, "  NI7O      50s "));
+    assert(page_row(6, "  Settings")); /* no GPS: no invented range */
     aprs_settings_state()->active.band = 1;
     aprs_ui_page(page); assert(page_row(0, "ARMED B  NEXT 30s"));
+    /* A station opens its detail; BACK returns to the same row. */
+    key(0x1d, 7); assert(!aprs_ui_action(0x21) && EDITOR->selected == MAIN_STATIONS); release();
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_HEARD_DETAIL); release();
+    aprs_ui_page(page); assert(page_row(0, "K7ABC-9") && !aprs_ui_test_ram[0x1c3f8]);
+    key(0x1d, 8); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_STATUS && EDITOR->selected == MAIN_STATIONS);
+    release();
+    /* A new station keeps the highlight on the same entry. */
+    memmove(&HEARD->entries[1], &HEARD->entries[0], 2 * sizeof HEARD->entries[0]); HEARD->count = 3;
+    strcpy(HEARD->entries[0].call, "W7NEW"); aprs_ui_page(page);
+    assert(EDITOR->selected == MAIN_STATIONS + 1 && page_row(5, "> K7ABC-9"));
     /* Status details leaves the dashboard counters and owns only rows 1 and 6. */
     memcpy(page + PAGE_HDR, "DASHBOARD ROW 0", 15);
     EDITOR->page = EDITOR_DETAILS; aprs_ui_page(page);
     assert(page_row(0, "DASHBOARD ROW 0") && page_row(1, "APRS MENU / BACK: STATUS"));
-    assert(page_row(6, "BACK: MENU") && !STATE->displayed_command && details_visible());
+    assert(page_row(6, "                          ") && details_visible());
     key(0x1d, 8); assert(!aprs_ui_action(0x21));
-    assert(EDITOR->page == EDITOR_ACTIONS && EDITOR->selected == ACTION_DETAILS);
+    assert(EDITOR->page == EDITOR_STATUS && EDITOR->selected == MAIN_STATUS(EDITOR));
     release();
-    /* Home badge: band while armed; '!' only while radio setup holds a due beacon. */
+    /* Home key label: plain APRS; '!' only while radio setup holds a due beacon. */
     screen(0, 0); release(); assert(!STATE->owned);
     aprs_settings_state()->active.band = 0;
-    w32(armed, 1); aprs_ui_tick(); assert(badge_mark == 'A');
-    w16(flags, BEACON_PENDING); w16(wait, WAIT_CHANNEL); aprs_ui_tick(); assert(badge_mark == 'A');
+    w32(armed, 1); aprs_ui_tick(); assert(badge_mark == ' ');
+    w16(flags, BEACON_PENDING); w16(wait, WAIT_CHANNEL); aprs_ui_tick(); assert(badge_mark == ' ');
     w16(wait, WAIT_BAND); aprs_ui_tick(); assert(badge_mark == '!');
     w16(wait, WAIT_FREQUENCY); aprs_ui_tick(); assert(badge_mark == '!');
     w32(armed, 0); aprs_ui_tick(); assert(badge_mark == ' '); /* stale pending, disarmed */
@@ -228,10 +239,25 @@ static void test_side(void)
     memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
     page[0] = 9; page[1] = 85;
     aprs_ui_page(page);
-    assert(ui_panel_action(page) == PANEL_MENU);     /* 1.26 heads keep the panel actions */
+    assert(ui_panel_action(page) == PANEL_SELECT);   /* 1.26 heads keep the panel actions */
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL);
     screen(0, 0); release(); assert(!STATE->owned);
-    screen(0x56, 1); aprs_ui_page(page); assert(rec[0] == 0);
+    /* The radio's own Version page (unowned) becomes About on a 1.26 head. */
+    memcpy(aprs_ui_test_ram + 0x480, "1.63-E00", 8);
+    screen(0x56, 1); aprs_ui_page(page);
+    assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL && ui_panel_kind(page) == PANEL_DETAIL &&
+           !ui_panel_action(page) && !STATE->owned);
+    {
+        unsigned found = 0, i;
+        for (i = ADL_HEADER; i + 13u < ADL_HEADER + rec[5]; ++i)
+            found |= !memcmp(rec + i, "MAIN 1.63   HEAD 1.26", 21);
+        assert(found);
+    }
+    aprs_ui_test_ram[0x12423] = 0; aprs_ui_page(page);
+    assert(!(aprs_ui_test_ram[0x12423] & 1));          /* unchanged About is not resent */
+    memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);   /* older head: stock Version page */
+    aprs_ui_page(page); assert(rec[0] == 0 && ui_panel_kind(page) == PANEL_STOCK);
+    memcpy(aprs_ui_test_ram + 0x12038, "126000", 6);
     /* Back on home the side is composed again, replacing the panel list. */
     screen(0, 0); aprs_ui_test_ram[0xce9] = 3; w32(now, 2500); aprs_ui_tick();
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_HOME);
@@ -260,10 +286,7 @@ int main(void)
     reset(); open_view();
     title_page[0] = 9; title_page[1] = 85;
     aprs_ui_page(title_page);
-    assert(ui_panel_kind(title_page) == PANEL_DASHBOARD);
-    EDITOR->page = EDITOR_HEARD;
-    aprs_ui_page(title_page);
-    assert(ui_panel_kind(title_page) == PANEL_LIST);
+    assert(ui_panel_kind(title_page) == PANEL_LIST); /* no head identity yet: no on-screen OK */
     EDITOR->page = EDITOR_HEARD_DETAIL;
     aprs_ui_page(title_page);
     assert(ui_panel_kind(title_page) == PANEL_DETAIL);
@@ -288,18 +311,14 @@ int main(void)
     assert(aprs_ui_action(0x21) == mapped && EDITOR->page == EDITOR_STATUS);
     release();
     memcpy(aprs_ui_test_ram + 0x12038, "125000", 6);
-    aprs_ui_page(title_page);
-    assert(ui_panel_action(title_page) == PANEL_MENU);
-    key(0x1d, PANEL_CONFIRM_KEY);
-    assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_ACTIONS);
-    assert(!aprs_ui_test_ram[0x1c3f8]); /* Menu cannot arm or send a beacon. */
-    release();
-    EDITOR->selected = ACTION_SETUP;
+    EDITOR->selected = (uint8_t)MAIN_SETTINGS(EDITOR);
     aprs_ui_page(title_page);
     assert(ui_panel_action(title_page) == PANEL_SELECT);
     key(0x1d, PANEL_CONFIRM_KEY);
     assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS);
+    assert(!aprs_ui_test_ram[0x1c3f8]); /* Settings cannot arm or send a beacon. */
     aprs_ui_page(title_page);
+    assert(ui_panel_action(title_page) == PANEL_SELECT);
     assert(!aprs_ui_action(0x22) && EDITOR->page == EDITOR_SETTINGS);
     release();
     EDITOR->selected = 10;
@@ -320,7 +339,7 @@ int main(void)
     release();
     /* The action shown is authoritative: host disarm cannot turn DISARM into ARM. */
     w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed), 1);
-    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(STATE->displayed_command == 'D');
+    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(EDITOR->displayed_auto == 'D');
     w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed), 0);
     key(0x1d, 4); assert(!aprs_ui_action(0x21));
     assert(aprs_ui_test_ram[0x1c3f8] == 'D');
@@ -351,7 +370,7 @@ int main(void)
     /* The overlay pops back to our page: resume without re-opening anything. */
     screen(0x56, 1); release();
     assert(STATE->owned && !STATE->suspended && STATE->resumes == 1 && pushes == 1 && STATE->opens == 1);
-    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(STATE->displayed_command == 'A');
+    aprs_ui_page(aprs_ui_test_ram+0xd1c); assert(EDITOR->displayed_auto == 'A');
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8] == 'A');
     aprs_ui_test_ram[0x1c3f8] = 0; release();
     /* A screen replaced in place (same depth) is a real leave, not an overlay. */
@@ -408,19 +427,19 @@ int main(void)
     release(); key(0x1d, 4);
     aprs_ui_test_ram[0xd1c + PAGE_HDR + PAGE_COLS] = 'C';
     assert(!aprs_ui_action(0x21) && !aprs_ui_test_ram[0x1c3f8]); /* paint pending */
-    /* MENU opens actions without arming; Beacon Now is a distinct N command. */
-    reset();open_view();key(0x1d,1);assert(!aprs_ui_action(0x21));
-    assert(EDITOR->page==EDITOR_ACTIONS && !aprs_ui_test_ram[0x1c3f8]);
+    /* Beacon Now is a distinct N command one row above Auto TX. */
+    reset();open_view();key(0x1d,6);assert(!aprs_ui_action(0x21) && EDITOR->selected==MAIN_SEND);
+    assert(!aprs_ui_test_ram[0x1c3f8]);
     release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);
     assert(!aprs_ui_action(0x21) && aprs_ui_test_ram[0x1c3f8]=='N');
     assert(EDITOR->page==EDITOR_STATUS && !aprs_ui_test_ram[BEACON_STATUS_ADDR+11]);
     aprs_ui_test_ram[0x1c3f8]=0;
     assert(!aprs_ui_action(0x22) && !aprs_ui_test_ram[0x1c3f8]);
-    release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,1);aprs_ui_action(0x21);
-    release();aprs_ui_test_ram[0x12049]=ACTION_SETUP;aprs_ui_tick();assert(EDITOR->selected==ACTION_SETUP);
-    aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
-    assert(EDITOR->page==EDITOR_SETTINGS);
-    EDITOR->selected=12;aprs_settings_state()->draft.interval_s=420;
+    /* MENU goes straight to Settings without arming. */
+    release();aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,1);aprs_ui_action(0x21);release();
+    assert(EDITOR->page==EDITOR_SETTINGS && !aprs_ui_test_ram[0x1c3f8]);
+    aprs_ui_test_ram[0x12049]=FIELD_APPLY;aprs_ui_tick();assert(EDITOR->selected==FIELD_APPLY);
+    EDITOR->selected=FIELD_APPLY;aprs_settings_state()->draft.interval_s=420;
     w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed),1);
     aprs_ui_page(aprs_ui_test_ram+0xd1c);key(0x1d,4);aprs_ui_action(0x21);release();
     assert(aprs_settings_state()->active.interval_s==180); /* armed draft cannot apply */

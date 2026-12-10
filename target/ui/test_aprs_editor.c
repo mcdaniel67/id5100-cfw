@@ -112,32 +112,47 @@ int main(void)
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
     unsigned i;test_station_range();test_heard();test_own();aprs_editor_init(&s);aprs_preferences_default(&p);
-    assert(aprs_editor_key(&s,EDITOR_MENU,&p)==EDITOR_NONE&&s.page==EDITOR_ACTIONS);
-    aprs_editor_render(&s,&p,0,0,b.page);
-    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SEND); /* no automatic arm */
-    aprs_editor_dial(&s,0,1,&p);aprs_editor_render(&s,&p,0,0,b.page);
-    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM);
-    aprs_editor_render(&s,&p,1,0,b.page);assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
-    aprs_editor_render(&s,&p,3,0,b.page);assert(!memcmp(b.page+PAGE_HDR+PAGE_COLS*3,"> Clear fault + ARM",19));
+    /* Main list: Beacon now, Auto TX, two stations, Settings, Status. */
+    s.heard_count=2;
+    assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SEND); /* row 0: never an automatic arm */
+    assert(aprs_editor_key(&s,EDITOR_BACK,&p)==EDITOR_NONE&&s.page==EDITOR_STATUS); /* BACK is stock's */
+    aprs_editor_dial(&s,0,1,&p);assert(s.selected==MAIN_AUTO);
+    s.displayed_auto=0;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE); /* no label, no command */
+    assert(!strcmp(aprs_editor_auto_label(&s,0),"Auto TX: OFF"));assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM);
+    assert(!strcmp(aprs_editor_auto_label(&s,1),"Auto TX: ON"));assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
+    (void)aprs_editor_auto_label(&s,2);assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_DISARM);
+    (void)aprs_editor_auto_label(&s,3);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_ARM); /* a faulted runner is re-armed, not disarmed */
-    aprs_editor_render(&s,&p,1,0,b.page);
-    /* Menu order: send, auto, Last Heard, Status details, Setup, Back. */
-    s.selected=ACTION_HEARD;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_HEARD);
-    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_ACTIONS&&s.selected==ACTION_HEARD);
-    s.selected=ACTION_DETAILS;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_DETAILS);
+    s.selected=MAIN_STATIONS+1;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_HEARD_DETAIL);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_STATIONS+1);
+    s.selected=(uint8_t)MAIN_STATUS(&s);aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_DETAILS);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE&&s.page==EDITOR_DETAILS);
-    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_ACTIONS&&s.selected==ACTION_DETAILS);
-    s.selected=ACTION_BACK;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_STATUS);
-    aprs_editor_key(&s,EDITOR_MENU,&p);aprs_editor_dial(&s,0,-1,&p);assert(s.selected==ACTION_BACK);
-    s.selected=ACTION_SETUP;aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_STATUS(&s));
+    aprs_editor_dial(&s,0,1,&p);assert(s.selected==0); /* wraps to Beacon now */
+    aprs_editor_dial(&s,0,-1,&p);assert(s.selected==MAIN_STATUS(&s));
+    s.selected=(uint8_t)MAIN_SETTINGS(&s);aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(s.page==EDITOR_STATUS&&s.selected==MAIN_SETTINGS(&s));
+    aprs_editor_key(&s,EDITOR_MENU,&p);assert(s.page==EDITOR_SETTINGS&&s.selected==0); /* MENU: settings */
+    /* Settings: five rows, no help row, title says unsaved edits. */
+    aprs_editor_render(&s,&p,0,0x80u,b.page);
+    assert(!memcmp(b.page+PAGE_HDR,"SETTINGS   unsaved edits",24));
+    assert(!memcmp(b.page+PAGE_HDR+PAGE_COLS*6,"  Comment",9));
+    s.selected=FIELD_UNITS;aprs_editor_render(&s,&p,0,0,b.page);
+    assert(!memcmp(b.page+PAGE_HDR,"SETTINGS ",9)&&!memcmp(b.page+PAGE_HDR+PAGE_COLS*4,"> Distance    miles",19));
+    aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);assert(aprs_pref_km(&p)&&!aprs_pref_band(&p));
+    aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
+    s.selected=11;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,-1,&p);assert(aprs_pref_km(&p)&&aprs_pref_band(&p));
+    aprs_editor_key(&s,EDITOR_BACK,&p);assert(aprs_pref_km(&p)&&!aprs_pref_band(&p)); /* cancel keeps units */
+    p.band=0;
     s.selected=10;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);assert(p.interval_s==210);
     aprs_editor_key(&s,EDITOR_BACK,&p);assert(p.interval_s==180&&s.page==EDITOR_SETTINGS);
     s.selected=0;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);
     aprs_editor_key(&s,EDITOR_MENU,&p);assert(p.packet.source.call[0]=='O'); /* edit buffer committed */
     s.selected=1;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,16,&p);assert(p.packet.source.ssid==9);
     aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
-    s.selected=13;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SAVE);
-    s.selected=14;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_REVERT);
+    s.selected=FIELD_APPLY;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_APPLY);
+    s.selected=FIELD_SAVE;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SAVE);
+    s.selected=FIELD_CANCEL;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_REVERT&&s.page==EDITOR_STATUS);
     for(i=0;i<10000;++i){
         if(i%13==0)aprs_editor_key(&s,EDITOR_MENU,&p);
         else if(i%7==0)aprs_editor_key(&s,EDITOR_QUICK,&p);
@@ -145,5 +160,5 @@ int main(void)
         aprs_editor_render(&s,&p,i%3,0,b.page);
         assert(b.before==0x12345678&&b.after==0x87654321);
     }
-    puts("APRS editor: explicit actions, draft edit/cancel, bounds, controls and fixed-page guards passed");return 0;
+    puts("APRS editor: main list, displayed Auto TX, settings rows and units, draft edit/cancel, bounds and fixed-page guards passed");return 0;
 }

@@ -2,6 +2,7 @@
 #include "../platform/plat.h"
 static void row(uint8_t *b,unsigned n,const char *s)
 { unsigned i=0;while(*s && i<PAGE_COLS)b[PAGE_HDR+n*PAGE_COLS+i++]=(uint8_t)*s++;while(i<PAGE_COLS)b[PAGE_HDR+n*PAGE_COLS+i++]=' '; }
+void aprs_editor_row(uint8_t *b,unsigned n,const char *s){row(b,n,s);}
 static unsigned add(char *b,unsigned n,const char *s)
 {while(*s && n<26)b[n++]=*s++;b[n]=0;return n;}
 static unsigned num(char *b,unsigned n,uint32_t v)
@@ -26,7 +27,7 @@ static char *field_text(struct aprs_preferences *p,unsigned f,unsigned *length)
 #else
 #define SAVE_LABEL "Apply RAM (no persistence)"
 #endif
-static const char *const fields[]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval seconds","TX band (RX stays A)","Apply RAM only",SAVE_LABEL,"Cancel edits"};
+static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","TX band","Distance","Apply RAM only",SAVE_LABEL,"Cancel edits"};
 static void value(char *b,unsigned f,const struct aprs_preferences *p)
 {
     unsigned n=0;b[0]=0;
@@ -42,7 +43,8 @@ static void value(char *b,unsigned f,const struct aprs_preferences *p)
     case 8:add(b,0,p->packet.path[1].call);break;
     case 9:num(b,0,p->packet.path[1].ssid);break;
     case 10:n=num(b,0,p->interval_s);add(b,n,"s");break;
-    case 11:add(b,0,p->band?"B":"A");break;
+    case 11:add(b,0,aprs_pref_band(p)?"B (RX stays A)":"A");break;
+    case FIELD_UNITS:add(b,0,aprs_pref_km(p)?"km":"miles");break;
     default:break;
     }
 }
@@ -50,17 +52,24 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
 {
     unsigned i,length;char *text;
     s->notice[0]=0;
-    if(s->page==EDITOR_STATUS){if(key==EDITOR_MENU){s->page=EDITOR_ACTIONS;s->selected=0;}return EDITOR_NONE;}
-    if(s->page==EDITOR_DETAILS){
-        if(key==EDITOR_BACK || key==EDITOR_MENU){s->page=EDITOR_ACTIONS;s->selected=ACTION_DETAILS;}
+    if(s->page==EDITOR_ACTIONS || s->page==EDITOR_HEARD){s->page=EDITOR_STATUS;s->selected=0;}
+    if(s->page==EDITOR_STATUS){
+        /* BACK on the main list is stock's: it leaves APRS. */
+        if(key==EDITOR_MENU){s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;}
+        if(key!=EDITOR_QUICK)return EDITOR_NONE;
+        if(s->selected==MAIN_SEND)return EDITOR_SEND;
+        /* Act on the label the operator saw, never a fresh toggle. */
+        if(s->selected==MAIN_AUTO)return s->displayed_auto=='D'?EDITOR_DISARM:s->displayed_auto=='A'?EDITOR_ARM:EDITOR_NONE;
+        if(s->selected==MAIN_SETTINGS(s)){s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;}
+        if(s->selected==MAIN_STATUS(s)){s->page=EDITOR_DETAILS;return EDITOR_NONE;}
+        if(s->selected<MAIN_SETTINGS(s))s->page=EDITOR_HEARD_DETAIL; /* caller snapshots the entry */
         return EDITOR_NONE;
     }
-    if(s->page==EDITOR_HEARD || s->page==EDITOR_HEARD_DETAIL){
+    if(s->page==EDITOR_DETAILS || s->page==EDITOR_HEARD_DETAIL){
         if(key==EDITOR_BACK || key==EDITOR_MENU){
-            if(s->page==EDITOR_HEARD_DETAIL)s->page=EDITOR_HEARD;
-            else{s->page=EDITOR_ACTIONS;s->selected=ACTION_HEARD;}
-        }else if(key==EDITOR_QUICK && s->page==EDITOR_HEARD && s->heard_count)
-            s->page=EDITOR_HEARD_DETAIL;
+            if(s->page==EDITOR_DETAILS)s->selected=(uint8_t)MAIN_STATUS(s);
+            s->page=EDITOR_STATUS;
+        }
         return EDITOR_NONE;
     }
     if(key==EDITOR_BACK || key==EDITOR_MENU){
@@ -72,25 +81,14 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
                 text[length]=0;
             }
             s->page=EDITOR_SETTINGS;s->selected=s->field;
-        }else if(s->page==EDITOR_SETTINGS){s->page=EDITOR_ACTIONS;s->selected=ACTION_SETUP;}
-        else s->page=EDITOR_STATUS;
+        }else{s->page=EDITOR_STATUS;s->selected=(uint8_t)MAIN_SETTINGS(s);}
         return EDITOR_NONE;
     }
     if(key!=EDITOR_QUICK)return EDITOR_NONE;
-    if(s->page==EDITOR_ACTIONS){
-        switch(s->selected){
-        case ACTION_SEND:return EDITOR_SEND;
-        case ACTION_AUTO:return s->displayed_auto=='D'?EDITOR_DISARM:EDITOR_ARM;
-        case ACTION_HEARD:s->page=EDITOR_HEARD;s->selected=0;return EDITOR_NONE;
-        case ACTION_DETAILS:s->page=EDITOR_DETAILS;return EDITOR_NONE;
-        case ACTION_SETUP:s->page=EDITOR_SETTINGS;s->selected=0;return EDITOR_NONE;
-        default:s->page=EDITOR_STATUS;return EDITOR_NONE;
-        }
-    }
     if(s->page==EDITOR_SETTINGS){
-        if(s->selected==12)return EDITOR_APPLY;
-        if(s->selected==13)return EDITOR_SAVE;
-        if(s->selected==14){s->page=EDITOR_ACTIONS;s->selected=ACTION_SETUP;return EDITOR_REVERT;}
+        if(s->selected==FIELD_APPLY)return EDITOR_APPLY;
+        if(s->selected==FIELD_SAVE)return EDITOR_SAVE;
+        if(s->selected==FIELD_CANCEL){s->page=EDITOR_STATUS;s->selected=(uint8_t)MAIN_SETTINGS(s);return EDITOR_REVERT;}
         s->field=s->selected;s->before=*p;s->cursor=0;
         text=field_text(p,s->field,&length);
         for(i=0;i<24;++i)s->text[i]=' ';
@@ -110,11 +108,9 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     if(delta< -16)delta= -16;
     if(!delta)return;
     s->notice[0]=0;
-    if(s->page==EDITOR_ACTIONS || s->page==EDITOR_SETTINGS){
-        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_ACTIONS?ACTION_COUNT:15);return;
+    if(s->page==EDITOR_STATUS || s->page==EDITOR_SETTINGS){
+        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_STATUS?MAIN_COUNT(s):FIELD_COUNT);return;
     }
-    if(s->page==EDITOR_HEARD && s->heard_count)
-        s->selected=(uint8_t)wrap(s->selected,delta,s->heard_count);
     if(s->page!=EDITOR_VALUE)return;
     text=field_text(p,s->field,&length);(void)text;
     if(length){
@@ -135,36 +131,40 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     case 7:p->packet.path[0].ssid=(uint8_t)wrap(p->packet.path[0].ssid,delta,16);break;
     case 9:p->packet.path[1].ssid=(uint8_t)wrap(p->packet.path[1].ssid,delta,16);break;
     case 10:{int v=(int)p->interval_s+delta*30;if(v<60)v=60;if(v>3600)v=3600;p->interval_s=(uint16_t)v;break;}
-    case 11:p->band=(uint8_t)wrap(p->band,delta,2);break;
+    case 11:p->band^=(uint8_t)(delta&1?APRS_PREF_TX_B:0u);break;
+    case FIELD_UNITS:p->band^=(uint8_t)(delta&1?APRS_PREF_KM:0u);break;
     default:break;
     }
+}
+const char *aprs_editor_auto_label(struct aprs_editor *s,unsigned armed)
+{
+    /* The label decides what OK does (see MAIN_AUTO): 'D' stops, 'A' arms. */
+    s->displayed_auto=armed==1||armed==2?'D':'A';
+    return armed==3?"Clear fault + Auto TX":armed==2?"Cancel pending beacon":armed?"Auto TX: ON":"Auto TX: OFF";
 }
 void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,unsigned armed,unsigned status,uint8_t *b)
 {
     unsigned i,n,start,dirty=status&0x80u;char linebuf[27],v[27];
-    status&=0x7fu;
-    /* Caller renders only while it owns the qualified Version text page. */
+    status&=0x7fu;(void)armed;
+    /* Caller renders only while it owns the qualified Version text page.
+     * Row 1 is the transport's binding marker; the panel never draws it. */
     for(i=0;i<PAGE_LINES;++i)row(b,i,"");
     row(b,1,"APRS MENU / BACK: STATUS");
-    if(s->page==EDITOR_ACTIONS){
-        const char *items[ACTION_COUNT]={"Beacon now",armed==3?"Clear fault + ARM":armed==2?"Cancel pending beacon":armed?"DISARM automatic TX":"ARM automatic TX","Last Heard","Status details","Station setup","Back to monitor"};
-        row(b,0,"APRS MENU");s->displayed_auto=armed==1||armed==2?'D':'A';start=s->selected/4u*4u;
-        for(i=0;i<4&&start+i<ACTION_COUNT;++i){n=add(linebuf,0,start+i==s->selected?"> ":"  ");add(linebuf,n,items[start+i]);row(b,i+2,linebuf);}
-        row(b,6,"QUICK: SELECT MENU: MONITOR");
-    }else if(s->page==EDITOR_SETTINGS){
-        row(b,0,status==3?"APRS SETUP / SAVING":status==1&&!dirty?"APRS SETUP / SAVED":status==2&&!dirty?"APRS SETUP / RAM ONLY":"APRS SETUP (DRAFT)");start=s->selected/4u*4u;
-        for(i=0;i<4&&start+i<15;++i){
+    if(s->page==EDITOR_SETTINGS){
+        row(b,0,s->notice[0]?s->notice:status==3?"SETTINGS   saving...":dirty?"SETTINGS   unsaved edits":
+            status==2?"SETTINGS   RAM only":"SETTINGS");
+        start=s->selected-s->selected%EDITOR_LIST_ROWS;
+        for(i=0;i<EDITOR_LIST_ROWS&&start+i<FIELD_COUNT;++i){
             n=add(linebuf,0,start+i==s->selected?"> ":"  ");
             n=add(linebuf,n,fields[start+i]);value(v,start+i,p);
-            if(v[0]){n=add(linebuf,n,": ");add(linebuf,n,v);}row(b,i+2,linebuf);
+            if(v[0]){while(n<14u)linebuf[n++]=' ';linebuf[n]=0;add(linebuf,n,v);}row(b,i+2,linebuf);
         }
-        row(b,6,"QUICK: EDIT MENU: BACK");
-    }else{
-        row(b,0,fields[s->field]);field_text((struct aprs_preferences *)p,s->field,&n);
-        if(n){row(b,2,s->text);for(i=0;i<26;++i)linebuf[i]=i==s->cursor?'^':' ';linebuf[26]=0;row(b,3,linebuf);row(b,4,"LEFT cursor / RIGHT value");}
-        else{value(v,s->field,p);row(b,2,v);row(b,4,"Turn dial to change value");}
-        row(b,5,"MENU keeps / BACK cancels");row(b,6,"QUICK: NEXT / DONE");
+        return;
     }
+    row(b,0,fields[s->field]);field_text((struct aprs_preferences *)p,s->field,&n);
+    if(n){row(b,2,s->text);for(i=0;i<26;++i)linebuf[i]=i==s->cursor?'^':' ';linebuf[26]=0;row(b,3,linebuf);row(b,4,"LEFT cursor / RIGHT value");}
+    else{value(v,s->field,p);row(b,2,v);row(b,4,"Turn dial to change value");}
+    row(b,5,"MENU keeps / BACK cancels");row(b,6,"QUICK: NEXT / DONE");
     if(s->notice[0])row(b,5,s->notice);
 }
 
@@ -278,45 +278,32 @@ static unsigned heard_age(char *line, unsigned at, uint32_t seconds)
 }
 
 void aprs_heard_render(struct aprs_editor *editor, const struct aprs_heard *heard,
-                       uint32_t now, const struct aprs_coordinate *from, uint8_t *page)
+                       uint32_t now, const struct aprs_coordinate *from, unsigned km, uint8_t *page)
 {
-    unsigned i, start=editor->selected/4u*4u;
+    const struct aprs_heard_entry *entry=&heard->detail;
     char line[27];
+    unsigned i, n;
+    (void)editor;
     for(i=0;i<PAGE_LINES;++i)row(page,i,"");
-    row(page,0,"APRS LAST HEARD");
     row(page,1,"APRS MENU / BACK: STATUS");
-    if(!heard->count){row(page,2,"No stations heard");return;}
-    if(editor->page==EDITOR_HEARD_DETAIL){
-        const struct aprs_heard_entry *entry=&heard->detail;
-        unsigned n=add(line,0,entry->call);
-        add(line,num(line,add(line,n,"  "),entry->length)," B");
-        row(page,2,line);
-        n=add(line,heard_age(line,0,(now-entry->time_ms)/1000u)," ago  ");
-        add(line,num(line,n,entry->packets),entry->packets==1?" pkt":" pkts");
+    n=add(line,0,entry->call);
+    add(line,num(line,add(line,n,"  "),entry->length)," B");
+    row(page,0,line);
+    n=add(line,heard_age(line,0,(now-entry->time_ms)/1000u)," ago  ");
+    add(line,num(line,n,entry->packets),entry->packets==1?" pkt":" pkts");
+    row(page,2,line);
+    if(entry->has_position && from){
+        unsigned range, bearing;
+        aprs_geo_range(from,&entry->position,&range,&bearing);
+        range=aprs_view_distance(range,km);
+        n=add(line,num(line,0,range/10u),".");
+        n=add(line,num(line,n,range%10u),km?" km":" mi");
+        if(bearing<360u){
+            static const char *const compass[]={"N","NE","E","SE","S","SW","W","NW"};
+            n=add(line,num(line,add(line,n,"  "),bearing)," T ");
+            add(line,n,compass[((bearing+22u)/45u)%8u]);
+        }
         row(page,3,line);
-        if(entry->has_position && from){
-            unsigned range, bearing;
-            aprs_geo_range(from,&entry->position,&range,&bearing);
-            n=add(line,num(line,0,range/10u),".");
-            n=add(line,num(line,n,range%10u)," km");
-            if(bearing<360u){
-                static const char *const compass[]={"N","NE","E","SE","S","SW","W","NW"};
-                n=add(line,num(line,add(line,n,"  "),bearing)," T ");
-                add(line,n,compass[((bearing+22u)/45u)%8u]);
-            }
-            row(page,4,line);
-        }else row(page,4,entry->has_position?"GPS wait":"No packet position");
-        row(page,5,entry->packet);
-        row(page,6,"BACK: STATION LIST");
-        return;
-    }
-    for(i=0;i<4u && start+i<heard->count;++i){
-        const struct aprs_heard_entry *entry=&heard->entries[start+i];
-        unsigned n=add(line,0,start+i==editor->selected?"> ":"  ");
-        n=add(line,n,entry->call);
-        n=add(line,n,"  ");
-        heard_age(line,n,(now-entry->time_ms)/1000u);
-        row(page,i+2u,line);
-    }
-    row(page,6,"QUICK: DETAILS");
+    }else row(page,3,entry->has_position?"GPS wait":"No packet position");
+    row(page,4,entry->packet);
 }

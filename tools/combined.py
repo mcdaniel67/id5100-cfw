@@ -66,7 +66,7 @@ def main():
             cfg=dbg.peek(p,0x1c804,64)
             report["settings"]=dict(source=cfg[:7].split(b"\0")[0].decode("ascii","replace"),
                 ssid=cfg[7],comment=cfg[32:57].split(b"\0")[0].decode("ascii","replace"),
-                path_count=cfg[57],tx_band="B" if cfg[61] else "A",rx_band="A",
+                path_count=cfg[57],tx_band="B" if cfg[61]&1 else "A",rx_band="A",units="km" if cfg[61]&2 else "mi",
                 interval_s=int.from_bytes(cfg[62:64],"big"))
         if version in ("1.50-E00", "1.51-E00", "1.52-E00", "1.53-E00"):
             flash = dbg.peek(p, 0x1cbc0, 8)

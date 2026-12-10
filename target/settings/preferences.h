@@ -6,9 +6,16 @@
 #define APRS_PREFS_MAX_INTERVAL 3600u
 struct aprs_preferences {
     struct aprs_config packet;
-    uint8_t band; /* TX selection; receiver remains band A */
+    /* Bit 0: TX band (receiver remains band A). Bit 1: show km instead of
+     * miles. One byte keeps the 64-byte layout the update-entry utility and
+     * tools/combined.py read; always use the accessors below. */
+    uint8_t band;
     uint16_t interval_s;
 };
+#define APRS_PREF_TX_B 0x01u
+#define APRS_PREF_KM 0x02u
+static inline unsigned aprs_pref_band(const struct aprs_preferences *p) { return p->band & APRS_PREF_TX_B; }
+static inline unsigned aprs_pref_km(const struct aprs_preferences *p) { return (p->band & APRS_PREF_KM) != 0; }
 typedef char preferences_wire_size[(sizeof(struct aprs_preferences)==64u)?1:-1];
 void aprs_preferences_default(struct aprs_preferences *);
 int aprs_preferences_valid(const struct aprs_preferences *);

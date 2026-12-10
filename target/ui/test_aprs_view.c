@@ -23,7 +23,7 @@ static int row_has(const struct aprs_view *v, unsigned r, unsigned col, const ch
 static void test_monitor(void)
 {
     struct aprs_view_input in = {0};
-    struct aprs_view_station st[APRS_VIEW_STATIONS] = {{{0}, 0, 0, 0, 0}};
+    struct aprs_view_station st[APRS_VIEW_STATIONS] = {{{0}, 0, 0, 0, 0, 0}};
     struct { uint32_t before; struct aprs_view view; uint32_t after; } g = {0x12345678, {0}, 0xabcdef01};
     struct aprs_view *v = &g.view;
     unsigned r, c, k;
@@ -69,9 +69,9 @@ static void test_monitor(void)
     assert(row_is(v, 0, "BEACON NOW B "));
     in.manual_pending = 0; in.armed = 1; in.tx_band = 'A';
     strcpy(st[0].call, "K7ABC-12"); st[0].age_s = 59; st[0].has_range = 1;
-    st[0].range_tenths_km = 123; st[0].bearing_deg = 44;
+    st[0].range_tenths = 123; st[0].bearing_deg = 44; st[0].km = 1;
     strcpy(st[1].call, "NI7O-9"); st[1].age_s = 7200; st[1].has_range = 1;
-    st[1].range_tenths_km = 12345; st[1].bearing_deg = 359;
+    st[1].range_tenths = 12345; st[1].bearing_deg = 359; st[1].km = 1;
     strcpy(st[2].call, "W7ACC-10"); st[2].age_s = 172800;
     aprs_view_monitor(&in, st, 3, v);
     assert(row_is(v, 2, "K7ABC-12  59s  12.3km NE "));
@@ -79,6 +79,10 @@ static void test_monitor(void)
     assert(row_is(v, 4, "W7ACC-10  2d "));
     st[0].bearing_deg = 360; aprs_view_monitor(&in, st, 1, v); /* unknown bearing */
     assert(row_is(v, 2, "K7ABC-12  59s  12.3km ") && row_is(v, 3, "          "));
+    /* Miles: the model converts, the row only labels. 19.8 km is 12.3 mi. */
+    st[0].km = 0; st[0].range_tenths = aprs_view_distance(198, 0); aprs_view_monitor(&in, st, 1, v);
+    assert(row_is(v, 2, "K7ABC-12  59s  12.3mi ") && aprs_view_distance(16093, 0) == 10000 &&
+           aprs_view_distance(65535, 1) == 65535 && aprs_view_distance(200000, 0) == 65535);
     /* Extremes stay printable and inside the guarded rows. */
     for (k = 0; k < 256; ++k) {
         in.phase = (uint8_t)k; in.rx_state = (uint8_t)k; in.wait_reason = (uint8_t)k;
@@ -88,7 +92,7 @@ static void test_monitor(void)
         for (r = 0; r < APRS_VIEW_STATIONS; ++r) {
             memset(st[r].call, 'W', APRS_VIEW_CALL - 1u); st[r].call[APRS_VIEW_CALL - 1u] = 0;
             st[r].age_s = UINT32_MAX; st[r].has_range = 1;
-            st[r].range_tenths_km = UINT16_MAX; st[r].bearing_deg = (uint16_t)(k * 7u);
+            st[r].range_tenths = UINT16_MAX; st[r].bearing_deg = (uint16_t)(k * 7u);
         }
         aprs_view_monitor(&in, st, k % 5u, v);
         for (r = 0; r < APRS_VIEW_ROWS; ++r)

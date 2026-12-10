@@ -25,6 +25,16 @@ int adl_end(struct adl_builder *, unsigned seq);
  * a valid tagged layout, in which case the head keeps the stock painter. */
 int adl_panel(const uint8_t *page, uint8_t *record);
 
+/* About: the stock Version page, redrawn with what this radio is running. */
+struct adl_about {
+    char call[APRS_VIEW_CALL];    /* station callsign with SSID */
+    char main[5], head[5];        /* "1.62", "1.26" */
+    uint16_t heard, sent;         /* Last Heard stations, beacons sent */
+    uint32_t uptime_s;
+    uint8_t armed;
+};
+int adl_about(const struct adl_about *, uint8_t *record);
+
 /* Home APRS side. */
 #define ADL_SIDE_STATIONS 4u
 enum adl_side_event { ADL_EVENT_NONE, ADL_EVENT_STATION, ADL_EVENT_HEARD };

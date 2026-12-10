@@ -51,5 +51,5 @@ $(BUILD)/test_aprs_screen: aprs_screen.c aprs_screen.h test_aprs_screen.c aprs_e
 
 .PHONY: adl-preview
 adl-preview: $(BUILD)/adl_preview
-$(BUILD)/adl_preview: adl_preview.c aprs_adl_build.c aprs_adl_build.h aprs_adl.h aprs_editor.c aprs_editor.h aprs_geo.c ../settings/preferences.c ../aprs_packet.c | $(BUILD)
-	$(HOSTCC) $(CFLAGS) adl_preview.c aprs_adl_build.c aprs_editor.c aprs_geo.c ../settings/preferences.c ../aprs_packet.c -o $@
+$(BUILD)/adl_preview: adl_preview.c aprs_adl_build.c aprs_adl_build.h aprs_adl.h aprs_view.c aprs_editor.c aprs_editor.h aprs_geo.c ../settings/preferences.c ../aprs_packet.c | $(BUILD)
+	$(HOSTCC) $(CFLAGS) adl_preview.c aprs_adl_build.c aprs_view.c aprs_editor.c aprs_geo.c ../settings/preferences.c ../aprs_packet.c -o $@

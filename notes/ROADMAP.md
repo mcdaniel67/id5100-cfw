@@ -70,6 +70,10 @@ Tools: `target/modules/hangtest` and `tools/hang_bench.py` (receipts in
 
 - [x] Monitor default page, Menu → Station setup / Status details, F3
       `APRS!` while TX band or frequency holds a due beacon (host-tested).
+- [x] One APRS list (Beacon now, Auto TX, stations, Settings, Status), five
+      rows without help text, miles/km setting, plain `APRS` F3 label, About
+      on the radio's Version page (1.63, host and head-simulator tested).
+- [ ] Follow the stock Altitude/Distance unit once its RAM byte is located.
 - [ ] Install and check on the head: layout, `!` glyph, menu paths.
 - [ ] Page drops to home on an automatic burst. Confirm the stock pop with
       a UIV1/depth capture around one dummy-load Beacon Now, then keep or

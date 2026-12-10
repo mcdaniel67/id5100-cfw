@@ -182,17 +182,18 @@ static void right(char *row, unsigned from, const char *s)
     if (n && n <= APRS_VIEW_COLS && APRS_VIEW_COLS - n > from)
         for (i = 0; i < n; ++i) row[APRS_VIEW_COLS - n + i] = s[i];
 }
-static void station_row(char *row, const struct aprs_view_station *s)
+void aprs_view_station_row(char *row, const struct aprs_view_station *s)
 {
+    const char *unit = s->km ? "km" : "mi";
     static const char *const compass[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
     unsigned c;
     textn(row, 0, s->call, APRS_VIEW_CALL - 1u);
     short_age(row, 10, s->age_s);
     if (!s->has_range) return;
-    if (s->range_tenths_km < 1000u)
-        c = text(row, number(row, text(row, number(row, 15, s->range_tenths_km / 10u), "."), s->range_tenths_km % 10u), "km");
+    if (s->range_tenths < 1000u)
+        c = text(row, number(row, text(row, number(row, 15, s->range_tenths / 10u), "."), s->range_tenths % 10u), unit);
     else
-        c = text(row, number(row, 15, s->range_tenths_km / 10u), "km");
+        c = text(row, number(row, 15, s->range_tenths / 10u), unit);
     if (s->bearing_deg < 360u)
         text(row, c + 1u, compass[((s->bearing_deg + 22u) / 45u) % 8u]);
 }
@@ -266,5 +267,5 @@ void aprs_view_monitor(const struct aprs_view_input *in, const struct aprs_view_
         return;
     }
     for (i = 0; i < count && i < APRS_VIEW_STATIONS; ++i)
-        station_row(v->rows[2 + i], &stations[i]);
+        aprs_view_station_row(v->rows[2 + i], &stations[i]);
 }

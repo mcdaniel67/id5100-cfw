@@ -52,13 +52,13 @@ static int head_has_adl(void)
 
 #ifdef APRS_HEAD_PANEL
 static const uint8_t aprs_panel_kinds[] = {
-    [EDITOR_STATUS] = PANEL_DASHBOARD, [EDITOR_ACTIONS] = PANEL_LIST,
+    [EDITOR_STATUS] = PANEL_LIST, [EDITOR_ACTIONS] = PANEL_LIST,
     [EDITOR_SETTINGS] = PANEL_LIST, [EDITOR_VALUE] = PANEL_EDITOR,
     [EDITOR_HEARD] = PANEL_LIST, [EDITOR_HEARD_DETAIL] = PANEL_DETAIL,
     [EDITOR_DETAILS] = PANEL_DETAIL
 };
 static const uint8_t aprs_panel_actions[] = {
-    [EDITOR_STATUS] = PANEL_MENU, [EDITOR_ACTIONS] = PANEL_SELECT,
+    [EDITOR_STATUS] = PANEL_SELECT, [EDITOR_ACTIONS] = PANEL_SELECT,
     [EDITOR_SETTINGS] = PANEL_SELECT, [EDITOR_VALUE] = PANEL_APPLY,
     [EDITOR_HEARD] = PANEL_SELECT, [EDITOR_HEARD_DETAIL] = PANEL_NO_ACTION,
     [EDITOR_DETAILS] = PANEL_NO_ACTION
@@ -96,7 +96,7 @@ static struct {
 } side_state;
 static int side_home(void);
 static int side_touch(unsigned side, unsigned code);
-static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, unsigned, struct aprs_view *);
+static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, unsigned, unsigned, struct aprs_view *);
 static void init(void)
 {
     if (STATE->magic != APRS_UI_MAGIC) {
@@ -128,28 +128,14 @@ static int home_entry(void)
 }
 static int details_visible(void)
 {
-    const char *button;
+    /* Every APRS page carries the binding marker in row 1 (never drawn by
+     * the panel). Commands act only while that page is what MAIN published. */
+    static const char marker[]="APRS MENU / BACK: STATUS";
     unsigned i;
     if (!STATE->owned || STATE->suspended) return 0;
     if (rd16(0x13983u) != 0x56u || rd8(0xce9u) != 0x1du) return 0;
-    if(EDITOR->page!=EDITOR_STATUS) {
-        static const char marker[]="APRS MENU / BACK: STATUS";
-        for(i=0;i<sizeof marker-1;++i)
-            if(rd8(0xd1cu+PAGE_HDR+PAGE_COLS+i)!=(uint8_t)marker[i]) return 0;
-        return 1;
-    }
-    for (i = 0; i < PAGE_COLS; ++i)
-        if (rd8(0xd1cu + PAGE_HDR + PAGE_COLS + i) != ' ') return 0;
-    if (STATE->displayed_command != 'A' && STATE->displayed_command != 'D') return 0;
-    button = STATE->displayed_command == 'A' ? "QUICK: ARM TX" : "QUICK: DISARM TX";
-    for (i = 0; button[i]; ++i)
-        if (rd8(0xd1cu + PAGE_HDR + PAGE_COLS*6u + i) != (uint8_t)button[i]) break;
-    if (!button[i]) return 1;
-    if (STATE->displayed_command != 'A') return 0;
-    /* A latched fault shows the same ARM command under its clearing label. */
-    button = "QUICK: CLEAR FAULT + ARM";
-    for (i = 0; button[i]; ++i)
-        if (rd8(0xd1cu + PAGE_HDR + PAGE_COLS*6u + i) != (uint8_t)button[i]) return 0;
+    for(i=0;i<sizeof marker-1;++i)
+        if(rd8(0xd1cu+PAGE_HDR+PAGE_COLS+i)!=(uint8_t)marker[i]) return 0;
     return 1;
 }
 static void leave(const struct aprs_control_context *ctx)
@@ -258,7 +244,7 @@ uint32_t aprs_ui_action(uint32_t event)
     unsigned arrow;
     init();
     arrow = (code == 6u || code == 7u) &&
-        EDITOR->page >= EDITOR_ACTIONS && EDITOR->page <= EDITOR_HEARD;
+        EDITOR->page <= EDITOR_HEARD;
     ctx.home_entry_allowed = (uint8_t)(live_match && !action && (cls == 3 || (cls >= 1 && cls <= 4 && rd8(0xce9u) == cls)) && code == 0x17 && !detail && home_entry());
     ctx.details_visible = (uint8_t)details_visible();
     ctx.service_ready = (uint8_t)service_ready();
@@ -314,7 +300,7 @@ uint32_t aprs_ui_action(uint32_t event)
 #endif
     if(STATE->owned && !STATE->suspended && our_page() && rd8(0xce9u)==0x1du &&
        live_match && cls==0x1du && !detail &&
-       (arrow || code==1u || (EDITOR->page!=EDITOR_STATUS && (code==4u || code==8u))) &&
+       (arrow || code==1u || code==4u || (EDITOR->page!=EDITOR_STATUS && code==8u)) &&
        (event==0x21u || event==0x22u)) {
         if(event==0x21u && ctx.details_visible && ctx.service_ready && !STATE->controls.pressed) {
             STATE->controls.pressed=1;
@@ -327,11 +313,14 @@ uint32_t aprs_ui_action(uint32_t event)
                     aprs_editor_dial(EDITOR,1,delta,&settings->draft);
                     return 0;
                 }
-                if(EDITOR->page==EDITOR_STATUS) settings->draft=settings->active;
+                unsigned from_main=EDITOR->page==EDITOR_STATUS;
+                if(from_main) settings->draft=settings->active;
                 action=aprs_editor_key(EDITOR,code==1?EDITOR_MENU:code==8?EDITOR_BACK:EDITOR_QUICK,&settings->draft);
-                if(EDITOR->page==EDITOR_HEARD_DETAIL && code==4u &&
-                   EDITOR->selected<HEARD->count)
-                    HEARD->detail=HEARD->entries[EDITOR->selected];
+                if(from_main && EDITOR->page==EDITOR_HEARD_DETAIL) {
+                    unsigned k=EDITOR->selected-MAIN_STATIONS;
+                    if(k<HEARD->count) HEARD->detail=HEARD->entries[k];
+                    else EDITOR->page=EDITOR_STATUS;
+                }
                 editor_action(action);
             }
         }
@@ -344,14 +333,9 @@ uint32_t aprs_ui_action(uint32_t event)
     if ((event == 0x21u || event == 0x22u) && STATE->owned && !STATE->suspended &&
         rd16(0x13983u) == 0x56u && rd8(0xce9u) == 0x1du &&
         live_match && cls == 0x1du && code == 4 && !detail) {
+        /* Commands come only from the list's displayed Auto TX row above;
+         * an unqualified QUICK here is consumed and does nothing. */
         ++STATE->suppressed;
-        if (event == 0x21u && ctx.details_visible) {
-            /* Act on the displayed command, not a fresh toggle: a concurrent
-             * host disarm must never turn a visible DISARM press into ARM. */
-            out = aprs_controls_step(&STATE->controls,
-                STATE->displayed_command == 'D' ? UI_DISARM : UI_ARM, &ctx);
-            if (out.command) { wr8(0x1c3f8u, out.command); ++STATE->commands; }
-        }
         return 0; /* never also dispatch stock QUICK */
     }
     return action;
@@ -434,7 +418,7 @@ static void side_tick(void)
     static struct adl_side model;
     struct aprs_view_input in;
     struct aprs_view view;
-    unsigned band = aprs_settings_active()->band ? 1u : 0u, i, crc, previous;
+    unsigned band = aprs_pref_band(aprs_settings_active()), i, crc, previous;
     uint32_t now = heard_now();
     if (!side_home()) {
         /* The patched stock rebuild no longer clears block +0x340, so a home
@@ -451,7 +435,7 @@ static void side_tick(void)
     if (side_state.shown && (uint32_t)(now - side_state.composed) < 250u) return;
     for (i = 0; i < sizeof model; ++i) ((uint8_t *)&model)[i] = 0;
     model.side = (uint8_t)band;
-    model.station_count = (uint8_t)monitor_model(&in, model.stations, ADL_SIDE_STATIONS, &view);
+    model.station_count = (uint8_t)monitor_model(&in, model.stations, 0, ADL_SIDE_STATIONS, &view);
     model.heard = (uint16_t)HEARD->count;
     if (model.station_count) model.packets = HEARD->entries[0].packets;
     for (i = 0; i < APRS_VIEW_COLS; ++i) {
@@ -552,6 +536,10 @@ void aprs_ui_tick(void)
             if (our_page()) {
                 STATE->open_depth = rd8(0x139d7u);
                 ++STATE->opens;
+                /* Open on Auto TX: OK then does what QUICK did on the old
+                 * Monitor page. Beacon now (an immediate TX) needs a move. */
+                EDITOR->page = EDITOR_STATUS;
+                EDITOR->selected = MAIN_AUTO;
             } else {
                 STATE->owned = 0;
             }
@@ -584,43 +572,47 @@ void aprs_ui_tick(void)
         if (service_ready()) {
             unsigned flags = rd16(BEACON_STATUS_ADDR + offsetof(struct beacon_status, flags));
             unsigned wait = rd16(BEACON_STATUS_ADDR + offsetof(struct beacon_status, reserved));
-            if (rd32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed)))
-                mark = aprs_settings_active()->band ? 'B' : 'A';
-            /* A due beacon held by radio setup (TX band or frequency) needs the
-             * operator; show it from home instead of only inside the page. */
-            if ((mark != ' ' || (flags & BEACON_MANUAL)) && (flags & BEACON_PENDING) &&
+            unsigned armed = rd32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed)) != 0;
+            /* The label stays plain "APRS"; the home side shows armed state.
+             * A due beacon held by radio setup (TX band or frequency) needs the
+             * operator, so it still marks the key from home. */
+            if ((armed || (flags & BEACON_MANUAL)) && (flags & BEACON_PENDING) &&
                 (wait == WAIT_BAND || wait == WAIT_FREQUENCY))
                 mark = '!';
         }
         aprs_home_badge(mark);
     }
 }
-/* Monitor model shared by the APRS page and the home APRS side. */
+/* Monitor model shared by the APRS page and the home APRS side: the status
+ * input plus Last Heard entries first..first+max-1 with range in the
+ * operator's unit. Returns the number of stations filled. */
 static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_station *stations,
-                              unsigned max, struct aprs_view *view)
+                              unsigned first, unsigned max, struct aprs_view *view)
 {
     struct aprs_input fix;
     struct aprs_coordinate from;
-    unsigned have_fix, n, r, c;
+    unsigned have_fix, n, r, c, km = aprs_pref_km(aprs_settings_active());
     uint32_t now = heard_now();
     aprs_dashboard_input(in);
-    in->tx_band = aprs_settings_active()->band ? 'B' : 'A';
-    n = HEARD->count < max ? HEARD->count : max;
-    for (have_fix = 0, r = 0; r < n; ++r) have_fix |= HEARD->entries[r].has_position;
+    in->tx_band = aprs_pref_band(aprs_settings_active()) ? 'B' : 'A';
+    n = first < HEARD->count ? HEARD->count - first : 0;
+    if (n > max) n = max;
+    for (have_fix = 0, r = 0; r < n; ++r) have_fix |= HEARD->entries[first + r].has_position;
     /* One coherent live fix per paint, and only when a row can use it. */
     have_fix = have_fix && aprs_gps_snapshot(&fix, rd8);
     if (have_fix) aprs_geo_from_fix(&fix, &from);
     for (r = 0; r < n; ++r) {
-        const struct aprs_heard_entry *e = &HEARD->entries[r];
+        const struct aprs_heard_entry *e = &HEARD->entries[first + r];
         struct aprs_view_station *s = &stations[r];
         for (c = 0; c < APRS_VIEW_CALL; ++c) s->call[c] = c + 1u < APRS_VIEW_CALL ? e->call[c] : 0;
         s->age_s = (now - e->time_ms) / 1000u;
         s->has_range = 0;
-        s->range_tenths_km = s->bearing_deg = 0;
+        s->km = (uint8_t)km;
+        s->range_tenths = s->bearing_deg = 0;
         if (e->has_position && have_fix) {
             unsigned range, bearing;
             aprs_geo_range(&from, &e->position, &range, &bearing);
-            s->range_tenths_km = (uint16_t)(range > 65535u ? 65535u : range);
+            s->range_tenths = aprs_view_distance(range, km);
             s->bearing_deg = (uint16_t)bearing;
             s->has_range = 1;
         }
@@ -628,19 +620,95 @@ static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_stati
     aprs_view_monitor(in, stations, n < APRS_VIEW_STATIONS ? n : APRS_VIEW_STATIONS, view);
     return n;
 }
-/* Monitor: status, position and the newest stations on the default page. */
-static void monitor_rows(uint8_t *buf)
+static unsigned armed_code(void)
 {
-    static const unsigned rows[APRS_VIEW_ROWS] = {0, 2, 3, 4, 5};
-    struct aprs_view_input in;
-    struct aprs_view_station stations[APRS_VIEW_STATIONS];
-    struct aprs_view view;
-    unsigned r, c;
-    (void)monitor_model(&in, stations, APRS_VIEW_STATIONS, &view);
-    for (r = 0; r < APRS_VIEW_ROWS; ++r)
-        for (c = 0; c < PAGE_COLS; ++c)
-            buf[PAGE_HDR + rows[r] * PAGE_COLS + c] = (uint8_t)view.rows[r][c];
+    return rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed))?1u:
+        (rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,flags))&BEACON_MANUAL)?2u:
+        rd8(BEACON_STATUS_ADDR+offsetof(struct beacon_status,phase))==BEACON_PHASE_FAULT?3u:0u;
 }
+/* Main APRS list: status title, Beacon now, Auto TX, the heard stations,
+ * Settings and Status. Only the visible window of stations is built. */
+static void main_rows(uint8_t *buf)
+{
+    struct aprs_view_input in;
+    struct aprs_view_station stations[EDITOR_LIST_ROWS];
+    struct aprs_view view;
+    char line[PAGE_COLS + 1];
+    unsigned count = HEARD->count, start, first, i, c;
+    /* Keep the highlight on the same row as stations arrive at the top. */
+    if (count != EDITOR->heard_count) {
+        if (EDITOR->selected >= MAIN_STATIONS) {
+            int moved = (int)EDITOR->selected + (int)count - (int)EDITOR->heard_count;
+            EDITOR->selected = (uint8_t)(moved < (int)MAIN_STATIONS ? (int)MAIN_STATIONS : moved);
+        }
+        EDITOR->heard_count = (uint8_t)count;
+    }
+    if (EDITOR->selected >= MAIN_COUNT(EDITOR)) EDITOR->selected = 0;
+    start = EDITOR->selected - EDITOR->selected % EDITOR_LIST_ROWS;
+    first = start > MAIN_STATIONS ? start - MAIN_STATIONS : 0;
+    (void)monitor_model(&in, stations, first, EDITOR_LIST_ROWS, &view);
+    for (c = 0; c < PAGE_COLS; ++c) line[c] = view.rows[0][c];
+    line[PAGE_COLS] = 0;
+    aprs_editor_row(buf, 0, EDITOR->notice[0] ? EDITOR->notice : line);
+    aprs_editor_row(buf, 1, "APRS MENU / BACK: STATUS");
+    for (i = 0; i < EDITOR_LIST_ROWS; ++i) {
+        unsigned item = start + i;
+        const char *text = "";
+        for (c = 0; c < PAGE_COLS; ++c) line[c] = ' ';
+        line[PAGE_COLS] = 0;
+        if (item == MAIN_SEND) text = "Beacon now";
+        else if (item == MAIN_AUTO) text = aprs_editor_auto_label(EDITOR, armed_code());
+        else if (item < MAIN_SETTINGS(EDITOR)) aprs_view_station_row(line + 2, &stations[item - MAIN_STATIONS - first]);
+        else if (item == MAIN_SETTINGS(EDITOR)) text = "Settings";
+        else if (item == MAIN_STATUS(EDITOR)) text = "Status details";
+        else { aprs_editor_row(buf, i + 2u, ""); continue; }
+        for (c = 0; text[c] && c + 2u < PAGE_COLS; ++c) line[c + 2u] = text[c];
+        if (item == EDITOR->selected) line[0] = '>';
+        aprs_editor_row(buf, i + 2u, line);
+    }
+    /* While settings save, Auto TX must not act on a stale label. */
+    if (aprs_settings_busy()) EDITOR->displayed_auto = 0;
+}
+#ifdef APRS_HEAD_PANEL
+#ifdef APRS_UI_HOST_TEST
+#define MAIN_VERSION_ADDR 0x480u
+#else
+#define MAIN_VERSION_ADDR 0xfff00480u    /* the install trigger, e.g. "1.62-E00" */
+#endif
+/* About: our draw list over the stock Version page. The page is tagged so the
+ * head runs the list; the stock rows stay underneath for a head without it. */
+static void about_page(uint8_t *buf)
+{
+    static struct adl_about about;   /* private RAM, like the side model */
+    const struct aprs_call *own = &aprs_settings_active()->packet.source;
+    unsigned i, n = 0, previous = rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 3u) == ADL_SCREEN_PANEL ?
+        (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) : 0x10000u;
+    for (i = 0; i < sizeof about; ++i) ((uint8_t *)&about)[i] = 0;
+    for (i = 0; i < 6u && own->call[i]; ++i) about.call[n++] = own->call[i];
+    if (n && own->ssid) {
+        about.call[n++] = '-';
+        if (own->ssid >= 10u) about.call[n++] = '1';
+        about.call[n++] = (char)('0' + own->ssid % 10u);
+    }
+    for (i = 0; i < 4u; ++i) {
+        uint8_t m = rd8(MAIN_VERSION_ADDR + i);
+        about.main[i] = (char)(m >= ' ' && m <= '~' ? m : '?');
+    }
+    if (rd8(0x12038u) == '1') {
+        about.head[0] = '1'; about.head[1] = '.';
+        about.head[2] = (char)rd8(0x12039u); about.head[3] = (char)rd8(0x1203au);
+    } else {
+        about.head[0] = '?';
+    }
+    about.heard = (uint16_t)HEARD->count;
+    about.sent = rd16(BEACON_STATUS_ADDR + offsetof(struct beacon_status, frames));
+    about.uptime_s = heard_now() / 1000u;
+    about.armed = rd32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed)) != 0;
+    ui_panel_mark(buf, PANEL_DETAIL);
+    if (!adl_about(&about, ADL_RECORD)) return;
+    if ((unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) != previous) side_dirty();
+}
+#endif
 static void ui_page_body(uint8_t *buf);
 void aprs_ui_page(uint8_t *buf)
 {
@@ -649,17 +717,18 @@ void aprs_ui_page(uint8_t *buf)
     if (STATE->magic == APRS_UI_MAGIC && STATE->owned && !STATE->suspended && our_page() &&
         rd8(0x139d7u) == STATE->open_depth && ui_panel_kind(buf)) {
         (void)adl_panel(buf, ADL_RECORD);   /* in place; an invalid page leaves no record */
+    } else if (STATE->magic == APRS_UI_MAGIC && !STATE->owned && our_page() && rd8(0xce9u) == 0x1du &&
+               head_has_adl() && buf[0] == 9 && buf[1] == 85 && buf[2] == 0) {
+        about_page(buf);    /* the stock Version page, opened from the radio's menu */
     } else if (rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 1u) == ADL_MAGIC1 &&
                rd8(ADL_RAM + 3u) == ADL_SCREEN_PANEL) {
-        wr8(ADL_RAM, 0);  /* an unowned Version page keeps the stock painter */
+        wr8(ADL_RAM, 0);  /* anything else keeps the stock painter */
         side_dirty();
     }
 #endif
 }
 static void ui_page_body(uint8_t *buf)
 {
-    const char *action;
-    uint8_t command;
     unsigned i;
 #ifdef APRS_HEAD_TITLE
     /* The stock builder leaves bytes 6 and 7 alone. Remove a retained tag
@@ -706,7 +775,8 @@ static void ui_page_body(uint8_t *buf)
 #endif
     }
 #endif
-    if(EDITOR->page==EDITOR_HEARD || EDITOR->page==EDITOR_HEARD_DETAIL){
+    if(EDITOR->page==EDITOR_ACTIONS || EDITOR->page==EDITOR_HEARD) EDITOR->page=EDITOR_STATUS; /* retired */
+    if(EDITOR->page==EDITOR_HEARD_DETAIL){
         struct aprs_input fix;
         struct aprs_coordinate from;
         const struct aprs_coordinate *position=NULL;
@@ -715,16 +785,16 @@ static void ui_page_body(uint8_t *buf)
             aprs_geo_from_fix(&fix,&from);
             position=&from;
         }
-        aprs_heard_render(EDITOR,HEARD,heard_now(),position,buf);
+        aprs_heard_render(EDITOR,HEARD,heard_now(),position,aprs_pref_km(aprs_settings_active()),buf);
         STATE->displayed_command=0;
         return;
     }
     if(EDITOR->page==EDITOR_DETAILS){
         /* Rows 0,2..5 stay the dashboard's counters; only the binding rows change. */
-        static const char marker[]="APRS MENU / BACK: STATUS", help[]="BACK: MENU";
+        static const char marker[]="APRS MENU / BACK: STATUS";
         for(i=0;i<PAGE_COLS;++i){
             buf[PAGE_HDR+PAGE_COLS+i]=i<sizeof marker-1?(uint8_t)marker[i]:' ';
-            buf[PAGE_HDR+PAGE_COLS*6u+i]=i<sizeof help-1?(uint8_t)help[i]:' ';
+            buf[PAGE_HDR+PAGE_COLS*6u+i]=' ';
         }
         STATE->displayed_command=0;
         return;
@@ -734,26 +804,11 @@ static void ui_page_body(uint8_t *buf)
         if(settings->status==SETTINGS_FAILED) aprs_editor_notice(EDITOR,"Save failed: old kept");
         else if(settings->status==SETTINGS_SAVED && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"Settings saved");
         else if(settings->status==SETTINGS_RAM && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"RAM only: resets at boot");
-        aprs_editor_render(EDITOR,&settings->draft,
-            rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed))?1u:
-                (rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,flags))&BEACON_MANUAL)?2u:
-                rd8(BEACON_STATUS_ADDR+offsetof(struct beacon_status,phase))==BEACON_PHASE_FAULT?3u:0u,
+        aprs_editor_render(EDITOR,&settings->draft,armed_code(),
             settings->status | (aprs_preferences_equal(&settings->draft,&settings->active)?0u:0x80u),buf);
         STATE->displayed_command=0;
         return;
     }
-    monitor_rows(buf);
-    command = (rd32(BEACON_STATUS_ADDR + offsetof(struct beacon_status, armed)) ||
-        (rd16(BEACON_STATUS_ADDR+offsetof(struct beacon_status,flags))&BEACON_MANUAL)) ? 'D' : 'A';
-    action = command == 'D' ? "QUICK: DISARM TX" :
-        rd8(BEACON_STATUS_ADDR + offsetof(struct beacon_status, phase)) == BEACON_PHASE_FAULT ?
-        "QUICK: CLEAR FAULT + ARM" : "QUICK: ARM TX";
-    if(aprs_settings_busy()) { command=0;action="Saving settings: wait"; }
-    for (i = 0; i < PAGE_COLS; ++i) {
-        buf[PAGE_HDR + PAGE_COLS + i] = ' ';
-        buf[PAGE_HDR + PAGE_COLS*6u + i] = ' ';
-    }
-    for (i = 0; action[i] && i < PAGE_COLS; ++i)
-        buf[PAGE_HDR + PAGE_COLS*6u + i] = (uint8_t)action[i];
-    STATE->displayed_command = command;
+    main_rows(buf);
+    STATE->displayed_command = 0;
 }

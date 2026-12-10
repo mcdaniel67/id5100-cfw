@@ -58,7 +58,7 @@ static void station(struct aprs_view_station *s, const char *call, uint32_t age,
     memset(s, 0, sizeof *s);
     strncpy(s->call, call, sizeof s->call - 1);
     s->age_s = age; s->has_range = range != 0;
-    s->range_tenths_km = (uint16_t)range; s->bearing_deg = (uint16_t)bearing;
+    s->range_tenths = (uint16_t)range; s->bearing_deg = (uint16_t)bearing;
 }
 
 static void test_builder(void)
