@@ -219,7 +219,7 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
         if (s->heard_by[0]) adl_text(&b, x0, 68, w, ADL_STYLE(ADL_FONT_MEDIUM, 1, 0), s->heard_by);
         put(line, age(line, 0, s->heard_age_s), " ago");
         adl_text(&b, x0, 86, w, ADL_STYLE(12, 1, 0), line);
-        adl_rect(&b, ADL_XOR, x0, top, w, h);
+        adl_rect(&b, ADL_XOR, x0, 30, w, 19);   /* title line only: calm in a car */
         return adl_end(&b, seq);
     }
 
@@ -275,6 +275,7 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
         adl_rect(&b, ADL_FILL, (unsigned)((int)cx + dx - 2), (unsigned)((int)cy + dy - 2), 4, 4);
         if (i) adl_rect(&b, ADL_CLEAR, (unsigned)((int)cx + dx - 1), (unsigned)((int)cy + dy - 1), 2, 2);
     }
-    if (s->event == ADL_EVENT_STATION) adl_rect(&b, ADL_XOR, x0, top, w, h);
+    /* New station: a bar behind its callsign, clear of the compass. */
+    if (s->event == ADL_EVENT_STATION && s->station_count) adl_rect(&b, ADL_XOR, x0, 31, w - 46u, 18);
     return adl_end(&b, seq);
 }

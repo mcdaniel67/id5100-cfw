@@ -93,6 +93,15 @@ def parse_descriptor(buf: bytes, rec_va: int, field: int):
 def main(argv):
     if "--verify" in argv:
         return verify()
+    pinned = None
+    if "--keystream" in argv:
+        # A patched build can outvote the erased-flash guess in one column;
+        # audits pass the keystream recovered from the pinned E8 updater.
+        at = argv.index("--keystream")
+        pinned = Path(argv[at + 1]).read_bytes()
+        if len(pinned) != PERIOD:
+            raise SystemExit(f"keystream must be {PERIOD} bytes")
+        argv = argv[:at] + argv[at + 2:]
     if len(argv) < 2:
         print(__doc__)
         return 2
@@ -107,7 +116,7 @@ def main(argv):
         print("WARNING: not the E8 build this tool was written against; "
               "offsets may be wrong")
 
-    keystream = None
+    keystream = pinned
     outdir.mkdir(parents=True, exist_ok=True)
     manifest = []
 

@@ -18,7 +18,9 @@ def main():
     a = ap.parse_args()
     out = ROOT / "work/integrated-audit"
     out.mkdir(parents=True, exist_ok=True)
-    unpack = subprocess.run([sys.executable, str(ROOT / "tools/unpack.py"), str(a.exe), str(out)],
+    pinned = ROOT / "work/images/keystream.bin"
+    unpack = subprocess.run([sys.executable, str(ROOT / "tools/unpack.py"), str(a.exe), str(out),
+                             "--keystream", str(pinned)],
                             check=True, capture_output=True, text=True)
     (out / "unpack.log").write_text(unpack.stdout)
     stock = (ROOT / "work/images/M_app.bin").read_bytes()
