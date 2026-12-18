@@ -62,9 +62,28 @@ static void offer_id(struct link_msg_req q, uint16_t id)
 }
 static void offer(struct link_msg_req q) { offer_id(q, next_id++); }
 static void step(uint32_t t) { aprs_run_step_at(t, 1, SERVICE_TX_ALLOWED); }
+/* Explicit synthetic station: NOCALL > AP5100 via WIDE1-1, empty comment. */
+static void synthetic_station(void)
+{
+    struct aprs_settings *s = aprs_settings_state();
+    struct aprs_config c;
+    memset(&c, 0, sizeof c);
+    memcpy(c.source.call, "NOCALL", 6);
+    memcpy(c.destination.call, "AP5100", 6);
+    memcpy(c.path[0].call, "WIDE1", 5);
+    c.path[0].ssid = 1;
+    c.path_count = 1;
+    c.table = '/';
+    c.symbol = '>';
+    c.no_fix_manual = 0;
+    s->active.packet = c;
+    s->draft.packet = c;
+}
 static void fresh(void)
 {
     reset(); counters_clear(); measured_fix();
+    aprs_settings_init();
+    synthetic_station();
     beacon_run_host_hz = RUN_APRS_HZ; beacon_run_host_busy = 0;
     aprs_owner = 0; MMIO8(0x11d3b) = 0;
     memset((void *)&MMIO8(LINK_MSG_BOX_ADDR), 0, sizeof(struct link_msg_box));
@@ -90,7 +109,7 @@ static void transmit(uint32_t *t)   /* one accepted message to RF and release */
 
 int main(void)
 {
-    struct link_msg_req hello = make(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "12", "hello from the truck");
+    struct link_msg_req hello = make(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "12", "hello from the truck");
     uint32_t t = 10, i, first;
     r = RUN_STATE_HOST;
 
@@ -148,7 +167,7 @@ int main(void)
     offer(hello); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
     {
-        struct link_msg_req evil = make(LINK_MSG_TEXT, "NI7O", 7, "K7ABC", "12", "swapped text");
+        struct link_msg_req evil = make(LINK_MSG_TEXT, "NOCALL", 7, "K7ABC", "12", "swapped text");
         for (i = 0; i < sizeof evil; ++i) ((volatile uint8_t *)&BOX->req)[i] = ((uint8_t *)&evil)[i];
         BOX->crc = aprs_message_crc(&evil);           /* consistent CRC, same id/state */
     }
@@ -157,7 +176,7 @@ int main(void)
     assert(!beacon_run_requests && MST->sent == 0);   /* nothing transmits: good */
     assert(!MST->active && !(r->flags & (BEACON_MESSAGE | BEACON_PENDING)));
     assert(BOX->state == LINK_BOX_FAILED && BOX->result == LINK_MSG_INVALID);
-    offer(make(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "13", "legit")); step(t++);
+    offer(make(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "13", "legit")); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
     beacon_run_host_busy = 1;
     step(t + LINK_MSG_AUTH_MS);

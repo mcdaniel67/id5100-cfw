@@ -48,10 +48,10 @@ static unsigned make_frame(uint8_t *f, int n)
     char info[96];
     unsigned len = 0;
     len += put_addr(f + len, "APZ5RX", 0, 0);
-    len += put_addr(f + len, "NI7O  ", 9, 0);
+    len += put_addr(f + len, "NOCALL", 9, 0);
     len += put_addr(f + len, "WIDE2 ", 1, 1);
     f[len++] = 0x03; f[len++] = 0xF0;
-    snprintf(info, sizeof info, "!4736.80N/12219.95W>test frame %04d ni7o.com receive path", n);
+    snprintf(info, sizeof info, "!1234.56N/00123.45E>test frame %04d example.com receive path", n);
     memcpy(f + len, info, strlen(info));
     len += (unsigned)strlen(info);
     {

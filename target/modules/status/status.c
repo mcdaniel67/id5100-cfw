@@ -230,7 +230,7 @@ void test_hooks(unsigned frame)
         for (i = 0; i < 12; i++) status_test_ram[0x13B7E + i] = (uint8_t)rand();
         status_test_ram[FIX_STATE] = (uint8_t)(rand() % 5);
     } else if (frame % 7 == 1) {                         /* a realistic armed fix */
-        static const uint8_t lat[4] = { 47, 0x41, 0xDC, 'N' }, lon[4] = { 122, 0x4F, 0x9D, 'W' };
+        static const uint8_t lat[4] = { 12, 0x87, 0x00, 'N' }, lon[4] = { 1, 0x5B, 0x9A, 'E' };
         for (i = 0; i < 4; i++) { status_test_ram[FIX_LAT + i] = lat[i]; status_test_ram[FIX_LON + i] = lon[i]; }
         status_test_ram[FIX_STATE] = 3; status_test_ram[FIX_MODE] = 3;
         status_test_ram[RUN_POOL] = 'R'; status_test_ram[RUN_POOL+1] = 'U';

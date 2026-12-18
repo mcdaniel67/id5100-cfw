@@ -11,7 +11,7 @@ static void wr32(uint32_t addr, uint32_t value)
 int main(void)
 {
     uint8_t buf[PAGE_BYTES]; struct overlay o={0};
-    const uint8_t record[12]={47,0x41,0xdc,'N',122,0x4f,0xba,'W',0,0,0x0f,0x32};
+    const uint8_t record[12]={12,0x87,0x00,'N',1,0x5b,0x9a,'E',0,0,0x0f,0x32};
     memset(buf,' ',sizeof buf);
     memcpy(buf+PAGE_HDR+PAGE_COLS+7,"CPU M",5);
     memcpy(status_test_ram+FIX_LAT,record,12);

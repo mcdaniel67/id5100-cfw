@@ -24,7 +24,7 @@ int main(void)
         memset(&f, 0xA5, sizeof f);
         memset(f.page, ' ', sizeof f.page);
         if (i % 1000 != 999)                         /* sometimes another page */
-            memcpy(f.page + PAGE_HDR + PAGE_COLS + 7, "CPU M  NI7O", 11);
+            memcpy(f.page + PAGE_HDR + PAGE_COLS + 7, "CPU M  NOCALL", 13);
         test_hooks(i);
         tick();
         page(f.page, &o);

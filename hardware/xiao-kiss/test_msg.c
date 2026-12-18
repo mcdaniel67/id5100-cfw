@@ -123,10 +123,21 @@ static int phone(const char *src, unsigned ssid, const char *info) {
 }
 
 /* --- the resident, reduced to its verdicts (test_msgtx.c covers the runner) --- */
+static void synthetic_station(struct aprs_config *c) {
+    memset(c, 0, sizeof *c);
+    memcpy(c->source.call, "NOCALL", 6);
+    memcpy(c->destination.call, "AP5100", 6);
+    memcpy(c->path[0].call, "WIDE1", 5);
+    c->path[0].ssid = 1;
+    c->path_count = 1;
+    c->table = '/';
+    c->symbol = '>';
+    c->no_fix_manual = 0;
+}
 static unsigned resident_accept(void) {
     struct aprs_config c;
     struct aprs_call src;
-    aprs_config_default(&c); /* station NI7O-9 */
+    synthetic_station(&c); /* explicit synthetic station: NOCALL, empty comment */
     if (BOXP->magic != LINK_MSG_BOX_MAGIC || BOXP->state != LINK_BOX_OFFERED) return 99;
     assert(BOXP->crc == aprs_message_crc(&BOXP->req));       /* module CRC == resident CRC */
     unsigned code = aprs_message_validate(&BOXP->req, &c.source, &src);
@@ -144,17 +155,17 @@ int main(void) {
     assert(!rx.polls && !k.on);
 
     /* --- phone-side parsing and filtering ---------------------------------------- */
-    assert(phone("NI7O", 7, "!4716.87N/12220.41W>position beacon") == PMSG_NOT_MESSAGE);
-    assert(phone("NI7O", 7, ">status text") == PMSG_NOT_MESSAGE);
-    assert(phone("NI7O", 7, ":W7XYZ    :rej12") == PMSG_REJ);
-    assert(phone("NI7O", 7, ":W7XYZ    :reply-ack{MM}AA") == PMSG_BAD_ID);
-    assert(phone("NI7O", 7, ":W7XYZ    :pipe|text{1") == PMSG_BAD_TEXT);
-    assert(phone("NI7O", 7, ":W7 XYZ   :gap{1") == PMSG_BAD_ADDRESSEE);
-    assert(phone("NI7O", 7, ":W7XYZ    :{1") == PMSG_BAD_TEXT);
+    assert(phone("NOCALL", 7, "!1234.56N/00123.45E>position beacon") == PMSG_NOT_MESSAGE);
+    assert(phone("NOCALL", 7, ">status text") == PMSG_NOT_MESSAGE);
+    assert(phone("NOCALL", 7, ":W7XYZ    :rej12") == PMSG_REJ);
+    assert(phone("NOCALL", 7, ":W7XYZ    :reply-ack{MM}AA") == PMSG_BAD_ID);
+    assert(phone("NOCALL", 7, ":W7XYZ    :pipe|text{1") == PMSG_BAD_TEXT);
+    assert(phone("NOCALL", 7, ":W7 XYZ   :gap{1") == PMSG_BAD_ADDRESSEE);
+    assert(phone("NOCALL", 7, ":W7XYZ    :{1") == PMSG_BAD_TEXT);
     {
         char longmsg[100] = ":W7XYZ    :";
         memset(longmsg + 11, 'x', 68);
-        assert(phone("NI7O", 7, longmsg) == PMSG_BAD_TEXT);
+        assert(phone("NOCALL", 7, longmsg) == PMSG_BAD_TEXT);
     }
     {   /* another KISS command (TXDELAY) is not a frame */
         uint8_t w[8] = {END, 0x01, 0x20, END};
@@ -163,7 +174,7 @@ int main(void) {
     }
     {   /* escaped bytes in a non-message frame decode, and do not disturb the next */
         uint8_t f[64] = {0}, w[200];
-        unsigned n = ax25(f, "NI7O", 7, "T#001,\xc0\xdb");
+        unsigned n = ax25(f, "NOCALL", 7, "T#001,\xc0\xdb");
         last_reason = -1; phone_writes(w, kiss(w, f, n, 0), 3);
         assert(last_reason == PMSG_NOT_MESSAGE);
     }
@@ -172,18 +183,18 @@ int main(void) {
     /* BLE drops mid-frame: the half frame is discarded, the next one is whole. */
     {
         uint8_t f[200], w[400];
-        unsigned n = kiss(w, f, ax25(f, "NI7O", 7, ":W7XYZ    :cut off{9"), 0);
+        unsigned n = kiss(w, f, ax25(f, "NOCALL", 7, ":W7XYZ    :cut off{9"), 0);
         last_reason = -1; phone_writes(w, n / 2, 0);
         pkiss_reset(&pk);
         assert(last_reason == -1 && out.queued == 0);
     }
     /* Valid ones, fragmented arbitrarily; lowercase addressee normalized. */
-    assert(phone("NI7O", 7, ":w7xyz    :hello from the truck{12") == PMSG_OK);
-    assert(phone("NI7O", 7, ":W7XYZ    :hello from the truck{12") == PMSG_DUP);   /* still pending */
-    assert(phone("NI7O", 7, ":W7XYZ    :ackA7") == PMSG_OK);
+    assert(phone("NOCALL", 7, ":w7xyz    :hello from the truck{12") == PMSG_OK);
+    assert(phone("NOCALL", 7, ":W7XYZ    :hello from the truck{12") == PMSG_DUP);   /* still pending */
+    assert(phone("NOCALL", 7, ":W7XYZ    :ackA7") == PMSG_OK);
     assert(phone("K7ABC", 1, ":W7XYZ    :not my radio{3") == PMSG_OK);          /* resident refuses */
-    assert(phone("NI7O", 7, ":BLN1     :bulletin") == PMSG_OK);                /* resident refuses */
-    assert(phone("NI7O", 7, ":W7XYZ    :one too many{4") == PMSG_FULL);
+    assert(phone("NOCALL", 7, ":BLN1     :bulletin") == PMSG_OK);                /* resident refuses */
+    assert(phone("NOCALL", 7, ":W7XYZ    :one too many{4") == PMSG_FULL);
     assert(out.queued == 4 && out.e[0].q.addressee[0] == 'W' && out.e[0].q.addressee[1] == '7');
 
     /* --- the radio authorizes ('M' on the debug cable sets this resident state) ---- */
@@ -242,7 +253,7 @@ int main(void) {
     {
         struct pout_entry e = {0};
         uint8_t w[MAX_WIRE], stale[4] = {1, 2, 3, 4};
-        e.q.kind = LINK_MSG_TEXT; memcpy(e.q.src_call, "NI7O  ", 6); e.q.src_ssid = 7;
+        e.q.kind = LINK_MSG_TEXT; memcpy(e.q.src_call, "NOCALL", 6); e.q.src_ssid = 7;
         memcpy(e.q.addressee, "W7XYZ    ", 9); e.q.text_len = 2; memcpy(e.q.text, "hi", 2);
         e.req_id = 900; e.state = POUT_QUEUED;
         unsigned inv = mb.offer_invalid;
@@ -252,7 +263,7 @@ int main(void) {
     }
 
     /* Expiry: a request never offered within its lifetime is dropped, not sent late. */
-    assert(phone("NI7O", 7, ":W7XYZ    :too late{55") == PMSG_OK);
+    assert(phone("NOCALL", 7, ":W7XYZ    :too late{55") == PMSG_OK);
     skew_ms += POUT_TTL_MS; now_ms += POUT_TTL_MS;
     assert(!pout_next(&out, now_ms) && out.expired == 1);
 
