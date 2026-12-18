@@ -40,6 +40,11 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 @keyframes ping{to{transform:scale(2.2);opacity:0}}
 .head{position:relative}
 .head .meta{display:flex;justify-content:space-between;color:var(--dim);font-size:12px;margin-top:5px;font-variant-numeric:tabular-nums}
+.filt{display:flex;gap:6px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line)}
+.filt input{flex:1;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--fg);font:inherit;padding:4px 8px;text-transform:uppercase}
+.filt input::placeholder{text-transform:none;color:var(--dim)}
+.chip{background:none;border:1px solid var(--line);border-radius:12px;color:var(--dim);font:12px/1 system-ui,sans-serif;padding:5px 8px;cursor:pointer;font-variant-numeric:tabular-nums}
+.chip.sel{color:var(--bg);background:var(--acc);border-color:var(--acc)}
 .foot{padding:6px 12px;border-top:1px solid var(--line);color:var(--dim);font-size:12px;display:flex;justify-content:space-between}
 .foot button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:4px;font:inherit;cursor:pointer}
 @media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45% 55%}aside{border-left:0;border-top:1px solid var(--line)}}
@@ -65,6 +70,8 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
       <div class="meta"><span id="lcdState">waiting for the radio…</span><span id="lcdAge"></span></div>
       <div class="remote" id="remoteState">tap the screen to control the radio</div></div>
     <nav><button id="tSta" class="sel">Heard</button><button id="tRaw">Raw</button></nav>
+    <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <span id="chips"><button class="chip" data-h="1">1h</button> <button class="chip" data-h="12">12h</button> <button class="chip" data-h="24">24h</button> <button class="chip" data-h="168">7d</button></span></div>
     <div class="list" id="list"></div>
     <div class="foot"><span id="foot"></span><button id="clear" title="Forget stored history in this browser">clear</button></div>
   </aside>
@@ -176,15 +183,39 @@ function draw(name,s){
   else markers[name].setLatLng([s.lat,s.lon]).setIcon(ic).setPopupContent(pop);
   if(s.track.length>1){ if(!trails[name]) trails[name]=L.polyline(s.track,{color:"#5fb3ff",weight:2,opacity:.7}).addTo(map); else trails[name].setLatLngs(s.track); }
 }
+/* ---------- filter: time window chips + callsign search, applied to list, raw log and map ---------- */
+const FL="id5100.filter";
+let flt=Object.assign({h:0,q:""},JSON.parse(localStorage.getItem(FL)||"{}"));
+const since=()=>flt.h?Date.now()-flt.h*3600e3:0;
+const qOk=s=>!flt.q||s.toUpperCase().includes(flt.q);
+const staOk=(n,s,t0)=>s.last>=t0&&(qOk(n)||qOk(s.via||""));
+function applyMap(t0){
+  for(const [n,m] of Object.entries(markers)){const on=staOk(n,st.stations[n],t0);
+    if(on!==map.hasLayer(m)) on?m.addTo(map):m.remove();
+    const tr=trails[n]; if(tr&&on!==map.hasLayer(tr)) on?tr.addTo(map):tr.remove();}
+}
+function setFilter(){
+  localStorage.setItem(FL,JSON.stringify(flt));
+  for(const c of document.querySelectorAll(".chip")) c.classList.toggle("sel",+c.dataset.h===flt.h);
+  render();
+}
+document.getElementById("chips").addEventListener("click",e=>{const c=e.target.closest(".chip"); if(!c) return;
+  flt.h=+c.dataset.h===flt.h?0:+c.dataset.h; setFilter();});
+const qIn=document.getElementById("q"); qIn.value=flt.q;
+qIn.addEventListener("input",()=>{flt.q=qIn.value.trim().toUpperCase(); setFilter();});
+
 function render(){
-  const names=Object.keys(st.stations).sort((a,b)=>st.stations[b].last-st.stations[a].last);
-  document.getElementById("nSta").textContent=names.length;
+  const t0=since();
+  const all=Object.keys(st.stations), names=all.filter(n=>staOk(n,st.stations[n],t0)).sort((a,b)=>st.stations[b].last-st.stations[a].last);
+  document.getElementById("nSta").textContent=names.length===all.length?all.length:`${names.length}/${all.length}`;
+  applyMap(t0);
+  const filtered=flt.h||flt.q;
   const L2=document.getElementById("list");
   if(view==="sta"){
     L2.innerHTML=names.map(n=>{const s=st.stations[n];
-      return `<div class="row" data-n="${esc(n)}"><div class="top"><span><span class="sym">${s.lat!==undefined?icon(s):"·"}</span><span class="call">${esc(n)}</span></span><span class="age">${ago(s.last)} · ${s.n}×</span></div><div class="sub">${esc(s.comment||s.line||"")}</div></div>`;}).join("")||`<div class="row sub">Nothing heard yet. Frames show up here as the radio decodes them.</div>`;
+      return `<div class="row" data-n="${esc(n)}"><div class="top"><span><span class="sym">${s.lat!==undefined?icon(s):"·"}</span><span class="call">${esc(n)}</span></span><span class="age">${ago(s.last)} · ${s.n}×</span></div><div class="sub">${esc(s.comment||s.line||"")}</div></div>`;}).join("")||`<div class="row sub">${filtered?"No stations match the filter.":"Nothing heard yet. Frames show up here as the radio decodes them."}</div>`;
   } else {
-    L2.innerHTML=st.log.slice(-200).reverse().map(l=>`<div class="row raw"><span class="age">${ago(l.t)}</span>${esc(l.line)}</div>`).join("")||`<div class="row sub">No frames yet.</div>`;
+    L2.innerHTML=st.log.filter(l=>l.t>=t0&&qOk(l.line.slice(0,l.line.indexOf(":")))).slice(-200).reverse().map(l=>`<div class="row raw"><span class="age">${ago(l.t)}</span>${esc(l.line)}</div>`).join("")||`<div class="row sub">${filtered?"No frames match the filter.":"No frames yet."}</div>`;
   }
   document.getElementById("foot").textContent=`stored in this browser · ${st.log.length} log lines`;
   if(!fitted){const pts=names.map(n=>st.stations[n]).filter(s=>s.lat!==undefined).map(s=>[s.lat,s.lon]);
@@ -294,7 +325,7 @@ for(const btn of document.querySelectorAll(".keys button")) btn.onclick=async()=
   catch(err){ remoteSays("XIAO unreachable"); }
 };
 for(const [n,s] of Object.entries(st.stations)) draw(n,s);
-render(); poll(); status(); pollFb(); setInterval(render,15000);
+setFilter(); poll(); status(); pollFb(); setInterval(render,15000);
 </script>
 </body>
 </html>
