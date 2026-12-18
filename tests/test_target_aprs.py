@@ -27,12 +27,12 @@ from target.gen_fixed_beacon import (  # noqa: E402
 
 GOLDEN_FRAME = bytes.fromhex(
     "82 a0 6a 62 60 60 e0 "
-    "9c 92 6e 9e 40 40 72 "
+    "a8 8a a6 a8 40 40 72 "
     "ae 92 88 8a 62 40 63 "
     "03 f0 "
-    "21 34 37 33 37 2e 32 33 4e 2f 31 32 32 32 30 2e 39 36 57 "
-    "3e 4e 49 37 4f "
-    "4f c7"
+    "21 31 32 33 30 2e 30 30 4e 2f 31 32 33 31 35 2e 30 30 57 "
+    "3e 54 45 53 54 "
+    "e6 bd"
 )
 
 
@@ -90,7 +90,7 @@ class BeaconTimingTests(unittest.TestCase):
         self.assertEqual(len(levels), 738)
         self.assertEqual(
             hashlib.sha256(frame).hexdigest(),
-            "d2223dc9f6aa8acc297069e197365eaab37e2a03ee0b9faa95b5e7506f70a644",
+            "f9e35ca2a650c0102fc4ba8948ff75bec5086493ffcd60cc811f318eb67879b6",
         )
         header = (ROOT / "target/generated/fixed_beacon.h").read_text()
         self.assertIn(f'APRS_FIXED_FRAME_SHA256 "{hashlib.sha256(frame).hexdigest()}"',

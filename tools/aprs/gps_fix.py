@@ -333,12 +333,12 @@ def _selftest() -> None:
     old = Fix(**{**good.__dict__, "age_elapsed": 100})
     assert any("exceeds bound" in r for r in old.inhibit_reasons())
 
-    # No-fix policy: the radio's own state on the bench (1.28, manual position
+    # No-fix policy: synthetic example (manual position
     # set, INTERNAL GPS, no sky).
     manual = Fix(
         state=1,
-        lat_raw=bytes((0x2F, 0x41, 0xDC, ord("N"))),   # 47 16.860N
-        lon_raw=bytes((0x7A, 0x4F, 0xBA, ord("W"))),   # 122 20.410W
+        lat_raw=bytes((0x0C, 0x75, 0x30, ord("N"))),   # 12 30.000N
+        lon_raw=bytes((0x7B, 0x3A, 0x98, ord("W"))),   # 123 15.000W
         aux=3890,                                      # 389.0 ft
         mode=MODE_NONE,
         age_slot=AGE_SLOT_INVALID,

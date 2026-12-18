@@ -25,15 +25,15 @@ class AddressTests(unittest.TestCase):
             bytes.fromhex("82 a0 a4 a6 40 40 60"),
         )
         self.assertEqual(
-            Address.parse("NI7O-9").encode(last=True),
-            bytes.fromhex("9c 92 6e 9e 40 40 73"),
+            Address.parse("TEST-9").encode(last=True),
+            bytes.fromhex("a8 8a a6 a8 40 40 73"),
         )
 
     def test_rejects_bad_address(self):
         with self.assertRaises(ValueError):
             Address.parse("TOOLONG").encode(last=True)
         with self.assertRaises(ValueError):
-            Address.parse("NI7O-16").encode(last=True)
+            Address.parse("TEST-16").encode(last=True)
 
 
 class FrameTests(unittest.TestCase):
@@ -42,13 +42,13 @@ class FrameTests(unittest.TestCase):
 
     def test_ui_frame_layout_and_fcs(self):
         frame = ax25_ui_frame(
-            "NI7O-9", "AP5100", b">test", path=("WIDE1-1",)
+            "TEST-9", "AP5100", b">test", path=("WIDE1-1",)
         )
         self.assertEqual(
             frame[:7],
             Address.parse("AP5100").encode(last=False, command=True),
         )
-        self.assertEqual(frame[7:14], Address.parse("NI7O-9").encode(last=False))
+        self.assertEqual(frame[7:14], Address.parse("TEST-9").encode(last=False))
         self.assertEqual(frame[14:21], Address.parse("WIDE1-1").encode(last=True))
         self.assertEqual(frame[21:23], b"\x03\xf0")
         self.assertEqual(frame[23:-2], b">test")
@@ -56,21 +56,21 @@ class FrameTests(unittest.TestCase):
 
     def test_complete_aprs_beacon_golden_vector(self):
         frame = ax25_ui_frame(
-            "NI7O-9",
+            "TEST-9",
             "AP5100",
-            position_info(47.6205, -122.3493, comment="NI7O"),
+            position_info(12.5, -123.25, comment="TEST"),
             path=("WIDE1-1",),
         )
         self.assertEqual(
             frame,
             bytes.fromhex(
                 "82 a0 6a 62 60 60 e0 "
-                "9c 92 6e 9e 40 40 72 "
+                "a8 8a a6 a8 40 40 72 "
                 "ae 92 88 8a 62 40 63 "
                 "03 f0 "
-                "21 34 37 33 37 2e 32 33 4e 2f 31 32 32 32 30 2e 39 36 57 "
-                "3e 4e 49 37 4f "
-                "4f c7"
+                "21 31 32 33 30 2e 30 30 4e 2f 31 32 33 31 35 2e 30 30 57 "
+                "3e 54 45 53 54 "
+                "e6 bd"
             ),
         )
 
@@ -89,8 +89,8 @@ class FrameTests(unittest.TestCase):
 class PositionTests(unittest.TestCase):
     def test_uncompressed_position(self):
         self.assertEqual(
-            position_info(47.6205, -122.3493, comment="NI7O"),
-            "!4737.23N/12220.96W>NI7O",
+            position_info(12.5, -123.25, comment="TEST"),
+            "!1230.00N/12315.00W>TEST",
         )
 
     def test_coordinate_carry_and_range(self):

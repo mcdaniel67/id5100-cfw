@@ -155,8 +155,7 @@ def main(argv):
 
 def verify():
     """Self-check against the images produced in work/ for E8."""
-    buf = Path("/home/kyle/Projects/Radio/id5100-cfw/extracted/"
-               "5100_fu_release_e8.exe").read_bytes()
+    buf = (Path(__file__).resolve().parents[1] / "extracted/5100_fu_release_e8.exe").read_bytes()
     ks = recover_keystream(
         buf[va2off(0x669A30):va2off(0x669A30) + 98304])
     checks = {

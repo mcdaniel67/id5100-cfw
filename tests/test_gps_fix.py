@@ -23,8 +23,8 @@ def manual_position(**overrides) -> Fix:
     """The radio's live bench state: manual position, no fix."""
     fields = dict(
         state=1,
-        lat_raw=bytes((0x2F, 0x41, 0xDC, ord("N"))),   # 47 deg 16.860' N
-        lon_raw=bytes((0x7A, 0x4F, 0xBA, ord("W"))),   # 122 deg 20.410' W
+        lat_raw=bytes((0x0C, 0x75, 0x30, ord("N"))),   # 12 deg 30.000' N
+        lon_raw=bytes((0x7B, 0x3A, 0x98, ord("W"))),   # 123 deg 15.000' W
         aux=3890,                                      # 389.0 ft
         mode=MODE_NONE,
         age_slot=AGE_SLOT_INVALID,
@@ -107,7 +107,7 @@ class ManualPolicy(unittest.TestCase):
     def test_record_is_the_committed_twelve_bytes(self):
         self.assertEqual(
             manual_position().record(),
-            bytes((0x2F, 0x41, 0xDC, 0x4E, 0x7A, 0x4F, 0xBA, 0x57, 0x00, 0x00, 0x0F, 0x32)),
+            bytes((0x0C, 0x75, 0x30, 0x4E, 0x7B, 0x3A, 0x98, 0x57, 0x00, 0x00, 0x0F, 0x32)),
         )
 
 

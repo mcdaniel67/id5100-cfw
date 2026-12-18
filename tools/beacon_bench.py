@@ -18,6 +18,7 @@ covered by the host tests and by the operator's MENU hold).
     tools/beacon_bench.py fix poke                 # DUMMY LOAD ONLY: synthetic fix
     tools/beacon_bench.py fix restore
 
+Use the same radio for poke and restore. Restore puts flags in no-fix state.
 Every command prints the status block before and after, so the receipt shows the
 gate that fired: `skipped_freq`, `skipped_busy`, `skipped`, `frames`.
 """
@@ -41,11 +42,9 @@ FIX_STATE, FIX_MODE = 0x13909, 0x13B7E
 FIX_AGE_SLOT, FIX_AGE = 0x13B7F, 0x13B80
 FIX_RECORD = 0x13B8A
 FIX_AUX = 0x13B92
-# The radio's own MY POSITION container, captured live before the bench:
-# 47deg16.860'N 122deg20.410'W, 389 ft. Restored by `fix restore`.
-RADIO_RECORD = bytes.fromhex("2f41dc4e7a4fba5700000f32")
-# Test vector used by `fix poke`: 4th Pl SW, Federal Way, 400 ft (= aux 0x0FA0).
-TEST_RECORD = bytes.fromhex("2f4d884e7a4fb05700000fa0")
+# Keep the original record private and refuse to overwrite a pending restore.
+BACKUP = ROOT / "work/private-notes/bench-fix.bin"
+TEST_RECORD = bytes.fromhex("0c75304e7b3a985700000fa0")
 
 
 class Port:
@@ -89,6 +88,12 @@ def poke_fix(p):
     (empty) GGA over the container, which zeroes the position and leaves the
     0x7FFFFFFF invalid sentinel, so the verdict refuses as bad-container.
     """
+    original = dbg.peek(p, FIX_RECORD, 12)
+    if len(original) != 12:
+        raise SystemExit("Incomplete position record")
+    BACKUP.parent.mkdir(parents=True, exist_ok=True)
+    with BACKUP.open("xb") as backup:
+        backup.write(original)
     dbg.write_pool(p, FIX_RECORD, TEST_RECORD)
     dbg.write_pool(p, FIX_AUX, TEST_RECORD[8:12])
     dbg.write_pool(p, FIX_STATE, b"\x03")
@@ -98,12 +103,18 @@ def poke_fix(p):
 
 
 def restore_fix(p):
-    dbg.write_pool(p, FIX_RECORD, RADIO_RECORD)
-    dbg.write_pool(p, FIX_AUX, RADIO_RECORD[8:12])
+    original = BACKUP.read_bytes()
+    if len(original) != 12 or dbg.peek(p, FIX_RECORD, 12) != TEST_RECORD:
+        raise SystemExit("Check the radio and saved record before restoring a changed position")
+    dbg.write_pool(p, FIX_RECORD, original)
+    dbg.write_pool(p, FIX_AUX, original[8:12])
     dbg.write_pool(p, FIX_STATE, b"\x01")
     dbg.write_pool(p, FIX_MODE, b"\x00")
     dbg.write_pool(p, FIX_AGE_SLOT, b"\xff")
     dbg.write_pool(p, FIX_AGE, b"\xff\xff")
+    if dbg.peek(p, FIX_RECORD, 12) != original:
+        raise SystemExit("Restore verification failed. Backup retained.")
+    BACKUP.unlink()
 
 
 def wait_slot(p, before, timeout=8.0):

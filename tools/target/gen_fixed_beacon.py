@@ -14,12 +14,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 from aprs.reference import ax25_ui_frame, frame_bits, nrzi_encode, position_info
 
 
-SOURCE = "NI7O-9"
+SOURCE = "TEST-9"
 DESTINATION = "AP5100"
 PATH = ("WIDE1-1",)
-LATITUDE = 47.6205
-LONGITUDE = -122.3493
-COMMENT = "NI7O"
+LATITUDE = 12.5
+LONGITUDE = -123.25
+COMMENT = "TEST"
 PREAMBLE_FLAGS = 40
 TAIL_FLAGS = 3
 

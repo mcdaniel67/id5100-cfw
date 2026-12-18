@@ -29,9 +29,10 @@ class PacketTests(unittest.TestCase):
     def tearDownClass(cls): cls.tmp.cleanup()
     def inputs(self,live=True):
         s=Input(3 if live else 1,2 if live else 0,1 if live else 255,0 if live else 255,48 if live else 255)
-        raw=bytes.fromhex('2f41dc4e7a4fba5700000f32')
+        raw=bytes.fromhex('0c75304e7b3a985700000f32')
         s.record[:]=raw; s.configured[:]=raw
         c=Config(); self.lib.aprs_config_default(C.byref(c))
+        c.source=Call(b"TEST",9); c.comment=b"TEST"
         return s,c
     def build(self,s,c):
         p=Packet(); result=self.lib.aprs_packet_build(C.byref(s),C.byref(c),C.byref(p))
@@ -40,7 +41,7 @@ class PacketTests(unittest.TestCase):
         s,c=self.inputs(); ok,p=self.build(s,c)
         self.assertTrue(ok)
         frame=bytes(p.frame[:p.length])
-        self.assertIn(b'!4716.86N/12220.41W>/A=000389 NI7O',frame)
+        self.assertIn(b'!1230.00N/12315.00W>/A=000389 TEST',frame)
         self.assertNotIn(b'NOFIX',frame)
         self.assertEqual(int.from_bytes(frame[-2:],'little'),crc16_x25(frame[:-2]))
     def test_manual_requires_matching_configured_record(self):
@@ -64,8 +65,8 @@ class PacketTests(unittest.TestCase):
             frame=bytes(p.frame[:p.length]); end=(n+2)*7
             self.assertEqual(frame[end-1]&1,1)
             for i in range(6,end-1,7): self.assertEqual(frame[i]&1,0)
-        c.source.call=b'ni7o'; self.assertEqual(self.build(s,c)[1].verdict,4)
-        c.source.call=b'NI7O'; c.comment=b'X'*25
+        c.source.call=b'test'; self.assertEqual(self.build(s,c)[1].verdict,4)
+        c.source.call=b'TEST'; c.comment=b'X'*25
         self.assertEqual(self.build(s,c)[1].verdict,4)
     def test_crc_stuffing_nrzi_differential(self):
         rng=random.Random(5100)

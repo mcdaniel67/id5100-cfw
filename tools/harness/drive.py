@@ -57,8 +57,8 @@ import tty
 
 NO_AUTODRIVE = False
 STREAM_ACK = 0xAA
-PREFIX = "/home/kyle/.cache/id5100-wine"
-APP = "/home/kyle/Projects/Radio/id5100-cfw/extracted/5100_fu_release_e8.exe"  # override with --app
+PREFIX = os.path.expanduser("~/.cache/id5100-wine")
+APP = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../extracted/5100_fu_release_e8.exe"))  # override with --app
 
 #: Wire order of the 32-byte identity block and the CPU selector each slot maps
 #: to. Order and bytes are from notes/UPDATER.md (state 0x10).
