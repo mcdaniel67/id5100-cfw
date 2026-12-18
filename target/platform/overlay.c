@@ -3,7 +3,7 @@
  * outside the page buffer (header + 7 x 26). */
 #include "plat.h"
 
-static const char default_text[] = "73 DE NI7O * ID-5100 CFW * HELLO FROM CLAUDE * ";
+static const char default_text[] = "73 DE NOCALL * ID-5100 CFW * HELLO FROM CLAUDE * ";
 
 static void defaults(struct overlay *o)
 {
@@ -66,8 +66,8 @@ void overlay_apply(uint32_t *spare0, struct overlay *o, uint8_t *page)
             dst[i] = (uint8_t)((c >= 32 && c < 127) ? c : ' ');
         }
         break;
-    case OVL_TICKS: {                           /* "NI7O TICK 0001A2B3" */
-        static const char head[] = "NI7O TICK ";
+    case OVL_TICKS: {                           /* "NOCALL TICK 0001A2B3" */
+        static const char head[] = "NOCALL TICK ";
         char buf[20];
         unsigned n = 0, k;
         for (k = 0; k < sizeof head - 1; k++) buf[n++] = head[k];

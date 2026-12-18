@@ -5,10 +5,19 @@
 #include <string.h>
 #include "aprs_message.h"
 
+/* Explicit synthetic station: NOCALL > AP5100 via WIDE1-1, empty comment. */
 static struct aprs_config station(void)
 {
     struct aprs_config c;
-    aprs_config_default(&c); /* NI7O-9 > AP5100 via WIDE1-1 */
+    memset(&c, 0, sizeof c);
+    memcpy(c.source.call, "NOCALL", 6);
+    memcpy(c.destination.call, "AP5100", 6);
+    memcpy(c.path[0].call, "WIDE1", 5);
+    c.path[0].ssid = 1;
+    c.path_count = 1;
+    c.table = '/';
+    c.symbol = '>';
+    c.no_fix_manual = 0;
     return c;
 }
 
@@ -92,23 +101,23 @@ static unsigned v(struct link_msg_req r)
 
 int main(void)
 {
-    struct link_msg_req ok = req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "12", "hello from the truck");
+    struct link_msg_req ok = req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "12", "hello from the truck");
     struct link_msg_state g;
     uint32_t h, t;
     unsigned i;
     char longtext[LINK_MSG_TEXT_MAX + 2];
 
     /* --- frames ---------------------------------------------------------------- */
-    frame_is(&ok, "NI7O-7", ":W7XYZ    :hello from the truck{12");
+    frame_is(&ok, "NOCALL-7", ":W7XYZ    :hello from the truck{12");
     {
-        struct link_msg_req a = req(LINK_MSG_ACK, "NI7O", 7, "W7XYZ", "A7", "");
-        frame_is(&a, "NI7O-7", ":W7XYZ    :ackA7");
-        struct link_msg_req u = req(LINK_MSG_TEXT, "NI7O", 0, "KB7UVC-10", "", "unnumbered");
-        frame_is(&u, "NI7O", ":KB7UVC-10:unnumbered");
+        struct link_msg_req a = req(LINK_MSG_ACK, "NOCALL", 7, "W7XYZ", "A7", "");
+        frame_is(&a, "NOCALL-7", ":W7XYZ    :ackA7");
+        struct link_msg_req u = req(LINK_MSG_TEXT, "NOCALL", 0, "KB7UVC-10", "", "unnumbered");
+        frame_is(&u, "NOCALL", ":KB7UVC-10:unnumbered");
     }
     memset(longtext, 'x', LINK_MSG_TEXT_MAX); longtext[LINK_MSG_TEXT_MAX] = 0;
     {
-        struct link_msg_req big = req(LINK_MSG_TEXT, "NI7O", 15, "ANSRVR", "ABCDE", longtext);
+        struct link_msg_req big = req(LINK_MSG_TEXT, "NOCALL", 15, "ANSRVR", "ABCDE", longtext);
         struct aprs_config c = station();
         struct aprs_packet p;
         assert(aprs_message_build(&big, &c, &p));
@@ -118,28 +127,28 @@ int main(void)
     /* --- rejection paths ------------------------------------------------------- */
     assert(v(ok) == LINK_MSG_OK);
     assert(v(req(LINK_MSG_TEXT, "K7ABC", 7, "W7XYZ", "1", "spoof")) == LINK_MSG_IDENTITY);
-    assert(v(req(LINK_MSG_TEXT, "NI7", 7, "W7XYZ", "1", "prefix")) == LINK_MSG_IDENTITY);
-    assert(v(req(LINK_MSG_TEXT, "NI7OX", 7, "W7XYZ", "1", "longer")) == LINK_MSG_IDENTITY);
-    assert(v(req(3, "NI7O", 7, "W7XYZ", "1", "kind")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 16, "W7XYZ", "1", "ssid")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "ni7o", 7, "W7XYZ", "1", "lower")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "", "1", "no addressee")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7 XYZ", "1", "gap")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "w7xyz", "1", "lower addressee")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "BLN1", "", "bulletin")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "NWS-WARN", "", "nws")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "NI7O-7", "1", "to myself")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "NI7O-9", "1", "other ssid ok")) == LINK_MSG_OK);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "pipe|")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "tilde~")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "brace{x")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "tab\there")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1", "caf\xc3\xa9")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "1#", "id")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "123456", "id")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_ACK, "NI7O", 7, "W7XYZ", "", "")) == LINK_MSG_INVALID);
-    assert(v(req(LINK_MSG_ACK, "NI7O", 7, "W7XYZ", "12", "x")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCAL", 7, "W7XYZ", "1", "prefix")) == LINK_MSG_IDENTITY);
+    assert(v(req(LINK_MSG_TEXT, "NOCALX", 7, "W7XYZ", "1", "wrong call")) == LINK_MSG_IDENTITY);
+    assert(v(req(3, "NOCALL", 7, "W7XYZ", "1", "kind")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 16, "W7XYZ", "1", "ssid")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "nocall", 7, "W7XYZ", "1", "lower")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "", "1", "no addressee")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7 XYZ", "1", "gap")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "w7xyz", "1", "lower addressee")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "BLN1", "", "bulletin")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "NWS-WARN", "", "nws")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "NOCALL-7", "1", "to myself")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "NOCALL-9", "1", "other ssid ok")) == LINK_MSG_OK);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "pipe|")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "tilde~")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "brace{x")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "tab\there")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1", "caf\xc3\xa9")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "1#", "id")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_TEXT, "NOCALL", 7, "W7XYZ", "123456", "id")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_ACK, "NOCALL", 7, "W7XYZ", "", "")) == LINK_MSG_INVALID);
+    assert(v(req(LINK_MSG_ACK, "NOCALL", 7, "W7XYZ", "12", "x")) == LINK_MSG_INVALID);
     {
         struct link_msg_req r = ok;
         r.text_len = LINK_MSG_TEXT_MAX + 1;
@@ -198,8 +207,8 @@ int main(void)
         struct aprs_packet p;
         memset(&in, 0, sizeof in);
         in.state = 3; in.mode = 3; in.age_slot = 0; in.age_hi = 0; in.age_lo = 1;
-        in.record[0] = 47; in.record[1] = 0x41; in.record[2] = 0x28; in.record[3] = 'N';
-        in.record[4] = 122; in.record[5] = 0x4f; in.record[6] = 0xc8; in.record[7] = 'W';
+        in.record[0] = 12; in.record[1] = 0x87; in.record[2] = 0x00; in.record[3] = 'N';
+        in.record[4] = 1; in.record[5] = 0x5b; in.record[6] = 0x9a; in.record[7] = 'E';
         assert(aprs_packet_build(&in, &c, &p));
         {
             uint8_t f[APRS_FRAME_MAX];

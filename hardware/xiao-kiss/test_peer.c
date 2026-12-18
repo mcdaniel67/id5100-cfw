@@ -250,10 +250,10 @@ int main(void) {
         struct pout_entry *e;
         uint8_t f[64], w[MAX_WIRE];
         unsigned n = 0;                                 /* minimal UI frame for pout */
-        const char *dst = "APDR17", *src = "NI7O";
+        const char *dst = "APDR17", *src = "NOCALL";
         for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? dst[j] : ' ') << 1);
         f[n++] = 0xe0;
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 4 ? src[j] : ' ') << 1);
+        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? src[j] : ' ') << 1);
         f[n++] = 0x61 | 7 << 1 /* last address */;
         f[n++] = 0x03; f[n++] = 0xf0;
         memcpy(f + n, ":W7XYZ    :hi{1", 15); n += 15;
@@ -327,10 +327,10 @@ int main(void) {
         struct link_msg_box *box = (struct link_msg_box *)&registers[LINK_MSG_BOX_ADDR];
         uint8_t f[64], w[MAX_WIRE];
         unsigned n = 0;
-        const char *dst = "APDR17", *src = "NI7O";
+        const char *dst = "APDR17", *src = "NOCALL";
         for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? dst[j] : ' ') << 1);
         f[n++] = 0xe0;
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 4 ? src[j] : ' ') << 1);
+        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? src[j] : ' ') << 1);
         f[n++] = 0x61 | 7 << 1 /* last address */;
         f[n++] = 0x03; f[n++] = 0xf0;
         memcpy(f + n, ":W7XYZ    :hello{7", 18); n += 18;

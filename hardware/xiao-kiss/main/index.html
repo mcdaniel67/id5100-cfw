@@ -145,7 +145,7 @@ const icon = p => p&&SYM[p.sym]||"📍";
 const LS="id5100.v1";
 let st=JSON.parse(localStorage.getItem(LS)||"null")||{stations:{},log:[],lastSeq:0,boot:0};
 const save=()=>{st.log=st.log.slice(-400);localStorage.setItem(LS,JSON.stringify(st));};
-const map=L.map("map",{worldCopyJump:true}).setView([47.3,-122.3],8);
+const map=L.map("map",{worldCopyJump:true}).setView([0,0],2);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
 const markers={}, trails={}; let fitted=false, view="sta";
 

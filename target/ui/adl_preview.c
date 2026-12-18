@@ -43,7 +43,7 @@ static void tag(uint8_t *page, unsigned kind, unsigned action)
 
 static void heard(struct aprs_heard *h)
 {
-    static const char *const calls[] = {"K7ABC-9", "W7ACC-10", "KF7XYZ-7", "N7DEF", "KG7LMN-5"};
+    static const char *const calls[] = {"NOCALL-0", "NOCALL-1", "NOCALL-2", "NOCALL-3", "NOCALL-4"};
     unsigned i;
     memset(h, 0, sizeof *h);
     h->count = 5;
@@ -51,7 +51,7 @@ static void heard(struct aprs_heard *h)
         strcpy(h->entries[i].call, calls[i]);
         h->entries[i].time_ms = 600000u - i * 97000u;
         h->entries[i].packets = (uint16_t)(4 - i % 4);
-        strcpy(h->entries[i].packet, "!4740.12N/12218.45W>Hello");
+        strcpy(h->entries[i].packet, "!1234.56N/00123.45E>Hello");
     }
     h->detail = h->entries[0];
 }
@@ -68,7 +68,7 @@ static int panels(const char *dir)
 
     {
         /* The main list as aprs_target.c main_rows() lays it out. */
-        static const char *const calls[] = {"K7ABC-9", "W7ACC-10", "KF7XYZ-7"};
+        static const char *const calls[] = {"NOCALL-0", "NOCALL-1", "NOCALL-2"};
         static const unsigned ranges[] = {76, 126, 19}, bearings[] = {44, 225, 90}, ages[] = {59, 120, 360};
         struct aprs_view_station st;
         char line[PAGE_COLS + 1];
@@ -110,7 +110,7 @@ static int panels(const char *dir)
     tag(page, PANEL_LIST, PANEL_SELECT); panel_block(block, page); bad |= save(dir, "panel-setup-units.blk", block);
 
     aprs_editor_init(&e); e.page = EDITOR_VALUE; e.field = 0; e.cursor = 2;
-    memcpy(e.text, "NI7O                    ", 24); e.text[24] = 0;
+    memcpy(e.text, "NOCALL                  ", 24); e.text[24] = 0;
     memset(page, ' ', sizeof page); aprs_editor_render(&e, &p, 0, 1, page);
     tag(page, PANEL_EDITOR, PANEL_APPLY); panel_block(block, page); bad |= save(dir, "panel-editor.blk", block);
 
@@ -121,7 +121,7 @@ static int panels(const char *dir)
     {
         struct adl_about about;
         memset(&about, 0, sizeof about);
-        strcpy(about.call, "NI7O-9"); memcpy(about.main, "1.63", 4); memcpy(about.head, "1.26", 4);
+        strcpy(about.call, "NOCALL-9"); memcpy(about.main, "1.63", 4); memcpy(about.head, "1.26", 4);
         about.heard = 7; about.sent = 3; about.uptime_s = 2u * 3600u + 13u * 60u; about.armed = 1;
         memset(page, ' ', sizeof page);
         tag(page, PANEL_DETAIL, PANEL_NO_ACTION);
@@ -163,14 +163,14 @@ static int homes(const char *dir)
     memset(&s, 0, sizeof s);
     s.side = 1;
     strcpy(s.status, "ARMED B  NEXT 2:15");
-    strcpy(s.detail, "GPS CN87ux  TX 4m ago");
+    strcpy(s.detail, "GPS JK02qn  TX 4m ago");
     s.heard = 7;
     s.packets = 4;
     s.station_count = 4;
-    station(&s.stations[0], "K7ABC-9", 59, 123, 44);
-    station(&s.stations[1], "W7ACC-10", 130, 202, 225);
-    station(&s.stations[2], "KF7XYZ-7", 360, 31, 95);
-    station(&s.stations[3], "N7DEF", 660, 0, 0);
+    station(&s.stations[0], "NOCALL-0", 59, 123, 44);
+    station(&s.stations[1], "NOCALL-1", 130, 202, 225);
+    station(&s.stations[2], "NOCALL-2", 360, 31, 95);
+    station(&s.stations[3], "NOCALL-3", 660, 0, 0);
     home_block(block, &s); bad |= save(dir, "home-drive-b.blk", block);
 
     s.side = 0; strcpy(s.status, "ARMED A  NEXT 2:15");
@@ -179,7 +179,7 @@ static int homes(const char *dir)
     s.side = 1; s.warn = 1; strcpy(s.warn_text, "Select B to send  4m");
     home_block(block, &s); bad |= save(dir, "home-warn-b.blk", block);
 
-    s.warn = 0; s.event = ADL_EVENT_HEARD; strcpy(s.heard_by, "W7ACC-10"); s.heard_age_s = 3;
+    s.warn = 0; s.event = ADL_EVENT_HEARD; strcpy(s.heard_by, "NOCALL-1"); s.heard_age_s = 3;
     home_block(block, &s); bad |= save(dir, "home-heard-b.blk", block);
 
     s.event = ADL_EVENT_STATION;
