@@ -31,6 +31,8 @@ static void codec(void)
 {
     struct aprs_preferences a,b;uint8_t data[128];uint32_t seq;unsigned i;
     aprs_preferences_default(&a);assert(aprs_preferences_valid(&a));
+    assert(!strcmp(a.packet.source.call,"NOCALL")&&!a.packet.source.ssid&&!a.packet.comment[0]);
+    assert(!aprs_config_configured(&a.packet)&&!aprs_call_configured(&a.packet.source));
     a.interval_s=3600;a.band=1;aprs_preferences_encode(data,&a,0xffffffffu);
     assert(aprs_preferences_decode(data,&b,&seq)&&seq==0xffffffffu&&aprs_preferences_equal(&a,&b));
     for(i=0;i<128;++i){data[i]^=1;assert(!aprs_preferences_decode(data,&b,&seq));data[i]^=1;}
@@ -40,6 +42,7 @@ static void codec(void)
     assert(data[73]==1&&data[76]==1&&aprs_preferences_decode(data,&b,&seq)&&aprs_pref_km(&b)&&aprs_pref_band(&b));
     a.band=1;aprs_preferences_encode(data,&a,7);assert(data[76]==0&&aprs_preferences_decode(data,&b,&seq)&&!aprs_pref_km(&b));
     b=a;b.packet.source.ssid=16;assert(!aprs_preferences_valid(&b));b=a;b.packet.path_count=3;assert(!aprs_preferences_valid(&b));
+    b=a;memcpy(b.packet.source.call,"N7TST",5);b.packet.source.call[5]=0;assert(aprs_preferences_valid(&b)&&aprs_config_configured(&b.packet));
     b=a;b.packet.no_fix_manual=1;assert(!aprs_preferences_valid(&b));b=a;b.packet.comment[24]='X';assert(!aprs_preferences_valid(&b));
 }
 static void powercuts(void)
@@ -65,12 +68,15 @@ static void runtime(void)
 {
     struct aprs_settings *s;unsigned i;
     fresh();aprs_settings_init();s=aprs_settings_state();assert(s->status==SETTINGS_DEFAULTS);
+    assert(!aprs_settings_tx_ok()); /* NOCALL-0 is structurally valid but unconfigured */
     s->draft.interval_s=300;s->draft.packet.source.ssid=11;
+    memcpy(s->draft.packet.source.call,"N7TST",5);s->draft.packet.source.call[5]=0;
     assert(!aprs_settings_save(0)&&!aprs_settings_apply(0)&&!erases);
     assert(aprs_settings_save(1)&&aprs_settings_busy()&&!aprs_settings_tx_ok());
     aprs_settings_step(0,0);assert(!erases); /* RX ack required */
     for(i=0;i<100&&aprs_settings_busy();++i){assert(s->active.interval_s==180);aprs_settings_step(i*10,1);}
     assert(i<100&&s->status==SETTINGS_SAVED&&s->active.interval_s==300&&s->active.packet.source.ssid==11);
+    assert(!strcmp(s->active.packet.source.call,"N7TST")&&aprs_settings_tx_ok());
     assert(programs==16&&erases==1);aprs_settings_init();assert(s->status==SETTINGS_SAVED&&s->active.interval_s==300);
     s->draft.interval_s=600;assert(aprs_settings_save(1));failed=1;
     for(i=0;i<100&&aprs_settings_busy();++i)aprs_settings_step(i*10,1);

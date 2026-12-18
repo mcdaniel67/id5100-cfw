@@ -3,6 +3,13 @@
 #include <string.h>
 #include "aprs_gps.h"
 static uint8_t ram[0x20000];
+static void station(struct aprs_config *c)
+{
+    aprs_config_default(c);
+    memcpy(c->source.call, "N7TST", 5);
+    c->source.call[5] = 0; c->source.call[6] = 0;
+    c->source.ssid = 7;
+}
 static unsigned reads, change;
 static uint8_t read8(uint32_t address)
 {
@@ -25,7 +32,7 @@ int main(int argc, char **argv)
     if (argc == 2) {
         if (strlen(argv[1]) != 19) return 2;
         assert(aprs_gps_decode(1, 0x20, (const uint8_t *)argv[1], &in));
-        aprs_config_default(&cfg);
+        station(&cfg);
         assert(aprs_packet_build(&in, &cfg, &packet));
         for (i = 0; i < packet.frame_len; ++i) printf("%02x", packet.frame[i]);
         puts(""); return 0;
@@ -33,7 +40,7 @@ int main(int argc, char **argv)
     assert(aprs_gps_decode(1, 0xb8, text, &in));
     assert(in.record[0] == 12 && ((unsigned)in.record[1]*256u + in.record[2]) == 34568u);
     assert(in.record[4] == 123 && ((unsigned)in.record[5]*256u + in.record[6]) == 45679u);
-    aprs_config_default(&cfg); assert(aprs_packet_build(&in, &cfg, &packet));
+    station(&cfg); assert(aprs_packet_build(&in, &cfg, &packet));
     assert(contains(&packet, "!1234.57N/12345.68W>"));
     assert(!contains(&packet, "/A=") && !contains(&packet, "NOFIX"));
     assert(aprs_gps_decode(2, 0x20, text, &in));

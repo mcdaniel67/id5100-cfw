@@ -98,6 +98,11 @@ static void reset(void)
     tune_calls=hold_feedback=aprs_channel=0;
     w32(A_WORK,144390000); confirm_a(144390000);
     aprs_settings_init();
+    {
+        struct aprs_settings *s=aprs_settings_state();
+        memcpy(s->active.packet.source.call,"N7TST",6); s->active.packet.source.ssid=7;
+        s->draft=s->active;
+    }
     aprs_ui_tick();
 }
 static void open_view(void)
@@ -148,12 +153,12 @@ static void test_radar_channels(void)
     assert(page_row(2,"Waiting for GPS"));
     aprs_ui_test_ram[0x13909]=1;
     aprs_ui_test_ram[0x14d00]=0x20;
-    memcpy(aprs_ui_test_ram+0x14d0f,"47168700N122204110W",19);
+    memcpy(aprs_ui_test_ram+0x14d0f,"45300000N120300000W",19);
     aprs_ui_page(page); assert(page_row(2,"Waiting for RX"));
     HEARD->count=1;
     strcpy(HEARD->entries[0].call,"K7TEST");
-    HEARD->entries[0].position.latitude=47*60000+16870+18000;
-    HEARD->entries[0].position.longitude=-(122*60000+20411);
+    HEARD->entries[0].position.latitude=45*60000+30000+18000;
+    HEARD->entries[0].position.longitude=-(120*60000+30000);
     HEARD->entries[0].has_position=1;
     aprs_ui_page(page);
     assert(EDITOR->zoom==3 && EDITOR->visible==1);
@@ -166,8 +171,8 @@ static void test_radar_channels(void)
     for (unsigned i=0;i<HEARD->count;++i) {
         struct aprs_heard_entry *e=&HEARD->entries[i];
         strcpy(e->call,"K7ABC");
-        e->position.latitude=47*60000+16870+100*i;
-        e->position.longitude=-(122*60000+20411);
+        e->position.latitude=45*60000+30000+100*i;
+        e->position.longitude=-(120*60000+30000);
         e->has_position=1;
     }
     aprs_ui_page(page);
@@ -408,9 +413,9 @@ static void test_monitor(void)
     w32(armed, 1);
     HEARD->count = 2;
     strcpy(HEARD->entries[0].call, "K7ABC-9"); HEARD->entries[0].time_ms = 20000;
-    strcpy(HEARD->entries[1].call, "NI7O"); HEARD->entries[1].time_ms = 0;
+    strcpy(HEARD->entries[1].call, "N7TST"); HEARD->entries[1].time_ms = 0;
     aprs_ui_page(page);
-    assert(page_row(2, "  K7ABC-9   30s ") && page_row(3, "  NI7O      50s "));
+    assert(page_row(2, "  K7ABC-9   30s ") && page_row(3, "  N7TST     50s "));
     assert(page_row(4, "                          ")); /* no GPS: no invented range */
     aprs_settings_state()->active.band = 1;
     aprs_ui_page(page); assert(page_row(0, "APRS 1 144.390") && !strcmp(buttons.info[0], "TX A"));
@@ -498,13 +503,13 @@ static void test_radio_pages(void)
 {
     const unsigned now=BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms);
     uint8_t *page=aprs_ui_test_ram+0xd1c,f[128];
-    const char *wx="!4716.87N/12220.41W_220/012g021t048r012p120h87b10082";
+    const char *wx="!4530.00N/12030.00W_220/012g021t048r012p120h87b10082";
     reset(); open_view();
     memcpy(aprs_ui_test_ram+0x12038,"127000",6);
     page[0]=9; page[1]=85;
     aprs_ui_test_ram[0x13909]=1;
     aprs_ui_test_ram[0x14d00]=0x20;
-    memcpy(aprs_ui_test_ram+0x14d0f,"47168700N122204110W",19);
+    memcpy(aprs_ui_test_ram+0x14d0f,"45300000N120300000W",19);
     dashboard_in.gps_valid=dashboard_in.runner_valid=1;
     w32(0x670,144390000); w32(0x690,146520000);
     w32(now,50); aprs_ui_test_ram[0x685]=128; test_rssi[0]=720;
@@ -559,14 +564,14 @@ static void test_radio_pages(void)
     assert(DRIVE->heading_up && page_row(4,"> Radar view  Track up"));
     press(7); assert(EDITOR->selected==0);
     drive_fix(79000); drive_fix(82000);
-    memcpy(aprs_ui_test_ram+0x14d0f,"47169700N",9);
+    memcpy(aprs_ui_test_ram+0x14d0f,"45301600N",9);
     drive_fix(85000); assert(DRIVE->moving && DRIVE->course<5);
     unsigned cell=DRIVE->coverage_next;
     observe(146520000u,1,700,85000);
     assert(DRIVE->coverage[cell].hz==146520000u);
     w32(now,85000);
     n=frame(f,"K7TRK",2,0)-6;
-    const char *track="!4718.87N/12220.41W>090/042";
+    const char *track="!4548.00N/12030.00W>090/042";
     memcpy(f+n,track,strlen(track)); ring_put(f,n+strlen(track)); aprs_ui_tick();
     assert(HEARD->entries[0].motion==46 && DRIVE->rx.far_km10>0);
     EDITOR->selected=FIELD_RADAR; press(4);

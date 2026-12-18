@@ -61,13 +61,13 @@ int main(void)
     assert(!memcmp(f.buf + PAGE_HDR + 6*PAGE_COLS, "                          ", PAGE_COLS));
     /* Real live-receiver bytes, not the obsolete manual-position block. */
     dashboard_test_ram[0x13909] = 1; dashboard_test_ram[0x14d00] = 0x20;
-    memcpy(dashboard_test_ram + 0x14d0f, "47168700N122204110W", 19);
+    memcpy(dashboard_test_ram + 0x14d0f, "12345600N123456700W", 19);
     w32(RUN_FIELD(armed), 1);
     w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), 1000);
     w32(RUN_FIELD(next_slot), 123001);
     page(f.buf, &o);
     row(f.buf, 0, "APRS ARMED");
-    row(f.buf, 2, "GPS FIX CN87tg");      /* locator from the validated fix */
+    row(f.buf, 2, "GPS FIX CK82cn");      /* locator from the validated fix */
     assert(!memcmp(f.buf + PAGE_HDR + 2*PAGE_COLS + 20, "RX RUN", 6));
     row(f.buf, 4, "NEXT 123s");
     /* Newest source callsign from the receiver's ring (no age: no timestamp). */

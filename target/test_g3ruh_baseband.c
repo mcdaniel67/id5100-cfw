@@ -4,8 +4,8 @@
 
 int main(int argc,char **argv)
 {
-    struct aprs_input fix={.state=3,.mode=2,.record={47,0,0,'N',122,0,0,'W'}};
-    struct aprs_config c={.source={"N0CALL",7},.destination={"APTEST",0},
+    struct aprs_input fix={.state=3,.mode=2,.record={12,0,0,'N',123,0,0,'W'}};
+    struct aprs_config c={.source={"N7TST",7},.destination={"APTEST",0},
         .table='/',.symbol='>',.comment="offline fixture"};
     struct aprs_packet packet;
     struct g3ruh_source source;

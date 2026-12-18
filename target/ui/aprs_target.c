@@ -434,6 +434,11 @@ static void editor_action(unsigned action)
         select_channel(EDITOR->channel,now);
         return;
     }
+    if ((action==EDITOR_SEND || action==EDITOR_ARM) &&
+        !aprs_config_configured(&settings->active.packet)) {
+        aprs_editor_notice(EDITOR,"Configure station first");
+        return;
+    }
     if (!tx_channel() && (action==EDITOR_SEND || action==EDITOR_ARM)) {
         aprs_editor_notice(EDITOR,"RX only: change channel");
         return;

@@ -85,14 +85,16 @@ static int info_is(const char *src, const char *info)
     const uint8_t *f = (const uint8_t *)&MMIO8(APRS_SLOT_FRAME);
     unsigned n = PACKET_SLOT->frame_len - 2u, il = (unsigned)strlen(info), i;
     char s[8] = {0};
+    const char *dash = strchr(src, '-');
+    unsigned ssid = dash ? (unsigned)(dash[1] - '0') : 0;
     for (i = 0; i < 6 && (f[7 + i] >> 1) != ' '; ++i) s[i] = (char)(f[7 + i] >> 1);
-    if (strcmp(s, "NI7O") || ((f[13] >> 1) & 15) != (unsigned)(src[5] - '0')) return 0;
+    if (strcmp(s, "N7TST") || ((f[13] >> 1) & 15) != ssid) return 0;
     return n == 23u + il && !memcmp(f + 23, info, il);
 }
 
 int main(void)
 {
-    struct link_msg_req hello = make(LINK_MSG_TEXT, "NI7O", 7, "W7XYZ", "12", "hello from the truck");
+    struct link_msg_req hello = make(LINK_MSG_TEXT, "N7TST", 7, "W7XYZ", "12", "hello from the truck");
     uint32_t t = 10, i;
     r = RUN_STATE_HOST;
 
@@ -113,7 +115,7 @@ int main(void)
     assert(!beacon_run_requests && r->reserved == WAIT_CHANNEL);
     beacon_run_host_busy = 0;
     transmit(&t);
-    assert(info_is("NI7O-7", ":W7XYZ    :hello from the truck{12"));
+    assert(info_is("N7TST-7", ":W7XYZ    :hello from the truck{12"));
     assert(BOX->state == LINK_BOX_SENT && BOX->result == LINK_MSG_OK && MST->sent == 1);
     assert(!(r->flags & BEACON_MESSAGE) && r->frames == 1);
     /* No auto-beacons: nothing else keys afterwards. */
@@ -137,7 +139,7 @@ int main(void)
 
     /* ACK frames, and the minimum gap after our own transmission. */
     {
-        struct link_msg_req ack = make(LINK_MSG_ACK, "NI7O", 7, "W7XYZ", "A7", "");
+        struct link_msg_req ack = make(LINK_MSG_ACK, "N7TST", 7, "W7XYZ", "A7", "");
         uint32_t last = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
         offer(ack); step(last + 1000);
         assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_RATE);
@@ -145,21 +147,21 @@ int main(void)
         offer(ack); step(t++);
         assert(BOX->state == LINK_BOX_ACCEPTED);
         transmit(&t);
-        assert(info_is("NI7O-7", ":W7XYZ    :ackA7") && BOX->state == LINK_BOX_SENT);
+        assert(info_is("N7TST-7", ":W7XYZ    :ackA7") && BOX->state == LINK_BOX_SENT);
     }
 
     /* Rejection paths: identity, CRC, fields, busy. */
     fresh(); t = 10; authorize(t++);
     offer(make(LINK_MSG_TEXT, "K7ABC", 7, "W7XYZ", "1", "spoof")); step(t++);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_IDENTITY);
-    offer(make(LINK_MSG_TEXT, "NI7O", 7, "BLN1", "", "bulletin")); step(t++);
+    offer(make(LINK_MSG_TEXT, "N7TST", 7, "BLN1", "", "bulletin")); step(t++);
     assert(BOX->result == LINK_MSG_INVALID);
     offer(hello); BOX->req.text[0] = 'J'; step(t++);           /* CRC no longer matches */
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_INVALID);
     beacon_run_host_busy = 1;
     offer(hello); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
-    offer(make(LINK_MSG_TEXT, "NI7O", 7, "K7ABC", "3", "second")); step(t++);
+    offer(make(LINK_MSG_TEXT, "N7TST", 7, "K7ABC", "3", "second")); step(t++);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_BUSY);
     /* ...and the second offer replaced the mailbox: the queued one is cancelled. */
     step(t++);

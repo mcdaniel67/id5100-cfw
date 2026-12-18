@@ -6,8 +6,8 @@ void aprs_config_default(struct aprs_config *c)
 {
     /* Copy bounded literals without reading past their terminators. */
     static const struct aprs_config defaults = {
-        {"NI7O",9}, {"AP5100",0}, {{"WIDE1",1},{"WIDE2",1}},
-        "NI7O", 1, '/', '>', 0
+        {"NOCALL",0}, {"AP5100",0}, {{"WIDE1",1},{"WIDE2",1}},
+        "", 1, '/', '>', 0
     };
     const uint8_t *p=(const uint8_t *)&defaults;
     unsigned i;
@@ -41,6 +41,18 @@ int aprs_config_valid(const struct aprs_config *c)
     for (i=0; i<24 && c->comment[i]; ++i)
         if ((uint8_t)c->comment[i]<32 || (uint8_t)c->comment[i]>126) return 0;
     return 1;
+}
+int aprs_call_configured(const struct aprs_call *c)
+{
+    static const char placeholder[] = "NOCALL";
+    unsigned i;
+    if (!call_ok(c)) return 0;
+    for (i=0; i<6; ++i) if (c->call[i] != placeholder[i]) return 1;
+    return 0;
+}
+int aprs_config_configured(const struct aprs_config *c)
+{
+    return aprs_config_valid(c) && aprs_call_configured(&c->source);
 }
 static int put(struct aprs_packet *p, unsigned ch)
 {
@@ -129,7 +141,7 @@ int aprs_packet_build(const struct aprs_input *in, const struct aprs_config *c,
 {
     uint32_t aux=0; unsigned i,manual;
     zero(p,sizeof *p);
-    if (!aprs_config_valid(c)) { p->verdict=APRS_BAD_CONFIG; return 0; }
+    if (!aprs_config_configured(c)) { p->verdict=APRS_BAD_CONFIG; return 0; }
     p->verdict=(uint8_t)aprs_position_verdict(in,c->no_fix_manual,&manual);
     p->manual=(uint8_t)manual;
     if (p->verdict==APRS_BAD_CONTAINER || p->verdict==APRS_BAD_CONFIG) return 0;
@@ -156,7 +168,7 @@ int aprs_info_frame_build(const struct aprs_config *c, const struct aprs_call *s
     unsigned i;
     zero(p,sizeof *p);
     p->verdict=APRS_BAD_CONFIG;
-    if (!aprs_config_valid(c) || !call_ok(source) || !info_len) return 0;
+    if (!aprs_config_configured(c) || !call_ok(source) || !info_len) return 0;
     address(p,&c->destination,0x80);
     address(p,source,c->path_count ? 0 : 1);
     for(i=0;i<c->path_count;++i) address(p,&c->path[i],i+1==c->path_count ? 1 : 0);
