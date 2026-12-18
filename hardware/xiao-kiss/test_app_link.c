@@ -61,6 +61,11 @@ void host_display(unsigned offset, const uint8_t *b, unsigned len) {
         commits++;
 }
 
+#ifdef LINK_FAST
+void host_tdr(uint8_t b) { host_tx(b); }
+static void host_dtc_kick(void) { assert(0); }
+#endif
+
 static void step(void) {
     SSR = 0x84;
     if (at < n && k.passes % 4 == 0) {
@@ -115,6 +120,12 @@ static void press(unsigned code) {
     R(0x12046) = R(0x12047) = 0;
     step();
 }
+static void launch(void) {
+    step();
+    assert(!APP_MARK && app_panel.state == APP_WAIT);
+    press(4);
+    assert(app_panel.state == APP_RUNNING);
+}
 int main(int argc, char **argv) {
     setup();
     if (argc == 2) {
@@ -133,6 +144,8 @@ int main(int argc, char **argv) {
     step();
     assert(!k.n);
     R(APRS_UI_ADDR + offsetof(struct aprs_ui_state, owned)) = 0;
+    k.passes = 90000;
+    launch();
     R(0x1207a) = 2;
     for (unsigned i = 0; i < 1000 && !app_panel.len; i++)
         step();
@@ -180,19 +193,24 @@ int main(int argc, char **argv) {
     step();
     assert(!APP_MARK && APP_DIRTY && app_panel.state == APP_STOPPED);
     setup();
+    launch();
     expect((struct app_state){0});
     drop = 1;
     for (unsigned i = 0; i < 3000; i++)
         step();
-    assert(!APP_MARK && app_panel.state == APP_STOPPED && APP_DIRTY);
+    assert(!APP_MARK && app_panel.state == APP_WAIT && APP_DIRTY);
+    drop = 0;
+    launch();
+    expect((struct app_state){0});
     setup();
+    launch();
     expect((struct app_state){0});
     R(0x12422) = 128;
     step();
     assert(!APP_MARK && app_panel.state == APP_STOPPED);
     setup();
-    step();
-    uint8_t bad[] = {APP_LINK, APP_REPLY, 0, 0, 0, 2, 0, 0, 0x80, 0};
+    launch();
+    uint8_t bad[] = {APP_LINK, APP_REPLY, 0, 0, 0, 3, 0, 0, 0x80, 0};
     panel_receive(bad, sizeof bad);
     assert(!app_panel.len);
     assert(!panel_end((uint8_t[]){0}, 1, 0));

@@ -100,6 +100,11 @@ def installed_is(p: dbg.Port, image: Path | None) -> bool:
     if not ranges or ranges[0] != (BASE, BASE + 16) or \
             not any(lo <= tick < hi for lo, hi in ranges):
         return False
+    if data[16:20] == b"LROM":
+        if (BASE + 16, BASE + 52) not in ranges:
+            return False
+        # The immutable RAM stamp identifies the linked code in MAIN flash.
+        ranges = [(lo, hi) for lo, hi in ranges if not (0xfffcdd18 <= lo < hi <= 0xfffd0118)]
     if any(lo < BASE or hi > BASE + len(data) for lo, hi in ranges):
         return False
     if dbg.peek(p, dbg.MOD_PTR, 4) != BASE.to_bytes(4, "big"):
@@ -206,7 +211,7 @@ def unload(p: dbg.Port, image: Path | None = None) -> None:
     if ptr == BASE and image:
         panel = symbol(image.with_suffix(".elf"), "_app_panel")
         if panel and installed_is(p, image) and dbg.peek(p, panel + 26, 1) != b"\x02":
-            raise SystemExit("App display session still live. Leave Version or wait for timeout before unload.")
+            raise SystemExit("App display session still live. Leave Version before unload.")
     release_remote_press(p, image)
     if dbg.peek(p, MSG_BOX, 4) == MSG_BOX_MAGIC:
         # Invalidate the phone-message mailbox first: nothing may read a stale
@@ -278,6 +283,7 @@ def image_limit(path: Path) -> int:
 
 def load(p: dbg.Port, path: Path) -> None:
     image = path.read_bytes()
+    dbg.require_standalone_module(image)
     page, tick = dbg.check_module(image, BASE, p.layout)
     limit = image_limit(path)
     if BASE + len(image) > limit:

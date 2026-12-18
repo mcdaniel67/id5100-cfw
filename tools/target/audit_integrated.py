@@ -143,14 +143,30 @@ def main():
                   modchip_menu=modchip,
                   payload_bytes=len(payload), receiver_ram_bytes=svc["__rx_bss_end"]-0x1e800)
     if "_link_image" in svc:
-        built = ROOT / "work/integrated-build/autoload/link4.bin"
+        launcher = "_launcher_rom" in svc
+        built = ROOT / "work/integrated-build/autoload" / ("launcher.bin" if launcher else "link4.bin")
         module = built.read_bytes()
         offset = svc["_link_image"] - base
-        assert 16 < len(module) <= 0x1448 and module[:12] == b"RMOD" + (1).to_bytes(4, "big") + bytes(4)
+        assert 16 < len(module) <= 0x1448 and module[:8] == b"RMOD" + (1).to_bytes(4, "big")
         assert 0x1d010 <= int.from_bytes(module[12:16], "big") < 0x1d000 + len(module)
         assert image[offset:offset + len(module)] == module, "embedded link4 differs from loader image"
         nm = subprocess.check_output([str(OBJDUMP.with_name("rx-elf-nm")), str(built.with_suffix(".elf"))], text=True)
         msym = {p[2]: int(p[0], 16) for line in nm.splitlines() if len(p := line.split()) == 3}
+        assert int.from_bytes(module[12:16], "big") == msym["_tick"]
+        assert int.from_bytes(module[8:12], "big") == (msym["_app_page"] if launcher else 0)
+        if launcher:
+            rom = built.with_suffix(".rom").read_bytes()
+            start = svc["_launcher_rom"]
+            assert start == 0xfffcdd18 and image[start-base:start-base+len(rom)] == rom
+            for stub, impl in (("_tick", "_link_tick"), ("_app_page", "_panel_page")):
+                at = msym[stub] - 0x1d000
+                assert 16 <= at <= len(module) - 14 and start <= msym[impl] < start + len(rom)
+                # RX big-endian data images reverse each 4-byte instruction word.
+                code = b"".join(module[i:i+4][::-1] for i in range(0, len(module), 4))
+                assert code[at:at+14] == (bytes.fromhex("6040f802") + msym[impl].to_bytes(4, "little")
+                                           + bytes.fromhex("ec0e7f1e6701"))
+            assert module[16:52] == b"LROM" + hashlib.sha256(rom).digest()
+            report["launcher_rom_sha256"] = hashlib.sha256(rom).hexdigest()
         for name, size in (("_remote_grant", 4), ("_rin", 36), ("_link_mode", 1)):
             at = msym[name] - 0x1d000
             assert not any(module[at:at + size]), f"embedded {name} is not zero: remote input must start off"

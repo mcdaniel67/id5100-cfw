@@ -47,6 +47,10 @@ class DuplexLoader(unittest.TestCase):
             link.idle_checks(self.port, image=self.image)
             link.unload(self.port, self.image)
 
+    def test_launcher_requires_flash(self):
+        with self.assertRaisesRegex(SystemExit, "matching MAIN"):
+            link.dbg.require_standalone_module(bytes(16) + b"LROM" + bytes(32))
+
     def test_app_unload_waits_for_display_exit(self):
         self.syms = {"_app_panel": 0x1d900}
         for state in (0, 1):

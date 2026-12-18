@@ -3,7 +3,7 @@ OUTPUT_ARCH(rx)
 ENTRY(_beacon_isr_entry)
 SECTIONS {
  .text 0xfffcdd00 : ALIGN(4) {
-  KEEP(*(.text.api)) KEEP(*(.text.isr)) *(.text .text.*) . = ALIGN(4);
+  KEEP(*(.text.api)) KEEP(*(.launcher)) KEEP(*(.text.isr)) *(.text .text.*) . = ALIGN(4);
  }
  .rodata : ALIGN(4) { *(.rodata .rodata.* C C_*) . = ALIGN(4); }
  __rx_data_load = .;

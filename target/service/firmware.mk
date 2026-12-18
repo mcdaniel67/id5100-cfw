@@ -20,13 +20,14 @@ ifneq ($(filter -DLINK_AUTOLOAD,$(EXTRA_CPPFLAGS)),)
 ifeq ($(filter -DLINK_MSG,$(EXTRA_CPPFLAGS)),)
 $(error LINK_AUTOLOAD requires LINK_MSG)
 endif
+LINK_PROFILE := $(if $(filter -DLINK_LAUNCHER,$(EXTRA_CPPFLAGS)),launcher,link4)
 LINK_DIR := $(abspath $(BUILD))/autoload
 $(BUILD)/integrated.o: FLAGS += -I$(BUILD)
 $(BUILD)/integrated.o: $(BUILD)/link_image.inc
 .PHONY: force_link
 $(BUILD)/link_image.inc: force_link | $(BUILD)
-	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/link4.bin
-	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/link4.bin $@
+	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/$(LINK_PROFILE).bin
+	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/$(LINK_PROFILE).bin $@
 endif
 -include $(OBJS:%=$(BUILD)/%.d)
 $(OBJS:%=$(BUILD)/%.o): firmware.mk

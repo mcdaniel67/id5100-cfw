@@ -63,7 +63,7 @@ python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected"
 disarmed, with no RAM module loaded. A companion build (`--link-autoload`)
 starts a link module at boot: remove it with
 `python3 tools/link0.py unload --image <that build's autoload/link4.bin>`,
-which also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
+using `autoload/launcher.bin` instead for a launcher build. This also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
 The staged RAM entry utility (`target/modules/build/update-entry.bin`, the
 message-aware build) switches to
 the stock update listener without physical QUICK:

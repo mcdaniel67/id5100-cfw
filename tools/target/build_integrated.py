@@ -96,7 +96,10 @@ def main():
                          "--aprs-head-panel and head 1.28 for its label)")
     ap.add_argument("--link-autoload", action="store_true",
                     help="embed link4 and start it quiet after QUICK; remote input off until granted (requires --link-msg)")
+    ap.add_argument("--launcher", action="store_true", help="link4 with QUICK on Version (FBZ head required)")
     a = ap.parse_args()
+    if a.launcher and not (a.link_autoload and a.aprs_head_panel):
+        ap.error("--launcher requires --link-autoload and --aprs-head-panel")
     if a.link_autoload and not a.link_msg:
         ap.error("--link-autoload requires --link-msg")
     if a.modchip_menu and not (a.link_msg and a.aprs_head_panel):
@@ -115,6 +118,8 @@ def main():
         defines.append("-DLINK_MSG")
     if a.link_autoload:
         defines.append("-DLINK_AUTOLOAD")
+    if a.launcher:
+        defines.append("-DLINK_LAUNCHER")
     if a.modchip_menu:
         defines.append("-DMODCHIP_MENU")
     if a.aprs_bank:

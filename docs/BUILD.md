@@ -101,6 +101,14 @@ identity is a documented partial check, not a fresh full identity read.
 The generated artifact contains vendor material and must not be uploaded.
 Follow [INSTALL.md](INSTALL.md) for owner flashing/recovery and acceptance.
 
+### Optional radio launcher
+
+Add `--launcher` to the companion MAIN command for a matched FBZ head
+and app-capable XIAO. The [launcher guide](APPS.md) covers controls,
+the RAM and ROM pair, and operating limits. The audit checks both
+absolute entry calls and compares the unpacked flash bytes with the
+linked ROM. Keep the matching autoload files for status and unload.
+
 ## Persistence and rollback
 
 `build_integrated.py` links the private data-flash backend when

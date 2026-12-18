@@ -566,8 +566,11 @@ static void receive(void) {
     if (!len) return;
     uint8_t *b = input.data;
 #ifdef LINK_APPS
-    panel_receive(b,len);
-    return;
+    if (b[0] == APP_LINK) {
+        panel_receive(b, len);
+        return;
+    }
+    if (app_panel.state == APP_RUNNING) return;
 #endif
 #ifdef LINK_INPUT
     if (b[0] == LINK_T_INPUT) {
@@ -623,7 +626,23 @@ static void receive(void) {
 #endif
 }
 #endif
+#if defined(LINK_APPS) && defined(LINK_FAST) && !defined(MODULE_HOST_TEST)
+/* RMOD requires RAM entry points. Use absolute calls across the RX address wrap. */
+static void link_tick(void);
+__attribute__((section("STUB"))) void tick(void) {
+    void (*volatile fn)(void) = link_tick;
+    fn();
+}
+__attribute__((section("STUB"))) static void app_page(uint8_t *buf, struct overlay *o) {
+    void (*volatile fn)(uint8_t *, struct overlay *) = panel_page;
+    fn(buf, o);
+}
+#define TICK_BODY link_tick
+#else
+#define app_page panel_page
+#define TICK_BODY tick
 void tick(void);
+#endif
 #ifdef LINK_APPS
 MODULE_HEADER_HOOKS(1, app_page, tick);
 #else
@@ -786,7 +805,10 @@ static unsigned next_frame(void) {
         return n;
 #ifdef LINK_DUPLEX
 #ifdef LINK_APPS
-    return panel_poll();
+    if (app_panel.state == APP_RUNNING) return panel_poll();
+#ifndef LINK_FAST
+    return 0;
+#endif
 #endif
     if (peer.receipt) {
         uint8_t kind = LINK_RECEIPT;
@@ -891,7 +913,7 @@ static int sci_on(void) {
     return 1;
 }
 
-void tick(void) {
+void TICK_BODY(void) {
     k.passes++;
 #ifdef LINK_APPS
     panel_tick();

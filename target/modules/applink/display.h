@@ -1,4 +1,4 @@
-/* Included only by the duplex bench build of link0. One bounded session
+/* Duplex link0 display. QUICK opens a bounded session
  * on stock Version. Never write key RAM, grant remote access or request TX. */
 #include <stddef.h>
 #include "../../service/runner.h"
@@ -33,6 +33,11 @@ static int version_page(void) {
 }
 
 static int panel_allowed(void) {
+#ifdef LINK_FAST
+    if (fast.on || fast.due || fast.offered || link_mode != QUIET ||
+        remote_active() || remote_grant || comp.watched || msg_authorized())
+        return 0;
+#endif
     return R(0x12038) == '1' && R(0x12039) == '3' && R(0x1203a) == '0' && R(0x1203b) == '0' &&
            R(0x1203c) == '0' && R(0x1203d) == '0' && L(BEACON_STATUS_ADDR) == BEACON_STATUS_MAGIC &&
            R(BEACON_STATUS_ADDR + 52) == 0 && R(BEACON_STATUS_ADDR + 53) == BEACON_STATUS_TIMED_REV &&
@@ -42,7 +47,7 @@ static int panel_allowed(void) {
 
 /* About rebuilds the entire ADL record, including its unused final byte.
  * page_wrap calls this after integrated_page. Only reclaim unused space. */
-static void app_page(uint8_t *buf, struct overlay *o) {
+static void panel_page(uint8_t *buf, struct overlay *o) {
     (void)buf;
     (void)o;
     if (app_panel.state == APP_RUNNING && app_panel.marked && version_page() && panel_allowed() &&
@@ -121,17 +126,25 @@ static unsigned panel_poll(void) {
 }
 
 static void panel_tick(void) {
-    if (app_panel.state == APP_STOPPED)
-        return;
-    if (app_panel.state == APP_WAIT) {
-        if (k.passes > 33900u) {
+    unsigned cls = R(0x12046), key = R(0x12047), detail = R(0x12048);
+    int released = !cls && !key && !detail;
+    if (app_panel.state != APP_RUNNING) {
+        /* Require an idle sample on Version before a fresh local QUICK. */
+        if (!version_page() || !panel_allowed() || APP_MARK) {
             app_panel.state = APP_STOPPED;
             return;
         }
-        if (!version_page() || !panel_allowed() || APP_MARK)
+        if (released) {
+            app_panel.state = APP_WAIT;
+            return;
+        }
+        int ready = app_panel.state == APP_WAIT;
+        app_panel.state = APP_STOPPED;
+        if (!k.passes || k.passes == 1 || !ready || cls != 0x1d || key != 4 || detail)
             return;
         app_panel.state = APP_RUNNING;
         app_panel.started = app_panel.progress = k.passes;
+        app_panel.pos = app_panel.len = 0;
         app_panel.event = APP_RESET;
         app_panel.initial = app_panel.pressed = 1;
     }
@@ -140,15 +153,14 @@ static void panel_tick(void) {
         if (app_panel.marked && APP_MARK == FBZ_MARK) {
             APP_MARK = 0;
             APP_DIRTY |= 1;
-            app_panel.marked = 0;
         }
+        app_panel.marked = 0;
         app_panel.state = APP_STOPPED;
         app_panel.pending = peer.pending = 0;
         return;
     }
     /* Observe only. The physical Back key remains stock and exits Version. */
-    unsigned cls = R(0x12046), key = R(0x12047), detail = R(0x12048);
-    if (!cls && !key && !detail)
+    if (released)
         app_panel.pressed = 0;
     else if (!app_panel.pressed) {
         app_panel.pressed = 1;

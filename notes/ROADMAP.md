@@ -18,8 +18,8 @@ same tree, for radios without a XIAO.
 ## 1. Companion (modchip)
 
 [Companion apps](../docs/APPS.md) run in the XIAO build and host simulator.
-The separate applink RAM profile pairs FBZ with APRS forwarding. Verify
-physical controls and stock repaint before integrating it with link4.
+The optional launcher profile shares link4 with the FBZ display. Verify
+physical controls, stock repaint and recovery after link contention.
 
 Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 [LINK](LINK.md).

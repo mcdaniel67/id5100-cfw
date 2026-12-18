@@ -87,18 +87,32 @@ launcher, focus change, app open and chart selection.
 
 ## Experimental radio display
 
-Build the separate RAM module with `make -C target/modules build/applink.bin`.
-It replaces link4 temporarily. It retains receive forwarding at 9600 baud
-and omits the mirror, remote control, phone messaging and baud changes.
-There is no change to the autoload image. The XIAO answers these polls
-only at 9600 and maintains a separate display from all browser tabs.
+With a matched FBZ head and app-capable XIAO, build the companion
+profile with `--launcher`. Open **MENU → Others → Information → Version**.
+Release the controls, then press **QUICK** to open the launcher. Use the
+arrows to change selection and QUICK to open an app. Stock Back leaves
+Version. After a timeout, release QUICK and press again to start over.
 
-Use only with a known FBZ head and matching timing and UI revisions.
-A head version string alone cannot certify its hooks. A single session
-waits up to 33,900 MAIN passes for stock Version with the APRS editor
-inactive, then runs for at most 67,800 passes. MAIN checks for an idle,
-disarmed runner and releases its marker on page exit, TX activity or
-2,260 passes without progress. Pass counts are approximate timeouts.
+The launcher waits for a quiet 9600-baud link. Close the mirror and
+Modchip page, end remote grants and turn off phone messaging before
+launching. Allow several seconds for fast mode to end. Regular link4
+features resume outside the display session. AX.25 forwarding has priority.
+The browser and radio each maintain their own display.
+
+MAIN checks for an idle, disarmed runner, the expected head identity,
+and an inactive APRS editor. A version string alone cannot certify the
+head hooks. MAIN releases its marker on page exit, TX activity, link
+contention, 2,260 passes without progress or 67,800 total passes
+(roughly one minute). Opening Version alone leaves About visible.
+
+The permanent build embeds the link code immediately after MAIN's six
+API slots. RAM holds the DTC vector, state, two entry stubs and the ROM
+digest. Keep `autoload/launcher.bin`, `.elf` and `.rom` together. Use
+`launcher.bin` for status and unload. Only boot can restore this pair.
+
+For a temporary test, `make -C target/modules build/applink.bin` builds a
+standalone RAM module with the same controls. It replaces link4 until
+reboot and omits the mirror, remote control, phone messaging and fast mode.
 
 The module observes class 1D key edges without capturing stock actions.
 Codes 06 and 07 move focus, QUICK selects and 0C requests app Back.

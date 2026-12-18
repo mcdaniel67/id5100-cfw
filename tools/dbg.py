@@ -216,6 +216,11 @@ def module_bounds(layout: dict) -> tuple[int, int]:
     return layout.get("mod", (MOD_LO, MOD_HI))
 
 
+def require_standalone_module(image: bytes) -> None:
+    if image[16:20] == b"LROM":
+        raise SystemExit("Launcher depends on matching MAIN flash. Restore it by power cycling.")
+
+
 def check_module(image: bytes, at: int, layout: dict) -> tuple[int, int]:
     """Validate a RAM module image before it is uploaded.
 
@@ -401,6 +406,7 @@ def main(argv=None) -> int:
                 print(f"overlay {a.mode}")
         elif a.cmd == "load":
             image, at = Path(a.bin).read_bytes(), int(a.at, 0)
+            require_standalone_module(image)
             page, tick = check_module(image, at, port.layout)
             require_dtc_idle(port)
             write_pool(port, MOD_PTR, b"\0" * 4)            # disable first

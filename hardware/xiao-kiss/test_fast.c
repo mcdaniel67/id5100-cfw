@@ -11,6 +11,12 @@
 #include <string.h>
 #define MODULE_HOST_TEST
 #include "../../target/modules/aprsrx/afsk.h"
+#ifdef LINK_APPS
+void host_display(unsigned offset, const uint8_t *data, unsigned len) {
+    (void)offset; (void)data; (void)len;
+    assert(0 && "no display without local launch");
+}
+#endif
 static uint8_t registers[0x90000] __attribute__((aligned(16)));
 static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
@@ -163,6 +169,9 @@ static unsigned expect_stall(void) {
 }
 
 int main(void) {
+#ifdef LINK_APPS
+    app_page(NULL, NULL);
+#endif
     words[0x80014 / 4] = 0xffff7f09;      /* SCI4 in module stop */
     MSTPA_ = 0x08000000u;                  /* DTC in module stop, as stock leaves it */
     registers[0x88264] = 0x84;
