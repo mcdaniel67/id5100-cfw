@@ -27,10 +27,12 @@ const struct aprs_preferences *aprs_settings_active(void)
 int aprs_settings_busy(void) { return SETTINGS->magic==APRS_SETTINGS_MAGIC && SETTINGS->save_requested; }
 int aprs_settings_tx_ok(void)
 {
+    const struct aprs_preferences *p = aprs_settings_active();
 #ifdef APRS_STORAGE_ENABLE
     if(!aprs_dataflash_safe())return 0;
 #endif
-    return !aprs_settings_busy() && aprs_preferences_valid(aprs_settings_active());
+    return !aprs_settings_busy() && aprs_preferences_valid(p) &&
+           aprs_config_configured(&p->packet);
 }
 int aprs_settings_apply(unsigned quiescent)
 {

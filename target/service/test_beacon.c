@@ -18,11 +18,28 @@ void beacon_test_tone_start(uint8_t id)
     TPU8_TGRA = APRS_TPU8_STOCK_TGRA;
 }
 void beacon_test_tone_stop(void) { ++stops; TONE_ID = 0x30; }
+static void test_source(struct aprs_call *call)
+{
+    unsigned i;
+    for (i = 0; i < sizeof *call; ++i) ((uint8_t *)call)[i] = 0;
+    memcpy(call->call, "N7TST", 5);
+    call->ssid = 7;
+}
+static void test_config(struct aprs_config *config)
+{
+    aprs_config_default(config);
+    test_source(&config->source);
+}
 static void reset(void)
 {
+    struct aprs_settings *settings;
     memset(beacon_test_ram, 0, sizeof beacon_test_ram);
     stock_calls = starts = stops = 0;
     aprs_beacon_reset();
+    aprs_settings_init();
+    settings = aprs_settings_state();
+    test_source(&settings->active.packet.source);
+    settings->draft = settings->active;
     MMIO32(0x1c000) = 0x4e49374f;
     TONE_ID = 0x30;
 }
@@ -49,11 +66,11 @@ static void arm(void)
 }
 static void stage_test_packet(void)
 {
-    struct aprs_input input={3,2,1,0,48,{47,0x41,0xdc,'N',122,0x4f,0xba,'W',0,0,0xf,0x32},{0}};
+    struct aprs_input input={3,2,1,0,48,{12,0x87,0x00,'N',123,0xb2,0x66,'W',0,0,0xf,0x32},{0}};
     struct aprs_config config;
     struct aprs_packet packet;
     unsigned i;
-    aprs_config_default(&config);
+    test_config(&config);
     assert(aprs_packet_build(&input,&config,&packet));
     for(i=0;i<12;++i) MMIO8(0x13b8a+i)=input.record[i];
     MMIO8(0x13909)=3; MMIO8(0x13b7e)=2; MMIO8(0x13b7f)=1;
@@ -123,13 +140,13 @@ extern unsigned beacon_run_requests, beacon_run_routes, beacon_run_cleanups, bea
 /* A measured fix: state 3, mode 2, valid age pair, a real container. */
 static void measured_fix(void)
 {
-    static const uint8_t rec[12] = {0x2f,0x41,0xdc,'N',0x7a,0x4f,0xba,'W',0,0,0x0f,0x32};
+    static const uint8_t rec[12] = {12,0x87,0x00,'N',123,0xb2,0x66,'W',0,0,0x0f,0x32};
     unsigned i;
     MMIO8(0x13909) = 3; MMIO8(0x13b7e) = 2;
     MMIO8(0x13b7f) = 1; MMIO8(0x13b80) = 0; MMIO8(0x13b81) = 48;
     for (i = 0; i < 12; ++i) MMIO8(0x13b8a + i) = rec[i];
     {
-        static const uint8_t text[] = "12345678N123456789W";
+        static const uint8_t text[] = "12345600N123456700W";
         MMIO8(0x13909) = 1; MMIO8(0x14d00) = 0x20;
         for (i = 0; i < 19; ++i) MMIO8(0x14d0f+i) = text[i];
     }

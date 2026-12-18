@@ -26,6 +26,9 @@ enum { APRS_ALLOWED = 0, APRS_BAD_CONTAINER = 1, APRS_NO_FIX = 2,
 uint16_t aprs_crc16(const uint8_t *data, unsigned n);
 unsigned aprs_position_verdict(const struct aprs_input *, unsigned manual_policy, unsigned *manual);
 int aprs_config_valid(const struct aprs_config *);
+/* A configured station has a valid source call that is not the NOCALL placeholder. */
+int aprs_call_configured(const struct aprs_call *);
+int aprs_config_configured(const struct aprs_config *);
 void aprs_config_default(struct aprs_config *c);
 /* Blocked no-fix/manual cases may contain a preview; only return 1/verdict 0
  * authorizes use. Invalid containers/configs contain no frame. */

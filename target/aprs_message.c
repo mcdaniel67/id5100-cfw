@@ -32,6 +32,7 @@ unsigned aprs_message_validate(const struct link_msg_req *r, const struct aprs_c
     if (!call_len || r->src_ssid > 15) return LINK_MSG_INVALID;
     /* Identity: only this station's licensee call may transmit; the phone may
      * use its own SSID so ACKs come back to the call it displays. */
+    if (!aprs_call_configured(station)) return LINK_MSG_IDENTITY;
     while (station_len < 6 && station->call[station_len]) ++station_len;
     if (station_len != call_len || !same(r->src_call, station->call, call_len))
         return LINK_MSG_IDENTITY;

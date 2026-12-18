@@ -18,27 +18,27 @@ static void test_own(void)
     struct aprs_heard heard={0};
     unsigned n=0;
     n+=ax25(f+n,"APRS",0,0,0);
-    n+=ax25(f+n,"NI7O",9,0,0);
+    n+=ax25(f+n,"N7TST",7,0,0);
     n+=ax25(f+n,"W7ACC",10,1,0);     /* repeated by W7ACC-10 */
     n+=ax25(f+n,"WIDE2",1,0,1);      /* not yet used */
-    f[n++]=3;f[n++]=0xf0;memcpy(f+n,"!4740.00N/12200.00W>",20);n+=20;
-    assert(aprs_heard_own(f,n,"NI7O",9,digi) && !strcmp(digi,"W7ACC-10"));
-    assert(!aprs_heard_own(f,n,"NI7O",7,digi));          /* different SSID */
-    assert(!aprs_heard_own(f,n,"NI7OX",9,digi));         /* different call */
+    f[n++]=3;f[n++]=0xf0;memcpy(f+n,"!1234.56N/12345.67W>",20);n+=20;
+    assert(aprs_heard_own(f,n,"N7TST",7,digi) && !strcmp(digi,"W7ACC-10"));
+    assert(!aprs_heard_own(f,n,"N7TST",9,digi));         /* different SSID */
+    assert(!aprs_heard_own(f,n,"N7TSTX",7,digi));        /* different call */
     f[20]&=(uint8_t)~0x80u;                              /* untraced: ours, repeater unknown */
-    assert(aprs_heard_own(f,n,"NI7O",9,digi) && !digi[0]);
+    assert(aprs_heard_own(f,n,"N7TST",7,digi) && !digi[0]);
     f[20]|=0x80u; f[27]|=0x80u;                          /* traced DIGI*,WIDE2*: the named digi */
-    assert(aprs_heard_own(f,n,"NI7O",9,digi) && !strcmp(digi,"W7ACC-10"));
+    assert(aprs_heard_own(f,n,"N7TST",7,digi) && !strcmp(digi,"W7ACC-10"));
     {   /* fill-in digi: W7XYZ-1*,WIDE1*,WIDE2-1 reports W7XYZ-1, not the alias */
         uint8_t g[64]; unsigned m=0;
-        m+=ax25(g+m,"APRS",0,0,0); m+=ax25(g+m,"NI7O",9,0,0);
+        m+=ax25(g+m,"APRS",0,0,0); m+=ax25(g+m,"N7TST",7,0,0);
         m+=ax25(g+m,"W7XYZ",1,1,0); m+=ax25(g+m,"WIDE1",0,1,0); m+=ax25(g+m,"WIDE2",1,0,1);
         g[m++]=3;g[m++]=0xf0;g[m++]='>';
-        assert(aprs_heard_own(g,m,"NI7O",9,digi) && !strcmp(digi,"W7XYZ-1"));
+        assert(aprs_heard_own(g,m,"N7TST",7,digi) && !strcmp(digi,"W7XYZ-1"));
     }
     assert(aprs_heard_add(&heard,f,n,1000)==1 && aprs_heard_add(&heard,f,n,2000)==2);
     assert(heard.count==1 && heard.entries[0].packets==2);
-    f[8]=0x01; assert(!aprs_heard_own(f,n,"NI7O",9,digi) && aprs_heard_add(&heard,f,n,3000)==0);
+    f[8]=0x01; assert(!aprs_heard_own(f,n,"N7TST",7,digi) && aprs_heard_add(&heard,f,n,3000)==0);
 }
 
 static void test_heard(void)
@@ -146,7 +146,7 @@ int main(void)
     aprs_editor_key(&s,EDITOR_BACK,&p);assert(p.interval_s==180&&s.page==EDITOR_SETTINGS);
     s.selected=0;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,1,&p);
     aprs_editor_key(&s,EDITOR_MENU,&p);assert(p.packet.source.call[0]=='O'); /* edit buffer committed */
-    s.selected=1;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,16,&p);assert(p.packet.source.ssid==9);
+    s.selected=1;aprs_editor_key(&s,EDITOR_QUICK,&p);aprs_editor_dial(&s,1,16,&p);assert(p.packet.source.ssid==0);
     aprs_editor_key(&s,EDITOR_QUICK,&p);assert(s.page==EDITOR_SETTINGS);
     s.selected=FIELD_APPLY;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_APPLY);
     s.selected=FIELD_SAVE;assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_SAVE);

@@ -70,12 +70,12 @@ static void test_monitor(void)
     in.manual_pending = 0; in.armed = 1; in.tx_band = 'A';
     strcpy(st[0].call, "K7ABC-12"); st[0].age_s = 59; st[0].has_range = 1;
     st[0].range_tenths = 123; st[0].bearing_deg = 44; st[0].km = 1;
-    strcpy(st[1].call, "NI7O-9"); st[1].age_s = 7200; st[1].has_range = 1;
+    strcpy(st[1].call, "N7TST-9"); st[1].age_s = 7200; st[1].has_range = 1;
     st[1].range_tenths = 12345; st[1].bearing_deg = 359; st[1].km = 1;
     strcpy(st[2].call, "W7ACC-10"); st[2].age_s = 172800;
     aprs_view_monitor(&in, st, 3, v);
     assert(row_is(v, 2, "K7ABC-12  59s  12.3km NE "));
-    assert(row_is(v, 3, "NI7O-9    2h   1234km N "));
+    assert(row_is(v, 3, "N7TST-9   2h   1234km N "));
     assert(row_is(v, 4, "W7ACC-10  2d "));
     st[0].bearing_deg = 360; aprs_view_monitor(&in, st, 1, v); /* unknown bearing */
     assert(row_is(v, 2, "K7ABC-12  59s  12.3km ") && row_is(v, 3, "          "));
