@@ -305,7 +305,7 @@ void app_main(void) {
                     /* Display-only replies at 9600 already take 1042 us per byte.
                      * Keep extra margin for MAIN polling without pacing every
                      * pixel byte like a phone command. */
-                    if (count) send_to_main(wire, count, 600);
+                    if (count) send_to_main(wire, count, 1800);
                 }
                 continue;
             }
