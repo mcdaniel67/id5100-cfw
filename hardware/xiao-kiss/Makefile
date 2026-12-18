@@ -9,6 +9,8 @@ host-check:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) test_apps.c main/apps.c -o $(BUILD)/apps
 	$(BUILD)/apps
+	$(CC) $(CFLAGS) -DFBZ_FRAME=128 -DPARSER_MAX=138 test_app_link.c main/apps.c main/app_link.c ../../target/ui/fbz.c -o $(BUILD)/app_link
+	$(BUILD)/app_link
 	$(CC) $(CFLAGS) test.c -o $(BUILD)/frame
 	$(CC) $(CFLAGS) test_link.c -o $(BUILD)/link0
 	$(CC) $(CFLAGS) $(LINK1) test_link.c -o $(BUILD)/link1

@@ -185,7 +185,8 @@ def run(image: bytes, entry: int, lib, out: Path | None, screens=None):
     worst, report = 0, []
 
     for name, old, new in (updates() if screens is None else screens):
-        frames = fbz_frames(lib, old, new)
+        # A transport drill can supply its actual fragments instead of re-encoding.
+        frames = fbz_frames(lib, old, new) if isinstance(old, bytes) else old
         for i, (offset, tokens) in enumerate(frames):
             uc.mem_write(PENDING, b"\0")
             count[0] = 0

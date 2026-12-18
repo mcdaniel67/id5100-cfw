@@ -24,7 +24,9 @@
 #define FBZ_W 320u
 #define FBZ_BYTES 5120u
 #define FBZ_LINK 0x1000u
+#ifndef FBZ_FRAME
 #define FBZ_FRAME 1024u          /* token bytes per link frame */
+#endif
 #define FBZ_COST 1300u           /* head decode instructions per frame: the USART3 ISR
                                     * may take about one byte time, as 1.29's page copy did */
 #define FBZ_MARK_AT 0x43fu       /* display block byte: FBZ_MARK = framebuffer mode */

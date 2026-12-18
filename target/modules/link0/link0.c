@@ -547,6 +547,10 @@ COMP_CODE static unsigned comp_poll_type(void) {
     return LINK_T_HELLO;
 }
 #endif
+#ifdef LINK_APPS
+static void put32(uint8_t *, uint32_t);
+#include "../applink/display.h"
+#endif
 static void receive(void) {
     uint8_t status = SSR;
     if (status & 0x38) {
@@ -561,6 +565,10 @@ static void receive(void) {
     unsigned len = feed(&input, R(0x88265));
     if (!len) return;
     uint8_t *b = input.data;
+#ifdef LINK_APPS
+    panel_receive(b,len);
+    return;
+#endif
 #ifdef LINK_INPUT
     if (b[0] == LINK_T_INPUT) {
         if (!take_input(b, len)) peer.invalid++;
@@ -773,6 +781,9 @@ static unsigned next_frame(void) {
     if (n)
         return n;
 #ifdef LINK_DUPLEX
+#ifdef LINK_APPS
+    return panel_poll();
+#endif
     if (peer.receipt) {
         uint8_t kind = LINK_RECEIPT;
         peer.receipt = 0;
@@ -878,6 +889,9 @@ static int sci_on(void) {
 
 void tick(void) {
     k.passes++;
+#ifdef LINK_APPS
+    panel_tick();
+#endif
 #ifdef LINK_COMPANION
     comp_tick();             /* before input_tick: a grant takes the remote-auth path */
 #endif

@@ -2,6 +2,8 @@
 #include <stdint.h>
 /* web.c: Wi-Fi station, heard-frame ring, web UI and OTA. */
 void web_start(void);
+struct app_feed;
+void web_app_snapshot(struct app_feed *out);
 void web_frame(const uint8_t *ax, unsigned len); /* one CRC-checked AX.25 frame, no FCS */
 struct link_rx;
 struct pout;

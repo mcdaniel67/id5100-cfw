@@ -203,6 +203,10 @@ def unload(p: dbg.Port, image: Path | None = None) -> None:
     if release_input and not matches_link1(p, image):
         raise SystemExit("P05 owner unknown; supply the installed link1 --image")
     ptr = int.from_bytes(dbg.peek(p, dbg.MOD_PTR, 4), "big")
+    if ptr == BASE and image:
+        panel = symbol(image.with_suffix(".elf"), "_app_panel")
+        if panel and installed_is(p, image) and dbg.peek(p, panel + 26, 1) != b"\x02":
+            raise SystemExit("App display session still live. Leave Version or wait for timeout before unload.")
     release_remote_press(p, image)
     if dbg.peek(p, MSG_BOX, 4) == MSG_BOX_MAGIC:
         # Invalidate the phone-message mailbox first: nothing may read a stale
@@ -325,6 +329,14 @@ def status(p: dbg.Port, elf: Path) -> None:
         u = lambda o: int.from_bytes(raw[o:o + 4], "big")  # noqa: E731
         print(f"passes {u(40)}  ax sent/lost {u(56)}/{u(52)}  runs {u(60)}  commits {u(64)}  "
               f"refreshes {u(68)}  wire_lost {u(72)}  gen {raw[28]}")
+
+    panel = symbol(elf, "_app_panel")
+    if panel:
+        raw = dbg.peek(p, panel, 33)
+        state = {0: "waiting", 1: "running", 2: "stopped"}.get(raw[26], "unknown")
+        print(f"apps {state}  updates {int.from_bytes(raw[12:16], 'big')}  "
+              f"fragments {int.from_bytes(raw[16:20], 'big')}  pos {int.from_bytes(raw[20:22], 'big')}  "
+              f"marker {raw[28]}  pending {raw[29]}  queued bytes {raw[32]}")
 
     fast = symbol(elf, "_fast")
     if ptr == BASE and fast:

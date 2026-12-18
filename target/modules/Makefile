@@ -94,3 +94,8 @@ $(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../l
 # Head framebuffer-mode bench test (needs head 1.29): streams a moving frame ~30 s.
 $(BUILD)/fbtest.elf: fbtest/fbtest.c fbtest/fbtest.h ../ui/fbz.c ../ui/fbz.h ../platform/plat.h module.ld | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,-Map,$(BUILD)/fbtest.map fbtest/fbtest.c ../ui/fbz.c -o $@
+
+# Optional RAM-only FBZ peer. Keep the stock link4 build unchanged.
+$(BUILD)/applink.elf: link0/link0.c applink/display.h module.ld ../platform/plat.h aprsrx/afsk.h ../ui/fbz.h ../service/runner.h ../beacon_status.h ../ui/aprs_target.h $(addprefix ../../hardware/xiao-kiss/main/,app_link.h apps.h frames.h) | $(BUILD)
+	$(CC) $(CFLAGS) -DLINK_DUPLEX -DLINK_APPS -DPARSER_MAX=138 $(LDFLAGS) -Wl,-e,_tick -Wl,-Map,$(BUILD)/applink.map $< -o $@
+	@test $$(printf '%d' 0x$$($(NM) $@ | awk '/ __mod_end$$/{print $$1}')) -le $$((0x1e000))

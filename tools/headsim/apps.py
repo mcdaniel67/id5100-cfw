@@ -62,6 +62,32 @@ def serve(preview, port):
         server.serve_forever()
 
 
+def link_screens(tmp):
+    """Collect the concrete MAIN sends used by the duplex host test."""
+    test, trace = tmp / 'test_app_link', tmp / 'app.trace'
+    subprocess.run(['cc', '-std=c11', '-O1', '-DFBZ_FRAME=128', '-DPARSER_MAX=138',
+                    'test_app_link.c', 'main/apps.c', 'main/app_link.c', '../../target/ui/fbz.c',
+                    '-o', str(test)], cwd=SRC, check=True)
+    subprocess.run([test, trace], check=True)
+    with trace.open('rb') as source:
+        for name in ('boot', 'next', 'open', 'previous'):
+            frames = []
+            while True:
+                record = source.read(3)
+                if len(record) != 3:
+                    raise ValueError('incomplete frame trace')
+                offset = int.from_bytes(record[:2], 'big')
+                if not offset:
+                    frame = source.read(5120)
+                    if len(frame) != 5120:
+                        raise ValueError('incomplete reference screen')
+                    yield name, frames, frame
+                    break
+                frames.append((offset, source.read(record[2])))
+        if source.read():
+            raise ValueError('unexpected trailing frames')
+
+
 def drill(preview, tmp, output):
     import fb_drill as fb
     output.mkdir(parents=True, exist_ok=True)
@@ -78,6 +104,8 @@ def drill(preview, tmp, output):
     image, entry, _ = fb.fb_image((ROOT/'work/images/F_app.bin').read_bytes(), tmp)
     writes, worst, report = fb.run(image, entry, fb.fbz_library(tmp), output, pairs)
     print(', '.join(report))
+    _, cost, concrete = fb.run(image, entry, None, None, link_screens(tmp))
+    print('Wire to head:', ', '.join(concrete), 'worst cost', cost)
     print(f'Head framebuffer matched, worst decoder cost {worst}, {writes} LCD writes, stock restored')
 
 

@@ -348,29 +348,24 @@ static esp_err_t get_apps(httpd_req_t *r) {
     return httpd_resp_sendstr(r, apps_html_start);
 }
 
-/* HTTP handlers run serially on one task. Snapshot under the ring lock,
- * then render and send unlocked. No remote-input requests or radio writes. */
-static esp_err_t get_app_frame(httpd_req_t *r) {
-    static struct app_feed feed;
-    static uint8_t pixels[APP_BYTES];
-    struct app_state s = {query_u32(r, "a", 0), query_u32(r, "c", 0), query_u32(r, "d", 0),
-                          query_u32(r, "n", 0)};
-    memset(&feed, 0, sizeof feed);
+void web_app_snapshot(struct app_feed *feed) {
+    memset(feed, 0, sizeof *feed);
+    if (!lock) return;
     xSemaphoreTake(lock, portMAX_DELAY);
-    feed.now = now_ms();
-    feed.stats_seen = link_view.stats_seen;
-    feed.stats_age = feed.now - stats_at_ms;
-    feed.lost = link_be32(link_view.stats.ax_lost);
+    feed->now = now_ms();
+    feed->stats_seen = link_view.stats_seen;
+    feed->stats_age = feed->now - stats_at_ms;
+    feed->lost = link_be32(link_view.stats.ax_lost);
     for (unsigned i = 0; i < RING; ++i) {
         uint32_t seq = next_seq - 1 - i;
         const struct slot *p = &ring[seq % RING];
         if (!seq || p->seq != seq)
             break;
-        unsigned age = (feed.now - p->at_ms) / 60000;
+        unsigned age = (feed->now - p->at_ms) / 60000;
         if (age < APP_BINS)
-            feed.bins[age]++;
+            feed->bins[age]++;
         if (i < APP_ROWS) {
-            struct app_packet *row = &feed.rows[feed.count++];
+            struct app_packet *row = &feed->rows[feed->count++];
             row->seq = seq;
             row->at = p->at_ms;
             row->len = p->len;
@@ -378,9 +373,19 @@ static esp_err_t get_app_frame(httpd_req_t *r) {
         }
     }
     xSemaphoreGive(lock);
-    feed.total = atomic_load(&frames_total);
-    feed.baud = atomic_load(&speed_baud);
-    feed.ble = bridge_subscribed();
+    feed->total = atomic_load(&frames_total);
+    feed->baud = atomic_load(&speed_baud);
+    feed->ble = bridge_subscribed();
+}
+
+/* HTTP handlers run serially on one task. Snapshot under the ring lock,
+ * then render and send unlocked. No remote-input requests or radio writes. */
+static esp_err_t get_app_frame(httpd_req_t *r) {
+    static struct app_feed feed;
+    static uint8_t pixels[APP_BYTES];
+    struct app_state s = {query_u32(r, "a", 0), query_u32(r, "c", 0), query_u32(r, "d", 0),
+                          query_u32(r, "n", 0)};
+    web_app_snapshot(&feed);
     app_frame(pixels, &s, &feed, query_u32(r, "k", 0), query_u32(r, "x", 320), query_u32(r, "y", 128));
     char nav[48];
     snprintf(nav, sizeof nav, "%lu,%lu,%lu,%lu", (unsigned long)s.app, (unsigned long)s.cursor,

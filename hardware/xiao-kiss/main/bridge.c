@@ -14,6 +14,7 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "link_rx.h"
 #include "link_speed.h"
 #include "web.h"
+#include "app_link.h"
 #include "esp_timer.h"
 #include "esp_rom_gpio.h"
 #include "rom/ets_sys.h"
@@ -294,6 +295,17 @@ void app_main(void) {
             if (!len)
                 continue;
             lspeed_valid(&speed, ms_now());
+            if (p.data[0] == APP_LINK) {
+                /* The app bench peer only operates at the base rate. */
+                if (len == 9 && lspeed_baud(&speed) == 9600) {
+                    static struct app_feed snapshot;
+                    static uint8_t wire[APP_WIRE];
+                    if (!p.data[6] && !p.data[7]) web_app_snapshot(&snapshot);
+                    unsigned count = app_reply(wire, p.data, len, &snapshot);
+                    if (count) send_to_main(wire, count, 2500);
+                }
+                continue;
+            }
             const uint8_t *ax;
             unsigned ax_len;
             switch (link_rx_body(&link, p.data, len, &ax, &ax_len)) {

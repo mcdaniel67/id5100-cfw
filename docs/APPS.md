@@ -81,8 +81,38 @@ The drill needs the extracted stock head, Unicorn, Arm tools and ImageMagick.
 It drives the FBZ encoder and emulated head receive path, compares each
 framebuffer, checks the LCD bus on the last screen and verifies stock repaint.
 
-Physical display and front-panel input remain open. The existing FBZ demo
-occupies the same MAIN module slot as link4. A paired transport must coexist
-with reception, prioritize stock transfers, route only app-owned input and
-release display ownership on timeout or exit. The app endpoints leave
-the existing mirror and remote controls separate.
+The second pass replays the actual fragments from the host version of
+the [bench transport](../target/modules/applink/display.h), including a
+launcher, focus change, app open and chart selection.
+
+## Experimental radio display
+
+Build the separate RAM module with `make -C target/modules build/applink.bin`.
+It replaces link4 temporarily. It retains receive forwarding at 9600 baud
+and omits the mirror, remote control, phone messaging and baud changes.
+There is no change to the autoload image. The XIAO answers these polls
+only at 9600 and maintains a separate display from all browser tabs.
+
+Use only with a known FBZ head and matching timing and UI revisions.
+A head version string alone cannot certify its hooks. A single session
+waits up to 33,900 MAIN passes for stock Version with the APRS editor
+inactive, then runs for at most 67,800 passes. MAIN checks for an idle,
+disarmed runner and releases its marker on page exit, TX activity or
+2,260 passes without progress. Pass counts are approximate timeouts.
+
+The module observes class 1D key edges without capturing stock actions.
+Codes 06 and 07 move focus, QUICK selects and 0C requests app Back.
+Stock Back can leave Version. The browser has pixel taps. The radio
+still uses the stock touch decoder, so the visible tiles do not have
+individual touch zones. Keep the matched module ELF with the binary.
+Check `tools/link0.py status --image PATH` for app state and fragment counts.
+Exit Version and verify stock repaint before unloading with the same image.
+A power cycle restores the boot profile.
+
+The poll and reply use type 0E, standard link escaping and CRC, a four-byte
+challenge and a big-endian position. A reset starts with a full screen.
+Subsequent polls acknowledge the previous output end and request the next
+fragment. Replies carry at most 128 FBZ token bytes, or an empty confirmation
+when unchanged. MAIN validates the offset, grammar, framebuffer bounds
+and decode cost before forwarding through the idle stock sender. A lost
+reply expires the session. There is no blind retransmission of an input.
