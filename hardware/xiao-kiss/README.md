@@ -48,6 +48,7 @@ passphrase and `OTA_TOKEN`, and every built image contains them.
 | Path | Purpose |
 |---|---|
 | `GET /` | Leaflet map, heard list and raw log. AX.25/APRS decoding runs in the browser: uncompressed, compressed and Mic-E positions, objects, items and third-party frames. History is kept in that browser's `localStorage`. Map tiles and Leaflet load from the internet. |
+| `GET /apps`, `GET /api/apps` | [Companion apps](../../docs/APPS.md) and their read-only 320 × 128 display |
 | `GET /api/frames?since=N` | Raw frames as hex from a 128-entry ring, with XIAO uptime timestamps |
 | `GET /api/status` | Uptime, frame count, BLE subscriber, RSSI, Wi-Fi power-save mode (`ps`, 0 = off), heap, slot, build, return-path receipts and age, link speed (`speed`), remote input counters (`remote`) |
 | `POST /api/ota` | Raw app image with `X-Token`. Rejects non-`xiao_kiss` images before writing. |

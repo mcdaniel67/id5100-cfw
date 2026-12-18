@@ -7,6 +7,8 @@ LINK3 := $(LINK2) -DLINK_INPUT
 .PHONY: host-check
 host-check:
 	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) test_apps.c main/apps.c -o $(BUILD)/apps
+	$(BUILD)/apps
 	$(CC) $(CFLAGS) test.c -o $(BUILD)/frame
 	$(CC) $(CFLAGS) test_link.c -o $(BUILD)/link0
 	$(CC) $(CFLAGS) $(LINK1) test_link.c -o $(BUILD)/link1

@@ -32,6 +32,7 @@
 #include "remote_in.h"
 #include "local_config.h"
 #include "web.h"
+#include "apps.h"
 
 #define RING 128 /* frames kept for the web UI; browsers keep their own history */
 
@@ -333,11 +334,62 @@ static esp_err_t post_ota(httpd_req_t *r) {
 }
 
 static uint32_t query_u32(httpd_req_t *r, const char *key, uint32_t dflt) {
-    char q[48], v[12];
+    char q[128], v[12];
     if (httpd_req_get_url_query_str(r, q, sizeof q) == ESP_OK &&
         httpd_query_key_value(q, key, v, sizeof v) == ESP_OK)
         return strtoul(v, NULL, 10);
     return dflt;
+}
+
+extern const char apps_html_start[] asm("_binary_apps_html_start");
+
+static esp_err_t get_apps(httpd_req_t *r) {
+    httpd_resp_set_type(r, "text/html; charset=utf-8");
+    return httpd_resp_sendstr(r, apps_html_start);
+}
+
+/* HTTP handlers run serially on one task. Snapshot under the ring lock,
+ * then render and send unlocked. No remote-input requests or radio writes. */
+static esp_err_t get_app_frame(httpd_req_t *r) {
+    static struct app_feed feed;
+    static uint8_t pixels[APP_BYTES];
+    struct app_state s = {query_u32(r, "a", 0), query_u32(r, "c", 0), query_u32(r, "d", 0),
+                          query_u32(r, "n", 0)};
+    memset(&feed, 0, sizeof feed);
+    xSemaphoreTake(lock, portMAX_DELAY);
+    feed.now = now_ms();
+    feed.stats_seen = link_view.stats_seen;
+    feed.stats_age = feed.now - stats_at_ms;
+    feed.lost = link_be32(link_view.stats.ax_lost);
+    for (unsigned i = 0; i < RING; ++i) {
+        uint32_t seq = next_seq - 1 - i;
+        const struct slot *p = &ring[seq % RING];
+        if (!seq || p->seq != seq)
+            break;
+        unsigned age = (feed.now - p->at_ms) / 60000;
+        if (age < APP_BINS)
+            feed.bins[age]++;
+        if (i < APP_ROWS) {
+            struct app_packet *row = &feed.rows[feed.count++];
+            row->seq = seq;
+            row->at = p->at_ms;
+            row->len = p->len;
+            memcpy(row->data, p->ax, p->len < sizeof row->data ? p->len : sizeof row->data);
+        }
+    }
+    xSemaphoreGive(lock);
+    feed.total = atomic_load(&frames_total);
+    feed.baud = atomic_load(&speed_baud);
+    feed.ble = bridge_subscribed();
+    app_frame(pixels, &s, &feed, query_u32(r, "k", 0), query_u32(r, "x", 320), query_u32(r, "y", 128));
+    char nav[48];
+    snprintf(nav, sizeof nav, "%lu,%lu,%lu,%lu", (unsigned long)s.app, (unsigned long)s.cursor,
+             (unsigned long)s.detail, (unsigned long)s.newest);
+    httpd_resp_set_hdr(r, "X-App-State", nav);
+    httpd_resp_set_hdr(r, "X-App-Source", "XIAO");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    httpd_resp_set_type(r, "application/octet-stream");
+    return httpd_resp_send(r, (const char *)pixels, sizeof pixels);
 }
 
 /* GET /api/head?since=SEQ: the last committed display block, if newer than SEQ. */
@@ -487,6 +539,8 @@ static void start_http(void) {
         return;
     }
     const httpd_uri_t uris[] = {
+        {.uri = "/apps", .method = HTTP_GET, .handler = get_apps},
+        {.uri = "/api/apps", .method = HTTP_GET, .handler = get_app_frame},
         {.uri = "/", .method = HTTP_GET, .handler = get_index},
         {.uri = "/api/frames", .method = HTTP_GET, .handler = get_frames},
         {.uri = "/api/status", .method = HTTP_GET, .handler = get_status},

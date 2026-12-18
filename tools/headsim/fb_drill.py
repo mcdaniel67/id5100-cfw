@@ -171,7 +171,7 @@ def updates():
             ("clear", noise, blank), ("test image again", blank, frame))
 
 
-def run(image: bytes, entry: int, lib, out: Path | None):
+def run(image: bytes, entry: int, lib, out: Path | None, screens=None):
     drill = HomeDrill(image)
     uc = drill.head.uc
     lcd = Lcd(uc)
@@ -184,7 +184,7 @@ def run(image: bytes, entry: int, lib, out: Path | None):
     uc.hook_add(UC_HOOK_CODE, lambda *_: count.__setitem__(0, count[0] + 1), begin=code_start, end=code_end - 1)
     worst, report = 0, []
 
-    for name, old, new in updates():
+    for name, old, new in (updates() if screens is None else screens):
         frames = fbz_frames(lib, old, new)
         for i, (offset, tokens) in enumerate(frames):
             uc.mem_write(PENDING, b"\0")

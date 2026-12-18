@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ID-5100 · Companion apps</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101619;color:#e5ece8;font:16px system-ui}
+main{width:min(100% - 24px,1020px);margin:7vh auto}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header{padding:0 0 22px}b{letter-spacing:.13em}a,output{color:#7edbc3}
+section{background:#252e33;padding:clamp(8px,2vw,24px);border-radius:20px;border:1px solid #465258}
+canvas{width:100%;display:block;image-rendering:pixelated;cursor:pointer;background:#d9e4be;touch-action:manipulation}
+nav{margin-top:18px}button{background:#141c21;color:inherit;border:1px solid #566367;border-radius:8px;flex:1;height:46px;font:inherit;cursor:pointer}
+button:hover,button:focus-visible{border-color:#7edbc3}button:active{background:#35484a}
+footer{margin:18px 0;color:#b7c5c5;font-size:14px;flex-wrap:wrap}
+@media(max-width:500px){button{font-size:13px}footer{font-size:12px}}
+</style>
+<main>
+<header><b>ID-5100 / APPS</b><a href="/">Bridge</a></header>
+<section>
+<canvas width="320" height="128" aria-label="Companion application display"></canvas>
+<nav><button>Prev</button><button>Next</button><button>Open</button><button>Back</button><button>Home</button></nav>
+</section>
+<footer><span>Tap the screen or use ← → Enter Esc</span><output>Connecting…</output></footer>
+</main>
+<script>
+const screenEl=document.querySelector('canvas'), ctx=screenEl.getContext('2d');
+const statusEl=document.querySelector('output'), img=ctx.createImageData(320,128);
+let state=[0,0,0,0],busy=false,timer;
+const pending=[];
+async function frame(k=0,x=0,y=0){
+  if(busy){if(k && pending.length<8)pending.push([k,x,y]);return}
+  busy=true;clearTimeout(timer);
+  try{
+    const [a,c,d,n]=state;
+    const res=await fetch('/api/apps?'+new URLSearchParams({a,c,d,n,k,x,y}),{cache:'no-store',signal:AbortSignal.timeout(4000)});
+    if(!res.ok)throw Error();
+    const bytes=new Uint8Array(await res.arrayBuffer());
+    if(bytes.length!==5120)throw Error();
+    state=res.headers.get('X-App-State').split(',').map(Number);
+    const dark=[24,34,26,255],light=[217,228,190,255];
+    for(let i=0;i<40960;i++){
+      const bit=bytes[Math.floor(i/2560)*320+i%320] & (1<<(Math.floor(i/320)%8));
+      img.data.set(bit?dark:light,i*4);
+    }
+    ctx.putImageData(img,0,0);
+    statusEl.textContent=res.headers.get('X-App-Source')+' · Receive only';
+  }catch{statusEl.textContent='Offline · retrying';pending.length=0}
+  busy=false;
+  if(pending.length)frame(...pending.shift());else timer=setTimeout(frame,1000);
+}
+screenEl.onclick=e=>frame(6,Math.floor(e.offsetX*320/screenEl.clientWidth),Math.floor(e.offsetY*128/screenEl.clientHeight));
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>frame(i+1));
+onkeydown=e=>{
+  const k={ArrowLeft:1,ArrowUp:1,ArrowRight:2,ArrowDown:2,Enter:3,Escape:4,Home:5}[e.key];
+  if(k){e.preventDefault();frame(k)}
+};
+frame();
+</script>
+</html>
