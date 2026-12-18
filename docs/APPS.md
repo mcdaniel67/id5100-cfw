@@ -116,3 +116,11 @@ fragment. Replies carry at most 128 FBZ token bytes, or an empty confirmation
 when unchanged. MAIN validates the offset, grammar, framebuffer bounds
 and decode cost before forwarding through the idle stock sender. A lost
 reply expires the session. There is no blind retransmission of an input.
+
+On the bench, the Version page rebuilt the ADL record and cleared the
+marker after the first reply. The RAM page hook now restores it after
+that rebuild only when the final byte is unused and the session still
+owns it. MAIN sent 18 launcher fragments, five more after Next and
+12 after QUICK. Both events came from the debug cable. Timeout cleared
+the marker and restored About in RAM. Physical controls and LCD output
+still need a visual check.

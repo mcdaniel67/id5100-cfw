@@ -40,6 +40,17 @@ static int panel_allowed(void) {
            !(R(0x12422) & 128) && !R(0x11fdd);
 }
 
+/* About rebuilds the entire ADL record, including its unused final byte.
+ * page_wrap calls this after integrated_page. Only reclaim unused space. */
+static void app_page(uint8_t *buf, struct overlay *o) {
+    (void)buf;
+    (void)o;
+    if (app_panel.state == APP_RUNNING && app_panel.marked && version_page() && panel_allowed() &&
+        !APP_MARK && panel_read(BLOCK_ADDR+0x340) == 'A' &&
+        panel_read(BLOCK_ADDR+0x341) == 'D' && panel_read(BLOCK_ADDR+0x345) < 248)
+        APP_MARK = FBZ_MARK;
+}
+
 /* Recheck the FBZ grammar and decoder budget here. The peer can supply
  * pixels only. Initial sync must overwrite every byte of the old screen. */
 static unsigned panel_end(const uint8_t *b, unsigned n, unsigned pos) {

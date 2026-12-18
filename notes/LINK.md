@@ -85,6 +85,11 @@ reply, and enables the tick last. Unload clears the module pointer first.
 If SCI4 was left mid-burst, unload stops it. MSTPCRB is little-endian in byte
 reads, so the SCI4 module-stop bit is bit 3 of `0x80017`.
 
+A stopped clock can hide retained TE/RE bits. On the bench SCR read 00
+while stopped and 30 with the clock restored. Releasing the pin mux alone
+did not recover the link. Check ownership before diagnosing a silent UART.
+The cause of the retained state remains open.
+
 Removing both supplies dropped link0. Radio DC removal alone left RAM
 intact in one test. The current path is unverified ([RX_FAULT latch](APRS-RX.md#known-bug-a-leftover-sampler-latches-rx_fault)).
 

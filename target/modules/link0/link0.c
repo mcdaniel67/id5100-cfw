@@ -624,7 +624,11 @@ static void receive(void) {
 }
 #endif
 void tick(void);
+#ifdef LINK_APPS
+MODULE_HEADER_HOOKS(1, app_page, tick);
+#else
 MODULE_HEADER_HOOKS(1, 0, tick);
+#endif
 
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;
