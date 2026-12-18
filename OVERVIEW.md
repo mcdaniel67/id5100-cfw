@@ -34,7 +34,8 @@ Keep this map current; build-specific receipts belong in their topic notes.
 - Native installers `update_main.py`/`update_head.py` are the supported path;
   official updater under Wine is the stock-restore fallback ([INSTALL](docs/INSTALL.md)).
   Native MAIN write omits addressed `08` frames (tag-1 erase risk). No SD-card
-  firmware-update route. Head writes work but head recovery is unqualified.
+  firmware-update route. Head writes work; the owner reports a prior head
+  recovery, but a repeatable restore is unqualified.
 
 ## Platform and permanent service
 
@@ -96,9 +97,11 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   committed ASCII lat/lon `14D0F/14D18`. Coherent double snapshot, validated
   container/fix; old manual record `13B8A` is not live GPS. Unknown altitude
   omitted. `aprs_gps.c` is authority; `GPS-LIVE.md` records evidence.
-- Compiled station config `aprs_packet.c`, channel/180000 ms `beacon_run.c`.
-  Boots disarmed. Due -> one pending; 500 ms clear + 0..500 ms jitter; every
-  inhibition resets clear qualification. Fresh GPS/build after RX stop ACK.
+- Compiled station config `aprs_packet.c` (defaults are placeholder NOCALL-0
+  with an empty comment; arm/TX require MENU > APRS station configuration),
+  channel/180000 ms `beacon_run.c`. Boots disarmed. Due -> one pending;
+  500 ms clear + 0..500 ms jitter; every inhibition resets clear
+  qualification. Fresh GPS/build after RX stop ACK.
 - Confirmed APRS owner must match stock TX band (`FFF45941`), Hz at `670+20*band`,
   144390000 +/-200 Hz. Busy bit7 at BOTH `685` and `6A5` inhibits; other-band
   relaxation is unqualified. Voice/mode/resource gates never bypassed.

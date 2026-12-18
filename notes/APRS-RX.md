@@ -208,8 +208,8 @@ and preservation of CMT3. The isolated RX GCC 15.2.0 service build with
 1.82 options and private includes from work/back-182 passed at eb9599e
 plus local changes. Payload SHA-256
 `d2146c85169946fbb9b19e047e926c09af22483b96a3ad442afd00b53fd39fe9`.
-The service build includes the same generated memory and PNW includes
-as 1.82. See STATUS for the separate installation record.
+The service build includes the same generated memory and regional includes
+as 1.82. The separate installation receipt is kept privately.
 
 **Live RAM recovery on MAIN 1.82.** No power cycle was required. The
 924-byte one-shot in private work/duplex/recover.c ran at 1E450, after

@@ -8,7 +8,8 @@ uses Icom’s existing hardware drivers.
 
 > Back up your codeplug and keep the official updater before you flash. The
 > official updater has restored MAIN after an interrupted write on the bench.
-> Recovery for the head (CONTROLLER) still needs a bench test. See the
+> The owner has confirmed a prior head (CONTROLLER) recovery; a repeatable
+> bench restore remains unqualified. See the
 > [recovery instructions](docs/INSTALL.md#stock-restore-and-limits).
 
 This independent project distributes source, tests and patch descriptions.
@@ -41,13 +42,15 @@ understood ([details](docs/COMPANION.md#power-the-alpha-limit)).
 - Last Heard (12 stations with range and bearing) with AUTO and BEACON
   buttons, station detail and Radar.
 - MENU > APRS: callsign, path, symbol, comment, interval, TX band and
-  miles/km, saved to private data flash.
+  miles/km, saved to private data flash. The source defaults are the
+  placeholder **NOCALL-0** with an empty comment; arm and TX require
+  configuring a station in MENU > APRS first.
 - Native Linux installer for MAIN and the head, RAM modules for UI work
   without reflashing, and a serial debug link.
 
-RF-to-APRS-IS delivery has been confirmed once (`NI7O-9>AP5100` heard by
-`W7ACC-10`). This is an owner-operated proof of concept, not general release
-qualification.
+RF-to-APRS-IS delivery has been confirmed once (a position packet heard by an
+independent APRS-IS gateway). This is an owner-operated proof of concept, not
+general release qualification.
 
 ## Demo
 
@@ -97,13 +100,16 @@ page clip also clicks the page itself while a clip drives the radio.
 ## Before using another radio
 
 The build is an experimental bench firmware. Configure and verify your
-station settings before enabling TX. The current build uses 144.390 MHz
+station settings in MENU > APRS before enabling TX; the NOCALL-0 and empty
+comment defaults are placeholders. The current build uses 144.390 MHz
 and receives APRS on VFO A. [Build guide](docs/BUILD.md)
 
 The native updater uses the stock boot protocol. Physical QUICK entry and
-MAIN recovery have hardware evidence. Independent head recovery and a full
-daily-driver qualification remain open. Preserve the protected boot and
-descriptor ranges and stock EEPROM. [Operator guide](docs/INSTALL.md)
+MAIN recovery have hardware evidence. The owner has confirmed a prior head
+recovery and successful multi-day driving; a repeatable documented head
+restore, a logged soak and full daily-driver qualification remain open.
+Preserve the protected boot and descriptor ranges and stock EEPROM.
+[Operator guide](docs/INSTALL.md)
 
 ## Original project note (December 2026)
 

@@ -99,8 +99,8 @@ toolkit on top of the same pieces.
 - [ ] [Radio pages](DRIVING-PAGES.md) disarmed: both bands' RSSI and
       frequency during manual tuning and memory scan, Back and receiver
       backlog. Validate live directory ranges and received weather.
-- [ ] [Radar and PNW receive profiles](APRS-RADAR.md): both dials, detail
-      and Back, tune mismatch and return to Bell 202. Measure samples,
+- [ ] [Radar and regional receive profiles](APRS-RADAR.md): both dials,
+      detail and Back, tune mismatch and return to Bell 202. Measure samples,
       overruns and real 9600 CRCs with independent receive evidence.
 - [ ] Stock AD0 coexistence, squelch and CRC-good reception on B.
 - [ ] Page drops to home on an automatic burst: confirm the stock pop with a
@@ -110,11 +110,14 @@ toolkit on top of the same pieces.
 
 - [ ] Channel busy and re-busy, other-band activity, voice PTT during a burst,
       RX load, debug disconnect.
-- [ ] Owner-reported reboot during voice PTT with AUTO on: cause unknown;
-      host PTT interruption and delayed stock release pass.
+- [ ] Owner-reported truck reboot during voice PTT with AUTO on: suspected
+      vehicle stop/start power interruption, unconfirmed; cause unknown. Host
+      PTT interruption and delayed stock release pass.
 - [ ] Opposite-band carrier gating, independent of stock TX ownership.
 - [ ] Settings persistence under load; interrupted-write case.
-- [ ] Stationary soak and a drive with the dashboard configured.
+- [x] Owner-confirmed successful multi-day driving with the dashboard
+      configured.
+- [ ] Recorded stationary soak and drive receipts (acceptance matrix).
 
 Host tests and past RF success do not replace these device checks.
 

@@ -48,14 +48,15 @@ Local captures, IQ/audio files, codeplugs and dumps stay private too.
 
 ## Review station configuration before building
 
-`target/aprs_packet.c:aprs_config_default()` contains the owner example
-**NI7O-9**, destination AP5100, WIDE1-1 path, comment and symbol.
-`target/aprs_channel.h` holds the **144.390 MHz** TX channel; the beacon
-interval is a saved setting (default in `target/settings/preferences.c`). Change identity for your own authorized station and
-review local frequency/path policy before transmitting. Tests include the
-NI7O golden vector; do not silently rewrite that fixed fixture into live data.
-The integrated build can include saved operator settings and Beacon Now.
-Verify the effective settings on the radio before arming.
+`target/aprs_packet.c:aprs_config_default()` starts with the placeholder
+**NOCALL-0**, destination AP5100, WIDE1-1 path, an empty comment and the
+default symbol. `target/aprs_channel.h` holds the **144.390 MHz** TX channel;
+the beacon interval is a saved setting (default in
+`target/settings/preferences.c`). Arm and TX require configuring your station
+in MENU > APRS; review local frequency and path policy before transmitting.
+Tests include a fixed golden vector; do not silently rewrite that fixture
+into live data. The integrated build can include saved operator settings and
+Beacon Now. Verify the effective settings on the radio before arming.
 
 ## Build a candidate
 

@@ -1,4 +1,4 @@
-# Radar and PNW receive profiles
+# Radar and regional receive profiles
 
 ## MAIN 1.72 and 1.73 candidates with head 1.27
 
@@ -53,11 +53,11 @@ Last Heard. The profile neither moves the VFO nor programs a memory.
 | Profile | MHz | Receive path | APRS TX |
 | --- | ---: | --- | --- |
 | North America (boot default) | 144.390 | Bell 202, 1200 | Existing gates |
-| Puget Sound VHF | 144.350 | Experimental G3RUH, 9600 | Inhibited |
-| Puget Sound UHF | 440.800 | Experimental G3RUH, 9600 | Inhibited |
+| VHF 9600 alternate | 144.350 | Experimental G3RUH, 9600 | Inhibited |
+| UHF 9600 alternate | 440.800 | Experimental G3RUH, 9600 | Inhibited |
 
-The [NWAPRS FAQ](https://www.nwaprs.info/faq/) lists these channels.
-Listing does not establish local traffic. The home overlay still yields
+Check local frequency coordination for these channels; listing does not
+establish local traffic. The home overlay still yields
 to stock when untuned. Both alternates use A regardless of configured
 TX band. Only the default allows automatic or manual beacon requests
 through the UI and both runner frequency checks.

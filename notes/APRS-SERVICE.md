@@ -29,7 +29,9 @@ failure immediately attempts stop. CTL_HOLD is not ownership acknowledgement.
 ## One pending opportunity
 
 - Compiled interval 180000 ms, channel 144390000 Hz +/-200; station defaults
-  in `aprs_packet.c`. Boot is disarmed; explicit command byte A/D at 1C3F8.
+  in `aprs_packet.c` are placeholder NOCALL-0 with an empty comment, and arm
+  and TX require MENU > APRS station configuration. Boot is disarmed;
+  explicit command byte A/D at 1C3F8.
 - Due creates one pending flag, not a cached packet or FIFO. Waiting preserves
   RX whenever otherwise eligible and does not increment old skip counters.
 - Gate order: selected frequency, stock voice/mode/resource idle, BOTH bands'
@@ -65,11 +67,13 @@ clock/resource faults, stop-before-request and resume-after-release. Run
 `make -C target/service check`; host-only subset is `host-check`.
 
 Live baseline proves clock recovery, repeated TX/RX and RF-to-APRS-IS delivery;
-Opposite-band gating, screen transition,
-GPS recovery, voice/mode changes and driving remain device checks. Private
-staged-packet freshness still uses the platform pass counter; external staging
-is not a production manual-beacon API. Saved settings/Beacon Now are roadmap
-work. RAM page/tick modules cannot replace this permanent runner/input hook.
+the owner has confirmed successful multi-day driving. Recorded drive/soak
+receipts, opposite-band gating, screen transition, GPS recovery and voice/mode
+changes remain device checks. Private staged-packet freshness still uses the
+platform pass counter; external staging is not a production manual-beacon API.
+Saved settings and Beacon Now are implemented; their remaining persistence and
+acceptance checks are in the roadmap. RAM page/tick modules cannot replace this
+permanent runner/input hook.
 
 ## Settings coordination
 

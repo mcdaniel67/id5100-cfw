@@ -85,8 +85,8 @@ codeplug. An export with different columns needs conversion first.
 ```csv
 Bank Name,Bank Channel,Name,Frequency,Mode,Duplex
 APRS,1,1200 N AMERICA,144.390,FM,
-APRS,2,9600 PUGET VHF,144.350,FM,
-APRS,3,9600 PUGET UHF,440.800,FM,
+APRS,2,9600 ALT VHF,144.350,FM,
+APRS,3,9600 ALT UHF,440.800,FM,
 ```
 
 The importer sorts the APRS bank by optional bank channel. Unnumbered

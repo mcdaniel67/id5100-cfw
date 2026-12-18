@@ -119,6 +119,8 @@ The rejected scheduler hook FFF63E2A also hung boot and stays stock.
 
 `tools/recovery/verify_dump.py` validates private independent read pairs and
 optional stock/option-byte comparisons without device writes. A verified read
-is not a restored device. The physical QUICK identity drill is recorded in
-STATUS. Head simulation/ROM-loader research does not qualify head restore;
-see HEAD-UI. Preserve owner settings privately, not in this repository.
+is not a restored device. The physical QUICK identity drill has hardware
+evidence. Head simulation/ROM-loader research does not qualify head restore.
+The owner has confirmed a prior head recovery; a repeatable documented restore
+and the debug-board under-reset path remain open (see HEAD-UI). Preserve owner
+settings privately, not in this repository.

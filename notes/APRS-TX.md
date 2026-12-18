@@ -48,11 +48,12 @@ trigger experiments were not the current permanent service contract.
 ## Packet and sample path
 
 AX.25 addresses, UI control 03/PID F0, APRS uncompressed position, FCS,
-bit stuffing and NRZI are built on-radio from validated position. Defaults:
-NI7O-9 > AP5100 via WIDE1-1, comment NI7O; never use owner defaults for another
-station. Internal coordinates are degrees + thousandths-of-minute; round to
-hundredths with carry. Unverified altitude is omitted. NOFIX is disabled for
-the integrated live-GPS runner.
+bit stuffing and NRZI are built on-radio from validated position. Defaults
+are placeholder NOCALL-0 > AP5100 via WIDE1-1 with an empty comment; arm and
+TX require configuring a station in MENU > APRS. Never transmit with the
+placeholder or another operator's identity. Internal coordinates are degrees
++ thousandths-of-minute; round to hundredths with carry. Unverified altitude
+is omitted. NOFIX is disabled for the integrated live-GPS runner.
 
 TPU8 TGI8A supplies one 16-bit DMA sample/event; TPU3 TGI3A refills eight
 samples/IRQ via application handler FFF001E8, stock FFF2451B. Source flag
@@ -74,8 +75,9 @@ still comes from the coordinator; API existence does not authorize keying.
 ## Evidence and unresolved calibration
 
 Fixed and staged frames were decoded over RF with SDR/Dire Wolf; baseline
-1.42 measured GPS reached W7ACC-10 and APRS-IS. Current count/soak evidence is
-in STATUS; local completion does not mean delivery of every packet.
+1.42 measured GPS reached APRS-IS through an independent gateway. Current
+count and soak gaps are in the roadmap; local completion does not mean
+delivery of every packet.
 An overloaded nearby SDR can hide correct modulation. Earlier bench used
 coax-only receive input and low manual gain; reproduce the actual current
 setup instead of assuming that setup still exists.
