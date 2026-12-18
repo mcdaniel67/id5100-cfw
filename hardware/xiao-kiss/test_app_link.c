@@ -189,6 +189,13 @@ int main(int argc, char **argv) {
     assert(commits == 4 && app_panel.state == APP_RUNNING);
     press(12);
     expect((struct app_state){.cursor = 1});
+    /* A menu step, including wraparound, must finish in one reply. */
+    for (unsigned i = 0; i < 8; i++) {
+        unsigned before = app_panel.sent;
+        press(i < 4 ? 7 : 6);
+        expect((struct app_state){.cursor = (i < 4 ? i + 2 : 8 - i) % 4});
+        assert(app_panel.sent == before + 1);
+    }
     R(0x13984) = 0;
     step();
     assert(!APP_MARK && APP_DIRTY && app_panel.state == APP_STOPPED);

@@ -302,7 +302,10 @@ void app_main(void) {
                     static uint8_t wire[APP_WIRE];
                     if (!p.data[6] && !p.data[7]) web_app_snapshot(&snapshot);
                     unsigned count = app_reply(wire, p.data, len, &snapshot);
-                    if (count) send_to_main(wire, count, 2500);
+                    /* Display-only replies at 9600 already take 1042 us per byte.
+                     * Keep extra margin for MAIN polling without pacing every
+                     * pixel byte like a phone command. */
+                    if (count) send_to_main(wire, count, 600);
                 }
                 continue;
             }

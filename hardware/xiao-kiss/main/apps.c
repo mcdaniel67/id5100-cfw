@@ -173,9 +173,10 @@ static void packets(canvas f, struct app_state *s, const struct app_feed *d, uns
         sender(p, name);
         snprintf(line, sizeof line, "%uB  %uS AGO", (unsigned)p->len,
                  (unsigned)((d->now - p->at) / 1000));
-        app_box(f, 4, y, 312, 21, on);
-        app_text(f, 10, y + 3, name, 2, !on);
-        app_text(f, 160, y + 7, line, 1, !on);
+        if (on)
+            app_box(f, 2, y + 2, 5, 16, 1);
+        app_text(f, 10, y + 3, name, 2, 1);
+        app_text(f, 160, y + 7, line, 1, 1);
     }
 }
 
@@ -189,9 +190,9 @@ static void traffic(canvas f, struct app_state *s, const struct app_feed *d, uns
     for (unsigned i = 0; i < APP_BINS; i++)
         if (d->bins[i] > peak)
             peak = d->bins[i];
-    number(f, 10, 29, s->cursor, " MIN AGO", 1);
-    number(f, 105, 29, d->bins[s->cursor], " FRAMES", 1);
-    label(f, 218, 29, "LAST 128 RX");
+    number(f, 10, 24, s->cursor, " MIN AGO", 1);
+    number(f, 105, 24, d->bins[s->cursor], " FRAMES", 1);
+    label(f, 218, 24, "LAST 128 RX");
     for (unsigned i = 0; i < APP_BINS; i++) {
         int x = 300 - i * 10, h = 54 * d->bins[i] / peak;
         app_box(f, x, 99 - h, 8, h, 1);
@@ -305,37 +306,38 @@ void app_frame(canvas f, struct app_state *s, const struct app_feed *d, unsigned
             e = TICK;
         }
     }
-    app_box(f, 0, 0, 320, 19, 1);
-    app_text(f, 7, 6, s->app ? apps[s->app - 1].name : "ID-5100 / APPS", 1, 0);
-    app_text(f, 239, 6, s->app ? "BACK" : "XIAO / RX", 1, 0);
+    app_box(f, 0, 3, 320, 17, 1);
+    app_text(f, 7, 8, s->app ? apps[s->app - 1].name : "ID-5100 / APPS", 1, 0);
+    app_text(f, 239, 8, s->app ? "BACK" : "XIAO / RX", 1, 0);
     if (s->app)
         apps[s->app - 1].update(f, s, d, e);
     else
         for (unsigned i = s->cursor / 4 * 4; i < COUNT && i < s->cursor / 4 * 4 + 4; i++) {
             int w = 80, x0 = (i % 4) * w + 3, on = s->cursor == i;
-            app_box(f, x0, 25, w - 6, 80, 1);
-            if (!on)
-                app_box(f, x0 + 1, 26, w - 8, 78, 0);
+            /* A vertical byte spans eight rows. Keep the focus change
+             * inside one page so even wraparound fits one FBZ reply. */
+            if (on)
+                app_box(f, x0 + 5, 96, w - 16, 6, 1);
             if (i == 3) {
-                app_box(f, x0 + 22, 38, 30, 30, !on);
-                app_box(f, x0 + 24, 40, 26, 26, on);
-                app_box(f, x0 + 36, 43, 2, 11, !on);
-                app_box(f, x0 + 36, 52, 9, 2, !on);
-                app_box(f, x0 + 33, 34, 8, 3, !on);
+                app_box(f, x0 + 21, 40, 32, 32, 1);
+                app_box(f, x0 + 24, 43, 26, 26, 0);
+                app_box(f, x0 + 36, 46, 3, 12, 1);
+                app_box(f, x0 + 36, 55, 10, 3, 1);
+                app_box(f, x0 + 33, 35, 8, 4, 1);
             } else
                 for (int j = 0; j < 4; j++) {
-                    int h = i == 0 ? 3 : i == 1 ? (int[]){11, 24, 16, 32}[j] : 8 + j * 7;
-                    app_box(f, x0 + w / 2 - 22 + j * (i ? 11 : 0), i ? 69 - h : 38 + 8 * j,
-                            i ? 8 : 40 - j * 4, h, !on);
+                    int h = i == 0 ? 4 : i == 1 ? (int[]){12, 24, 16, 32}[j] : 8 + j * 8;
+                    app_box(f, x0 + 17 + j * (i ? 11 : 0), i ? 72 - h : 40 + 8 * j,
+                            i ? 8 : 40 - j * 4, h, 1);
                 }
-            app_text(f, x0 + (w - 6 - (int)strlen(apps[i].name) * 6) / 2, 83, apps[i].name, 1, !on);
+            app_text(f, x0 + (w - 6 - (int)strlen(apps[i].name) * 6) / 2, 80, apps[i].name, 1, 1);
         }
     const char *buttons[] = {"PREV", "OPEN", "NEXT", "BACK"};
     if (s->app)
         for (unsigned i = 0; i < 3; i++)
             buttons[i] = apps[s->app - 1].buttons[i];
     for (int i = 0; i < 4; i++) {
-        app_box(f, i * 80, 112, 79, 16, 1);
-        app_text(f, i * 80 + 40 - 3 * (int)strlen(buttons[i]), 117, buttons[i], 1, 0);
+        app_box(f, i * 80, 110, 79, 15, 1);
+        app_text(f, i * 80 + 40 - 3 * (int)strlen(buttons[i]), 114, buttons[i], 1, 0);
     }
 }
