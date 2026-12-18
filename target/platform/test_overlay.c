@@ -37,7 +37,7 @@ static void test_defaults_after_reset(void)
     CHECK(spare0 == OVL_INIT_MAGIC);
     CHECK(o.mode == OVL_MARQUEE && o.line == 0);
     line(0, s);
-    CHECK(strncmp(s, "73 DE NOCALL", 12) == 0);
+    CHECK(strncmp(s, "ID-5100 CFW", 11) == 0);
     CHECK(guards_ok());
 }
 
@@ -74,7 +74,7 @@ static void test_text_and_ticks(void)
     CHECK(memcmp(s, "  HI THERE  ", 12) == 0);  /* control char -> space, padded */
     o.mode = OVL_TICKS; o.line = 6; o.col = 0; o.width = 26; o.tick = 0x1234;
     overlay_apply(&spare0, &o, f.page); line(6, s);
-    CHECK(strncmp(s, "NOCALL TICK 00001235", 20) == 0);
+    CHECK(strncmp(s, "NI7O TICK 00001235", 18) == 0);
     CHECK(guards_ok());
 }
 

@@ -181,9 +181,9 @@ class ScreenReaderTests(unittest.TestCase):
         eq_text(self, panel.title, "LAST HEARD")
         self.assertEqual(panel.kind, "list")
         self.assertIsNone(panel.focus)
-        self.assertTrue(panel.rows[0].text.startswith("K7ABC-9"))
+        self.assertTrue(panel.rows[0].text.startswith("NOCALL-0"))
         self.assertIn("7.6mi NE", panel.rows[0].text)
-        self.assertIn("W7ACC-10", panel.rows[1].text)
+        self.assertIn("NOCALL-1", panel.rows[1].text)
         buttons = screen.buttons(panel)
         self.assertEqual([b.label for b in buttons], ["AUTO 2:15", "BEACON"])
         self.assertTrue(buttons[0].filled and buttons[0].focused)
@@ -213,7 +213,7 @@ class ScreenReaderTests(unittest.TestCase):
         self.assertEqual(panel.kind, "editor")
         eq_text(self, panel.title, "Callsign")
         eq_text(self, panel.button, "Apply")
-        eq_text(self, panel.rows[0].text, "NI7O")
+        eq_text(self, panel.rows[0].text, "NOCALL")
         eq_text(self, panel.rows[2].text, "LEFT cursor / RIGHT value")
         eq_text(self, panel.help, "QUICK: NEXT / DONE")
         self.assertEqual(panel.focus, 1)
@@ -221,14 +221,14 @@ class ScreenReaderTests(unittest.TestCase):
         screen = self.block_screen("panel-detail")
         panel = screen.panel()
         self.assertEqual(panel.kind, "detail")
-        eq_text(self, panel.title, "K7ABC-9  0 B")
+        eq_text(self, panel.title, "NOCALL-0  0 B")
         self.assertEqual(panel.rows[1].text, "No packet position")
-        self.assertIn("!4740.12N", panel.rows[2].text)
+        self.assertIn("!1234.56N", panel.rows[2].text)
         self.assertIsNone(panel.button)
 
     def test_panel_about_generic_regions(self):
         screen = self.block_screen("panel-about")
-        eq_text(self, screen.text(72, 8, font=8, width=205), "NI7O-9")
+        eq_text(self, screen.text(72, 8, font=8, width=205), "NOCALL-9")
         self.assertEqual(screen.text(72, 27, font=5, width=205), "APRS on the air")
         line = screen.text(72, 50, font=12, width=205)
         self.assertIn("HEAD 1.26", canon(line))
@@ -240,10 +240,10 @@ class ScreenReaderTests(unittest.TestCase):
         self.assertTrue(side.present)
         self.assertFalse(side.warn)
         self.assertEqual(side.status, "ARMED B  NEXT 2:15")
-        self.assertEqual(side.call, "K7ABC-9")
+        self.assertEqual(side.call, "NOCALL-0")
         self.assertEqual(side.info, "NE 12.3 mi")
         self.assertEqual(side.age, "59s ago  4 pkts")
-        self.assertIn("GPS CN87ux", canon(side.detail))
+        self.assertIn("GPS JK02qn", canon(side.detail))
         self.assertEqual(side.heard, "7 heard")
         self.assertTrue(all(label == "" for label in hv.softkeys))
 
@@ -256,19 +256,19 @@ class ScreenReaderTests(unittest.TestCase):
         side = hv.side(1)
         self.assertTrue(side.warn)
         self.assertEqual(side.status, "Select B to send  4m")
-        self.assertEqual(side.call, "K7ABC-9")
+        self.assertEqual(side.call, "NOCALL-0")
 
         hv = self.block_screen("home-heard-b").home()
         side = hv.side(1)
         self.assertEqual(side.event, "Beacon heard")
         self.assertIn("digipeated by", side.event_lines)
-        self.assertIn("W7ACC-10", side.event_lines)
+        self.assertIn("NOCALL-1", side.event_lines)
         self.assertIn("3s ago", side.event_lines)
 
         hv = self.block_screen("home-station-b").home()
         side = hv.side(1)
         self.assertEqual(side.event, "station")
-        self.assertEqual(side.call, "K7ABC-9")
+        self.assertEqual(side.call, "NOCALL-0")
 
         hv = self.block_screen("home-empty-b").home()
         side = hv.side(1)
@@ -307,8 +307,8 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.set_gps(True)
         ui.set_clock(60000, 0, 0, 0)
         ui.heard_set(0, "K7ABC-9", 1000, True,
-                     47 * 60000 + 16870 + 18000, -(122 * 60000 + 20411),
-                     4, 0, False, "!4716.87N/12220.41W>hello")
+                     12 * 60000 + 34560 + 18000, 1 * 60000 + 23450,
+                     4, 0, False, "!1252.56N/00123.45E>hello")
         ui.tick()
         ui.page()
         ui.key(0x1D, 1)
@@ -468,12 +468,12 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.set_gps(True)
         ui.set_clock(60000, 0, 0, 0)
         ui.heard_set(0, "K7ABC-9", 1000, True,
-                     47 * 60000 + 16870 + 18000, -(122 * 60000 + 20411),
-                     4, 0, False, "!4716.87N/12220.41W>hello")
+                     12 * 60000 + 34560 + 18000, 1 * 60000 + 23450,
+                     4, 0, False, "!1252.56N/00123.45E>hello")
         ui.heard_set(1, "W7XYZ-2", 0, True,
-                     47 * 60000 + 16870, -(122 * 60000 + 20411 + 8000),
-                     2, 0, False, "!4717.00N/12220.50W>hi")
-        ui.heard_set(2, "NI7O", 0, False, 0, 0, 1, 0, False, "")
+                     12 * 60000 + 34560, 1 * 60000 + 23450 - 8000,
+                     2, 0, False, "!1234.56N/00115.45E>hi")
+        ui.heard_set(2, "TEST", 0, False, 0, 0, 1, 0, False, "")
         ui.tick()
         ui.page()
         screen = self.screen()
@@ -481,7 +481,7 @@ class SimulatedE2ETests(unittest.TestCase):
         self.assertEqual(panel.kind, "list")
         self.assertIn("K7ABC-9", panel.rows[0].text)
         self.assertIn("W7XYZ-2", panel.rows[1].text)
-        eq_text(self, panel.rows[2].text.split()[0], "NI7O")
+        eq_text(self, panel.rows[2].text.split()[0], "TEST")
         self.assertIsNone(panel.focus)
         buttons = screen.buttons(panel)
         self.assertEqual([b.label for b in buttons], ["AUTO off", "BEACON"])
@@ -520,7 +520,7 @@ class SimulatedE2ETests(unittest.TestCase):
         self.assertIn("59s ago", detail.rows[0].text)
         self.assertIn("4 pkts", detail.rows[0].text)
         self.assertIn("33.4 km", detail.rows[1].text)
-        self.assertIn("!4716.87N", detail.rows[2].text)
+        self.assertIn("!1252.56N", detail.rows[2].text)
         ui.key(0x1D, 8)
         self.assertEqual(ui.action(0x21), 0)
         ui.release()
@@ -691,8 +691,8 @@ class SimulatedE2ETests(unittest.TestCase):
             ui.set_clock(60000, 0, 0, 0)
             ui.set_stock_units_miles(miles)
             ui.heard_set(0, "K7ABC-9", 1000, True,
-                         47 * 60000 + 16870 + 18000, -(122 * 60000 + 20411),
-                         4, 0, False, "!4716.87N/12220.41W>hello")
+                         12 * 60000 + 34560 + 18000, 1 * 60000 + 23450,
+                         4, 0, False, "!1252.56N/00123.45E>hello")
             ui.tick()
             ui.page()
             panel = self.screen().panel()

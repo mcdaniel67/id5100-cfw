@@ -159,7 +159,7 @@ class MainUI:
             0xFFFF if skipped is None else skipped,
         )
 
-    def set_gps(self, valid: bool, position: bytes = b"47168700N122204110W") -> None:
+    def set_gps(self, valid: bool, position: bytes = b"12345600N001234500E") -> None:
         self.lib.eui_set_gps(1 if valid else 0, position)
 
     def set_channel(self, band: int, hz: int) -> None:

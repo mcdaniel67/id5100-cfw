@@ -98,6 +98,17 @@ int main(void)
     uint32_t t = 10, i;
     r = RUN_STATE_HOST;
 
+    /* A changed SSID alone must not enable any transmit path. */
+    fresh();
+    aprs_config_default(&aprs_settings_state()->active.packet);
+    aprs_settings_state()->active.packet.source.ssid = 7;
+    MMIO8(0x1c3f8) = 'A'; step(t++);
+    MMIO8(0x1c3f8) = 'N'; step(t++);
+    MMIO8(0x1c3f8) = 'M'; step(t++);
+    assert(!r->armed && !(r->flags & BEACON_MANUAL) && !MST->authorized);
+    offer(hello); step(t++);
+    assert(BOX->state == LINK_BOX_REJECTED && !beacon_run_requests);
+
     /* Off by default: an offer without local 'M' authorization never keys. */
     fresh();
     offer(hello); step(t++);

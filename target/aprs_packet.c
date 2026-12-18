@@ -168,7 +168,7 @@ int aprs_info_frame_build(const struct aprs_config *c, const struct aprs_call *s
     unsigned i;
     zero(p,sizeof *p);
     p->verdict=APRS_BAD_CONFIG;
-    if (!aprs_config_configured(c) || !call_ok(source) || !info_len) return 0;
+    if (!aprs_config_configured(c) || !aprs_call_configured(source) || !info_len) return 0;
     address(p,&c->destination,0x80);
     address(p,source,c->path_count ? 0 : 1);
     for(i=0;i<c->path_count;++i) address(p,&c->path[i],i+1==c->path_count ? 1 : 0);

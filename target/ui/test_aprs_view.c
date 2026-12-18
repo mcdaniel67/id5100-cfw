@@ -31,9 +31,9 @@ static void test_monitor(void)
     assert(row_is(v, 0, "APRS SERVICE OFFLINE") && row_is(v, 1, "GPS WAIT"));
     assert(row_has(v, 1, 22, "RX ?") && row_is(v, 2, "No stations heard yet"));
     in.runner_valid = in.rx_valid = in.gps_valid = 1; in.rx_state = 1; in.tx_band = 'A';
-    strcpy(in.grid, "CN87ux");
+    strcpy(in.grid, "JK02qn");
     aprs_view_monitor(&in, st, 0, v);
-    assert(row_is(v, 0, "APRS OFF A ") && row_is(v, 1, "GPS CN87ux "));
+    assert(row_is(v, 0, "APRS OFF A ") && row_is(v, 1, "GPS JK02qn "));
     assert(!memcmp(v->rows[1] + 10, "                ", 16)); /* no TX yet */
     in.armed = 1; in.now_ms = 1000000; in.next_ms = 1000000 + 134001; /* rounds up */
     aprs_view_monitor(&in, st, 0, v);
