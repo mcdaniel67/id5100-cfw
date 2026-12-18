@@ -70,8 +70,9 @@ is neither built nor measured.
 
 ## 1. Install MAIN (companion profile)
 
-Follow [BUILD](BUILD.md) and [INSTALL](INSTALL.md). Configure your own
-station first; the source default is the owner example NI7O-9.
+Follow [BUILD](BUILD.md) and [INSTALL](INSTALL.md). The source default is
+the placeholder **NOCALL-0** with an empty comment. Configure your own station
+in MENU > APRS before arming or transmitting.
 
 ```sh
 trigger='X.XX-E00'   # your own 8-byte version, different from what the radio runs
@@ -80,7 +81,7 @@ python3 tools/target/build_integrated.py --trigger "$trigger" \
   --link-msg --link-autoload --modchip-menu --manifest work/companion/main.toml
 ```
 
-`--reuse-generated` adds optional private memory-name and PNW lists. MENU >
+`--reuse-generated` adds optional private memory-name and regional lists. MENU >
 Modchip needs a head built with `--menu-slots` for its label. Run the audit
 and `install-select` against the radio's actual identity before writing. The
 updater contains vendor bytes; keep it private.

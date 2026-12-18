@@ -160,13 +160,14 @@ Free head SRAM was not needed and remains unmeasured.
 ## Head boot and recovery
 
 CONTROLLER is STM32F101VF with flash08000000..080BFFFF and SRAM at20000000.
-J2 exposes debug. The owner reports a debug board for out-of-band recovery.
-J1 with BOOT0 remains a separate ROM UART candidate. The debug board changes
-the plan: dedicated-screen development proceeds in simulation. To qualify
-CONTROLLER recovery, confirm the board reaches the head while
-NRST is asserted and can halt before the user reset vector runs. That path
-can recover a half-written app pointer without relying on the stock
-listener. The exact board attachment and restore remain unverified here.
+J2 exposes debug. The owner reports a debug board for out-of-band recovery and
+has confirmed a prior head recovery. J1 with BOOT0 remains a separate ROM UART
+candidate. The debug board changes the plan: dedicated-screen development
+proceeds in simulation. To qualify a repeatable CONTROLLER recovery, confirm
+the board reaches the head while NRST is asserted and can halt before the user
+reset vector runs. That path can recover a half-written app pointer without
+relying on the stock listener. The exact board attachment and a recorded
+restore remain unverified here.
 [ST RM0008, debug under reset](https://www.st.com/resource/en/reference_manual/rm0008-stm32f101xx-stm32f102xx-stm32f103xx-stm32f105xx-and-stm32f107xx-advanced-armbased-32bit-mcus-stmicroelectronics.pdf#page=1096)
 
 On the first bench session, use the board to read two independent full

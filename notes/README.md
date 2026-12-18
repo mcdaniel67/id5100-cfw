@@ -13,14 +13,14 @@ Older text is in Git history, not an archive folder.
 | Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; dead-man bench test |
 | Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
 | Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
-| Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and driving |
+| Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and recorded driving receipts |
 | Side ownership, knob, temporary FM and channel banks | [APRS-DIAL](APRS-DIAL.md) | A/B dial ownership, restoration and menus on both sides |
 | Screens, controls, Last Heard, module ABI | [APRS-UI](APRS-UI.md) | TX-time screen transition; range/bearing |
 | Settings journal and stock EEPROM map | [SETTINGS-STORAGE](SETTINGS-STORAGE.md) | Other fields, corruption, interrupted writes |
 | Debug link and recovery | [DEBUG-CHANNEL](DEBUG-CHANNEL.md) | Cable/disconnect soak |
 | Updater, native installer | [UPDATER](UPDATER.md) | Native stock restore; interrupted native write |
 | MAIN boot block and recovery | [BOOT-BLOCK](BOOT-BLOCK.md) | Boot-mode (pad) recovery unproven |
-| Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Head recovery before more head work |
+| Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Debug-board under-reset attach and repeatable head restore |
 | APRS in the stock MENU | [MENU-NATIVE](MENU-NATIVE.md) | Live menu walk on a radio with working MENU/touch |
 
 Development order: host tests and read-only inspection first; RAM modules
@@ -28,7 +28,7 @@ where their interface suffices ([DEVELOPMENT](../docs/DEVELOPMENT.md)); then a
 full candidate per [BUILD](../docs/BUILD.md); the owner flashes; read
 identity and disarmed state; only then an owner-authorized dummy-load burst
 with independent decode, followed by the [roadmap](ROADMAP.md) matrix, soak
-and driving.
+and recorded driving receipts.
 
 ## Reference findings
 

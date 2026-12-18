@@ -334,7 +334,7 @@ link2. Do not assume remote update entry for a new trigger.
 
 Local build receipt for the prototype on 5610332af9911107c90070b8da3058b17f176652
 plus working changes, RX GCC 15.2.0, storage, head title/panel, native dial,
-1.84 memory names and PNW records, LINK_MSG and LINK_AUTOLOAD:
+1.84 memory names and regional records, LINK_MSG and LINK_AUTOLOAD:
 `work/plan185/final/fullauto/integrated.bin` is 84,848 bytes, SHA-256
 `6b5d828729356da19325f126bc1b450e87d2260ecfa59d3a5ec0a3159493c189`.
 The same profile without autoload uses 81,128 bytes. RX state still ends

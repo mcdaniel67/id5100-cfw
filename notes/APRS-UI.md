@@ -36,8 +36,10 @@ bounded request without arming, behind the same GPS/channel/voice gates and
 a 30-second minimum since the last completed TX.
 
 Settings (title shows unsaved edits / saving / RAM only) cover callsign/SSID,
-symbol, comment, two path entries and interval (60–3600 s). The saved
-legacy band bit has no role in routing. Distances follow the radio's
+symbol, comment, two path entries and interval (60–3600 s). The source
+defaults are placeholder NOCALL-0 with an empty comment; arming AUTO and
+sending a beacon require configuring station settings in MENU > APRS first.
+The saved legacy band bit has no role in routing. Distances follow the radio's
 Menu > Units > Altitude/Distance (stock setting 173, byte `138FB`: 0 m/km,
 1 ft/mi; head label index + 146 = MAIN setting id). 1.63–1.64 had a Distance
 row of their own (preference `band` bit 1, record byte 76), now unused. Apply requires disarmed, idle and fault-free; Save & apply stops RX
@@ -128,7 +130,7 @@ rev3 against rev4); release builds are clean and audit the actual guard bytes.
 
 DR/DPRS visual reuse is unqualified. MAIN text transport does not provide
 arbitrary graphics or touch registration; further head painter changes run
-on a non-truck unit (recovery by swap; see CLAUDE.md risk posture).
+on a non-primary unit (recovery by swap; see CLAUDE.md risk posture).
 Boundaries: [HEAD-UI](HEAD-UI.md).
 
 
@@ -253,4 +255,5 @@ Limits: receive is band A only (AN11); with the APRS band on B the side shows
 but hears nothing until AN0 receive is brought up. Beacons still need the
 APRS band focused. Heard counts are the 12-entry Last Heard.
 No liveness signal: if MAIN's service stops on home, the head keeps the last
-list. Hardware has not run any of this; see STATUS for the morning checks.
+list. The 1.60/1.26 baseline above is historical; current open hardware checks
+are in the roadmap.

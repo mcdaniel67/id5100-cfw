@@ -6,6 +6,10 @@ Source publication supplies no ready-to-flash Icom image.
 
 ## Normal operation
 
+Configure your station in MENU > APRS before arming AUTO or sending a beacon.
+The source defaults are the placeholder **NOCALL-0** with an empty comment;
+arm and TX require configured station settings.
+
 Start in dual watch with an idle FM
 memory or VFO focused. Press **F-3 → APRS** to start APRS on that
 side. Its dial cycles three channels. The opposite dial stays stock.
@@ -124,6 +128,8 @@ until a native stock restore is separately demonstrated: [boot block](../notes/B
 use its owner-driven update procedure and confirm its MAIN version/identity
 after restoring. This does not qualify every power-loss failure scenario.
 
-CONTROLLER restore is **not qualified**. Hardware pads/ROM recovery research
-is evidence, not an instruction to erase or write the head. No new
-CONTROLLER feature is allowed to rely on assumed recovery.
+CONTROLLER restore is **not qualified as a repeatable procedure**. The owner
+has confirmed a prior head recovery; that report does not establish the
+debug-board under-reset path or a documented restore here. Hardware pads/ROM
+recovery research is evidence, not an instruction to erase or write the head.
+No new CONTROLLER feature is allowed to rely on assumed recovery.

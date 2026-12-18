@@ -86,7 +86,7 @@ does not change the radio's clock or backlight.
   the last complete minute, direct versus repeated paths, three named last
   relays with counts while retained, and own-source receptions separately.
   The last relay name for our call does not establish APRS-IS delivery.
-- **Nearby repeaters** ranks up to five WA/OR entries by approximate
+- **Nearby repeaters** ranks up to five regional entries by approximate
   local planar distance, then displays range and bearing using the same
   geometry as Radar. Dial to see mode and frequency in the title. A heard
   age means activity on that frequency and cannot identify a repeater.
@@ -99,7 +99,7 @@ does not change the radio's clock or backlight.
 ## Build and preview
 
 Pass `--repeater-csv PATH` to `tools/target/build_integrated.py` with an
-owner-local Icom repeater CSV (UTF-8, WA/OR in Sub Name). The importer
+owner-local Icom repeater CSV (UTF-8, region filter in Sub Name). The importer
 bounds record count to 1600 and emits only name, position, frequency and
 mode under the ignored build directory. Without the option the firmware
 displays a directory setup hint. Test-only entries never ship.
@@ -112,4 +112,4 @@ absolute directory for `make -C target/ui check`. Use
 `tools/headsim/adl_drill.py` with that block directory and the installed
 head image. Test input is synthetic even when the preview uses real
 directory entries. Simulator output cannot prove dial ownership, sampling
-cadence, receiver performance or touch operation on a truck radio.
+cadence, receiver performance or touch operation on a radio.
