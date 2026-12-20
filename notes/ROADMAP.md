@@ -18,8 +18,9 @@ same tree, for radios without a XIAO.
 ## 1. Companion (modchip)
 
 [Companion apps](../docs/APPS.md) run in the XIAO build and host simulator.
-The optional launcher profile shares link4 with the FBZ display. Verify
-physical controls, stock repaint and recovery after link contention.
+Prioritize [application mode latency](../docs/APPS.md#next-steps-for-application-mode).
+Measure physical input to LCD first, then evaluate buffered reception,
+fast link4 transfers and local rendering on MAIN.
 
 Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 [LINK](LINK.md).

@@ -134,7 +134,44 @@ reply expires the session. There is no blind retransmission of an input.
 On the bench, the Version page rebuilt the ADL record and cleared the
 marker after the first reply. The RAM page hook now restores it after
 that rebuild only when the final byte is unused and the session still
-owns it. MAIN sent 18 launcher fragments, five more after Next and
-12 after QUICK. Both events came from the debug cable. Timeout cleared
-the marker and restored About in RAM. Physical controls and LCD output
-still need a visual check.
+owns it. Timeout cleared the marker and restored About in RAM.
+
+## Next steps for application mode
+
+**Aim for under 500 ms from QUICK to a usable launcher and under 100 ms
+from an arrow press to visible focus movement.** Measure app opening
+separately. The operator reports that selecting an app can feel like a
+five-second wait even after the focus redraw was reduced to one fragment.
+
+| Action | Debug input to MAIN update completion |
+| --- | --- |
+| Open launcher from Version | 3.59–5.28 s across three launches |
+| Move focus | 192–256 ms across eleven steps |
+| Open Traffic | 1.99 s in one run |
+
+These timings include debug overhead and stop before LCD confirmation.
+The launcher still needs a full repaint on entry. The head simulator
+counted 16 fragments for launch and one for focus. Each fragment needs
+a poll and a reply. At 9600 baud each reply byte takes about 1.04 ms
+on the wire plus a 1.8 ms gap because MAIN polls one byte at a time.
+Reducing the gap to 0.6 ms caused a receive error and session timeout.
+
+1. **Measure the whole path.** Time physical QUICK, arrows, app selection
+   and Back through visible LCD completion. Compare first launch with
+   reopening. Record fragment counts, UART errors and time waiting for
+   the stock head sender to separate link delays from display delays.
+2. **Buffer reception on MAIN.** Prototype hardware-assisted SCI4 receive
+   buffering. Verify burst handling, overflow recovery and coexistence
+   with stock drivers and link4's transmit DTC before increasing speed.
+3. **Negotiate fast app transfers.** Test XIAO-to-MAIN bursts at 153,600
+   baud using link4 negotiation. Existing fast transmission from MAIN
+   does not establish reliable reception in the other direction. Keep
+   9600-baud fallback and test disconnects and older peers.
+4. **Render common controls on MAIN.** Prototype a local launcher and
+   immediate focus feedback. Let the XIAO own app state and send compact
+   data or bounded drawing commands. Compare latency and memory use with
+   FBZ pixel updates before choosing which screens to migrate.
+
+Repeat the physical timing checks after each change. Verify AX.25 priority,
+stock repaint on exit or timeout, and recovery after link contention.
+Preserve the disarmed-only gate and never replay an input after a lost reply.
