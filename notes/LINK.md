@@ -450,7 +450,7 @@ repairs a sum collision.
 
 ## Burst app sessions (launcher profile)
 
-Plain link4 is unchanged. On the bench 14 launches in a row took 0.43 s from
+Plain link4 is unchanged. On the bench all 16 launches took 0.43 s from
 injected QUICK to the last fragment (3.6–5.3 s at 9600), and 712 replies
 arrived without a receive error, stall or fallback. LCD timing with physical
 keys and APRS reception during a session are still open.
