@@ -231,7 +231,8 @@ class ScreenReaderTests(unittest.TestCase):
         eq_text(self, screen.text(72, 8, font=8, width=205), "NOCALL-9")
         self.assertEqual(screen.text(72, 27, font=5, width=205), "APRS on the air")
         line = screen.text(72, 50, font=12, width=205)
-        self.assertIn("HEAD 1.26", canon(line))
+        self.assertEqual(canon(line), "2026.12 test   255343f")
+        self.assertIn("head 1.26", canon(screen.text(72, 78, font=12, width=205)))
 
     def test_home_side_regions_and_events(self):
         hv = self.block_screen("home-drive-b").home()
