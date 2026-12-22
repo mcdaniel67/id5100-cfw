@@ -14,7 +14,6 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "link_rx.h"
 #include "link_speed.h"
 #include "web.h"
-#include "app_link.h"
 #include "esp_timer.h"
 #include "esp_rom_gpio.h"
 #include "rom/ets_sys.h"
@@ -158,10 +157,7 @@ static void send_to_main(const uint8_t *wire, unsigned n, unsigned gap_us) {
     ESP_ERROR_CHECK(gpio_set_direction(11, GPIO_MODE_OUTPUT_OD));
     /* gpio_set_direction selects plain GPIO. Route UART after that. */
     esp_rom_gpio_connect_out_signal(11, U1TXD_OUT_IDX, false, false);
-    if (!gap_us) { /* MAIN buffers reception: one unbroken burst */
-        uart_write_bytes(UART_NUM_1, wire, n);
-        uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(50));
-    } else for (unsigned i = 0; i < n; i++) {
+    for (unsigned i = 0; i < n; i++) {
         if (uart_write_bytes(UART_NUM_1, wire + i, 1) != 1 ||
             uart_wait_tx_done(UART_NUM_1, pdMS_TO_TICKS(50)) != ESP_OK) break;
         ets_delay_us(gap_us);
@@ -298,19 +294,6 @@ void app_main(void) {
             if (!len)
                 continue;
             lspeed_valid(&speed, ms_now());
-            if (p.data[0] == APP_LINK) {
-                if (len == 9 && lspeed_apps(&speed)) {
-                    static struct app_feed snapshot;
-                    static uint8_t wire[APP_WIRE];
-                    if (!p.data[6] && !p.data[7]) web_app_snapshot(&snapshot);
-                    unsigned count = app_reply(wire, p.data, len, &snapshot);
-                    /* Display-only replies at 9600 already take 1042 us per byte.
-                     * Keep extra margin for MAIN polling without pacing every
-                     * pixel byte like a phone command. */
-                    if (count) send_to_main(wire, count, speed.burst ? 0 : 1800);
-                }
-                continue;
-            }
             const uint8_t *ax;
             unsigned ax_len;
             switch (link_rx_body(&link, p.data, len, &ax, &ax_len)) {

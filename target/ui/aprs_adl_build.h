@@ -47,7 +47,8 @@ int adl_main(const uint8_t *page, const struct adl_buttons *, uint8_t *record);
 /* About: the stock Version page, redrawn with what this radio is running. */
 struct adl_about {
     char call[APRS_VIEW_CALL];    /* station callsign with SSID */
-    char main[5], head[5];        /* "1.62", "1.26" */
+    const char *release, *commit; /* target/build_id.h: "2026.12 test", "255343f" */
+    char head[5];                 /* "1.26" */
     uint16_t heard, sent;         /* Last Heard stations, beacons sent */
     uint32_t uptime_s;
     uint8_t armed;

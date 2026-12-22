@@ -121,7 +121,7 @@ static int panels(const char *dir)
     {
         struct adl_about about;
         memset(&about, 0, sizeof about);
-        strcpy(about.call, "NOCALL-9"); memcpy(about.main, "1.63", 4); memcpy(about.head, "1.26", 4);
+        strcpy(about.call, "NOCALL-9"); about.release = "2026.12 test"; about.commit = "255343f"; memcpy(about.head, "1.26", 4);
         about.heard = 7; about.sent = 3; about.uptime_s = 2u * 3600u + 13u * 60u; about.armed = 1;
         memset(page, ' ', sizeof page);
         tag(page, PANEL_DETAIL, PANEL_NO_ACTION);

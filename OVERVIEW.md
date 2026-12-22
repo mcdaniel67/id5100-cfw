@@ -28,8 +28,9 @@ Keep this map current; build-specific receipts belong in their topic notes.
   slot `FFF0047C` (stock `FFF024D3`); mismatch enters boot server.
 - QUICK+power: `FFF631E3` -> update listener `FFF62EC3`, SCI5 38400 baud,
   `34 84 04` -> 32-byte identity, before operating loop.
-- MAIN version `FFF00480` (8 bytes); updater selects a differing CPU version.
-  Use explicit distinct trigger and verify MAIN against complete identity.
+- MAIN version `FFF00480` (8 bytes) is always `CFW1-E00`; the build record at
+  `FFFCDD18` (`target/build_id.h`) names the build. Icom's updater selects by
+  version difference; ours always writes MAIN. Heads need distinct 1.xx triggers.
 - MAIN stock restore and physical/host-triggered QUICK identity have hardware evidence. Failed P86 reset guard is not a recovery mechanism.
 - Native installers `update_main.py`/`update_head.py` are the supported path;
   official updater under Wine is the stock-restore fallback ([INSTALL](docs/INSTALL.md)).
@@ -55,7 +56,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
   CMT0 100 Hz / 10 ms source; warm-reset ownership recovery is implemented.
   Dead-man in the CMT0 IRQ: keyed (`12422` bit7 or `11FDD`) with no
   foreground pass for 1 s forces the watchdog reset (needs interrupts on).
-- `build_integrated.py --trigger <8-byte-version>` rebuilds service/platform,
+- `build_integrated.py` rebuilds service/platform,
   regenerates integrated manifest, creates owner-local updater. Independent
   `audit_integrated.py` checks protected/other images, five hooks/APIs, actual
   compiled UI revision guard, code/RAM bounds and untouched scheduler site.

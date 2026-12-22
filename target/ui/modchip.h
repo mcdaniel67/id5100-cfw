@@ -10,17 +10,14 @@
 #define MODCHIP_GRANT_MIN 30u     /* front-panel remote-control grant */
 
 enum modchip_link { MODCHIP_NO_MODULE, MODCHIP_QUIET, MODCHIP_9600, MODCHIP_153600 };
-/* Apps is drawn first, and only when the module carries the launcher. */
-enum modchip_row { MODCHIP_REMOTE, MODCHIP_MESSAGES, MODCHIP_APPS };
-enum modchip_apps { MODCHIP_NO_APPS, MODCHIP_APPS_BUSY, MODCHIP_APPS_READY, MODCHIP_APPS_RUNNING };
+enum modchip_row { MODCHIP_REMOTE, MODCHIP_MESSAGES };
 enum modchip_key { MODCHIP_UP = 1, MODCHIP_DOWN, MODCHIP_OK };
-enum modchip_action { MODCHIP_NONE, MODCHIP_GRANT, MODCHIP_REVOKE, MODCHIP_MSG_ON, MODCHIP_MSG_OFF, MODCHIP_LAUNCH };
+enum modchip_action { MODCHIP_NONE, MODCHIP_GRANT, MODCHIP_REVOKE, MODCHIP_MSG_ON, MODCHIP_MSG_OFF };
 
 struct modchip_view {
     uint8_t link;                 /* enum modchip_link */
     uint8_t heard;                /* the XIAO has answered since the module started */
     uint8_t info;                 /* ip and build came from the XIAO */
-    uint8_t apps;                 /* enum modchip_apps */
     uint8_t messaging;            /* this build carries phone messaging */
     uint8_t searching;            /* polling, and too soon to call it absent */
     uint32_t heard_s;             /* seconds since the XIAO last answered */

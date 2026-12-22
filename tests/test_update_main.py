@@ -162,7 +162,7 @@ class RemoteEntryTests(unittest.TestCase):
              patch.object(update.dbg, "upload") as upload, \
              patch.object(update.update_probe, "configure_port"), \
              patch.object(update.update_probe, "probe", return_value=identity):
-            self.assertEqual(update.enter_listener(port, utility, b"1.80-E00",
+            self.assertEqual(update.enter_listener(port, utility,
                                                    controller_version=b"1.27-000"), identity)
             upload.assert_called_once_with(port, bytes(276), update.ENTRY_AT)
             self.assertEqual(port.layout, {"read": 32, "write": 32})
@@ -177,7 +177,7 @@ class RemoteEntryTests(unittest.TestCase):
              patch.object(update.dbg, "upload") as upload, \
              patch.object(update.update_probe, "configure_port"), \
              patch.object(update.update_probe, "probe", return_value=identity):
-            self.assertEqual(update.enter_listener(port, utility, b"1.83-E00",
+            self.assertEqual(update.enter_listener(port, utility,
                                                    controller_version=b"1.27-000"), identity)
             upload.assert_called_once_with(port, bytes(276), update.ENTRY_AT)
             self.assertEqual(port.layout, {"read": 32, "write": 32})
@@ -218,7 +218,7 @@ class RemoteEntryTests(unittest.TestCase):
                      patch.object(update.update_probe, "configure_port"), \
                      patch.object(update.update_probe, "probe", return_value=identity), \
                      patch.object(update, "MESSAGE_AWARE_ENTRY", hashlib.sha256(bytes(276)).hexdigest()):
-                    self.assertEqual(update.enter_listener(port, utility, candidate,
+                    self.assertEqual(update.enter_listener(port, utility,
                                                            controller_version=b"1.27-000"), identity)
                     upload.assert_called_once_with(port, bytes(276), update.ENTRY_AT)
                     self.assertEqual(port.layout["read"], 32)
@@ -231,7 +231,7 @@ class RemoteEntryTests(unittest.TestCase):
              patch.object(update.dbg, "peek", side_effect=[b"1.86-E00", bytes(4), b"\xff" * 2504]), \
              patch.object(update.dbg, "upload") as upload:
             with self.assertRaisesRegex(ValueError, "use QUICK"):
-                update.enter_listener(port, utility, b"1.87-E00")
+                update.enter_listener(port, utility)
             upload.assert_not_called()
 
     def test_qualify_admits_only_the_entry_not_the_utility(self):
@@ -251,7 +251,7 @@ class RemoteEntryTests(unittest.TestCase):
         with patch.object(update.dbg, "peek", side_effect=[b"1.86-E00", b"\0\x01\xd0\0"]) as peek, \
              patch.object(update.dbg, "upload") as upload:
             with self.assertRaisesRegex(ValueError, "active RAM module"):
-                update.enter_listener(port, Mock(), b"1.87-E00")
+                update.enter_listener(port, Mock())
             upload.assert_not_called()
             self.assertEqual(peek.call_count, 2)
 
@@ -265,7 +265,7 @@ class RemoteEntryTests(unittest.TestCase):
              patch.object(update.dbg, "upload") as upload, \
              patch.object(update.update_probe, "configure_port"), \
              patch.object(update.update_probe, "probe", return_value=identity):
-            self.assertEqual(update.enter_listener(port, utility, b"1.84-E00",
+            self.assertEqual(update.enter_listener(port, utility,
                                                    controller_version=b"1.27-000"), identity)
             upload.assert_called_once_with(port, bytes(276), update.ENTRY_AT)
             self.assertEqual(port.layout, {"read": 32, "write": 32})
@@ -280,21 +280,24 @@ class RemoteEntryTests(unittest.TestCase):
              patch.object(update.dbg, "upload"), \
              patch.object(update.update_probe, "configure_port"), \
              patch.object(update.update_probe, "probe", return_value=identity):
-            self.assertEqual(update.enter_listener(port, utility, b"1.58-E00",
+            self.assertEqual(update.enter_listener(port, utility,
                                                    controller_version=b"1.24-000"), identity)
 
 
 class DryRunTests(unittest.TestCase):
     def test_recovery_and_companion_guard(self):
         versions = {**patcher.STOCK_IDENTITY, "MAIN": b"1.55-E00"}
-        main = b"\xff" * wire.MAIN_APP_SIZE
+        main = bytearray(b"\xff" * wire.MAIN_APP_SIZE)
+        main[0x480:0x488] = b"1.55-E00"
+        main = bytes(main)
         prepared = b"exe", SimpleNamespace(plaintext={"M_app": main}), main, versions
 
         def block(versions):
             return b"".join(versions[cpu] for cpu in patcher.IDENTITY_WIRE_ORDER)
 
         self.assertEqual(update.plan(prepared, block(patcher.STOCK_IDENTITY))["selected"], "MAIN")
-        self.assertIsNone(update.plan(prepared, block(versions))["selected"])
+        # The same version again is an ordinary update: builds share one name.
+        self.assertEqual(update.plan(prepared, block(versions))["selected"], "MAIN")
         self.assertEqual(update.plan(prepared, block(patcher.PLACEHOLDER_MASKS))["source"],
                          "resident boot server")
         with self.assertRaisesRegex(ValueError, "companion versions"):

@@ -13,6 +13,7 @@ import sys
 import termios
 import time
 
+import cfw_build
 import dbg
 import patcher
 import update_probe
@@ -89,13 +90,16 @@ def plan(prepared, identity_block):
             raise ValueError("companion versions differ from E8")
         if identity["MAIN"][5:] != b"E00":
             raise ValueError("radio MAIN variant differs from E8")
-        selected = "MAIN" if identity["MAIN"] != versions["MAIN"] else None
+        # Icom's updater picks a CPU by version difference. This one always
+        # writes MAIN, so every build can share one version (cfw_build.FAMILY).
+        selected = "MAIN"
     main = image.plaintext["M_app"]
     return {
         "artifact_sha256": patcher.sha256(raw),
         "main_sha256": patcher.sha256(main),
         "identity": {cpu: record.decode("ascii") for cpu, record in identity.items()},
         "source": "resident boot server" if recovery else "app update listener",
+        "candidate_build": cfw_build.from_image(main),
         "candidate_main": versions["MAIN"].decode("ascii"),
         "selected": selected,
         "bulk_blocks": sum(body != ERASED for _, body in blocks(main, 0, BOOT)),
@@ -225,14 +229,12 @@ def close_update(identity, versions, send, receive):
     return True
 
 
-def enter_listener(port, utility, candidate_main=None, *, controller_version=None, qualify=False):
+def enter_listener(port, utility, *, controller_version=None, qualify=False):
     reply = port.request("P")
     if reply not in ("pNI7O3", "pNI7O4"):
         raise ValueError("remote entry requires the integrated debug platform")
     port.learn_version(reply)
     trigger = dbg.peek(port, FLASH + 0x480, 8)
-    if trigger == candidate_main:
-        raise ValueError("candidate and installed MAIN triggers match")
     if dbg.peek(port, dbg.MOD_PTR, 4) != bytes(4):
         raise ValueError("unload the active RAM module before remote update")
     binary = utility.read_bytes()
@@ -301,8 +303,6 @@ def enter_and_return(utility, path, baud, *, from_head=None, qualify=False):
 def program_main(fd, prepared, block):
     _, image, _, versions = prepared
     report = plan(prepared, block)
-    if report["selected"] != "MAIN":
-        raise ValueError("candidate and installed MAIN triggers match")
     print(json.dumps(report, indent=2), flush=True)
 
     def send(data, wait):
@@ -323,7 +323,7 @@ def program_main(fd, prepared, block):
               "and the preserved updater for recovery.", file=sys.stderr)
         raise
     print(f"{frames:,} MAIN data frames and closing checksum acknowledged. "
-          "Finish sent. Verify the reboot with readback.")
+          f"Finish sent. Check that the radio reports {report['candidate_build']}, then run readback.")
 
 
 def write_main(candidate, stock, path, utility=None, baud=9600, *, expected_sha256=None, from_head=None):
@@ -331,7 +331,7 @@ def write_main(candidate, stock, path, utility=None, baud=9600, *, expected_sha2
     if utility is not None:
         port = dbg.Port(path, baud)
         try:
-            block = enter_listener(port, utility, prepared[3]["MAIN"], controller_version=from_head)
+            block = enter_listener(port, utility, controller_version=from_head)
             program_main(port.fd, prepared, block)
         finally:
             port.close()

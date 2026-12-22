@@ -815,14 +815,15 @@ static void test_side(void)
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL);
     screen(0, 0); release(); assert(!STATE->owned);
     /* The radio's own Version page (unowned) becomes About on a 1.26 head. */
-    memcpy(aprs_ui_test_ram + 0x480, "1.63-E00", 8);
+    memcpy(aprs_ui_test_ram + 0x4a4, "2026.12 test\0\0\0", 16);
+    memcpy(aprs_ui_test_ram + 0x4b4, "255343f", 8);
     screen(0x56, 1); aprs_ui_page(page);
     assert(rec[0] == 'A' && rec[3] == ADL_SCREEN_PANEL && ui_panel_kind(page) == PANEL_DETAIL &&
            !ui_panel_action(page) && !STATE->owned);
     {
         unsigned found = 0, i;
         for (i = ADL_HEADER; i + 13u < ADL_HEADER + rec[5]; ++i)
-            found |= !memcmp(rec + i, "MAIN 1.63   HEAD 1.26", 21);
+            found |= !memcmp(rec + i, "2026.12 test   255343f", 22);
         assert(found);
     }
     aprs_ui_test_ram[0x12423] = 0; aprs_ui_page(page);
@@ -1054,36 +1055,6 @@ static void test_modchip(void)
     screen(MODCHIP_SCREEN, 2); ram[0xce9] = 0x1d;
     key(0x1d, 1); assert(!aprs_ui_action(0x21)); release(); assert(pops == 2);
 
-    /* Launcher module: a fresh visit starts on Apps, and QUICK opens it. */
-    ram[LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, authorized)] = 0;
-    w32(COMP(grant_left), 0); w32(COMP(request), 0); w32(COMP(passes), 5678); ram[0x1c3f8] = 0;
-    ram[COMP(apps)] = LINK_COMP_APPS_READY; ram[COMP(launch)] = 0;
-    test_stock_set_screen_below(ram, 2, 1);
-    screen(MODCHIP_SCREEN, 2); ram[0xce9] = 0x1d;
-    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
-    assert(page_row(2, "> Apps                Open") && page_row(3, "  Remote control       Off"));
-    key(0x1d, 4); assert(!aprs_ui_action(0x21) && ram[COMP(launch)] == 1 && !rd32(COMP(request))); release();
-    /* Running: the draw list and marker stay put, the page stops polling, and
-     * no key reaches the rows underneath, wherever the cursor was. */
-    ram[COMP(launch)] = 0; ram[COMP(apps)] = LINK_COMP_APPS_RUNNING; ram[COMP(watch)] = 0;
-    ram[0xc94 + 0x43f] = 0xfb;
-    {
-        uint8_t record[256];
-        static const uint8_t keys[] = {7, 4, 7, 4, 6, PANEL_CONFIRM_KEY};
-        memcpy(record, ram + ADL_RAM, sizeof record);
-        w32(COMP(peer_age), 90u * LINK_COMP_PASSES_PER_S);
-        page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
-        assert(!memcmp(record, ram + ADL_RAM, sizeof record) && !ram[COMP(watch)]);
-        for (i = 0; i < sizeof keys; ++i) {
-            key(0x1d, keys[i]); assert(!aprs_ui_action(0x21)); release();
-            assert(!ram[COMP(launch)] && !rd32(COMP(request)) && !ram[0x1c3f8]);
-        }
-    }
-    ram[COMP(apps)] = LINK_COMP_APPS_READY;
-    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
-    assert(page_row(2, "> Apps                Open"));       /* cursor never moved */
-    ram[COMP(apps)] = LINK_COMP_APPS_RUNNING;
-    key(0x1d, 8); assert(!aprs_ui_action(0x21)); release(); assert(pops == 3);
 #undef COMP
 }
 #endif

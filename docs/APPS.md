@@ -81,102 +81,11 @@ The drill needs the extracted stock head, Unicorn, Arm tools and ImageMagick.
 It drives the FBZ encoder and emulated head receive path, compares each
 framebuffer, checks the LCD bus on the last screen and verifies stock repaint.
 
-The second pass replays the actual fragments from the host version of
-the [bench transport](../target/modules/applink/display.h), including a
-launcher, focus change, app open and chart selection.
+## Not on the radio
 
-## Experimental radio display
-
-With a matched FBZ head and app-capable XIAO, build the companion
-profile with `--launcher`. Open **MENU → Modchip**. **Apps** is selected:
-press **QUICK** or OK to open the launcher. Use the arrows to change
-selection and QUICK to open an app. Back returns to MENU. The row shows
-**Busy** while remote control or phone messaging is on, the mirror runs,
-or APRS is armed or sending. After a timeout the Modchip page returns.
-
-**MENU → Others → Information → Version** still works too: release the
-controls, then press QUICK.
-
-If the link is slow, the session asks the
-XIAO for 153,600 baud with unpaced replies
-([burst sessions](../notes/LINK.md#burst-app-sessions-launcher-profile)).
-A XIAO without that support stays silent, and the session runs at 9600
-after about half a second. Regular link4 features resume outside the
-display session. AX.25 forwarding has priority.
-The browser and radio each maintain their own display.
-
-MAIN checks for an idle, disarmed runner, the expected head identity,
-and an inactive APRS editor. A version string alone cannot certify the
-head hooks. MAIN releases its marker on page exit, TX activity, link
-contention, 2,260 passes without progress or 67,800 total passes
-(roughly one minute). Opening Version alone leaves About visible.
-
-The permanent build embeds the link code immediately after MAIN's six
-API slots. RAM holds the DTC vector, state, two entry stubs and the ROM
-digest. Keep `autoload/launcher.bin`, `.elf` and `.rom` together. Use
-`launcher.bin` for status and unload. Only boot can restore this pair.
-
-For a temporary test, `make -C target/modules build/applink.bin` builds a
-standalone RAM module with the same controls. It replaces link4 until
-reboot and omits the mirror, remote control, phone messaging and fast mode.
-
-The module observes class 1D key edges without capturing stock actions.
-Codes 06 and 07 move focus, QUICK selects and 0C requests app Back.
-Stock Back can leave Version. The browser has pixel taps. The radio
-still uses the stock touch decoder, so the visible tiles do not have
-individual touch zones. Keep the matched module ELF with the binary.
-Check `tools/link0.py status --image PATH` for app state and fragment counts.
-Exit Version and verify stock repaint before unloading with the same image.
-A power cycle restores the boot profile.
-
-The poll and reply use type 0E, standard link escaping and CRC, a four-byte
-challenge and a big-endian position. A reset starts with a full screen.
-Subsequent polls acknowledge the previous output end and request the next
-fragment. Replies carry at most 128 FBZ token bytes, or an empty confirmation
-when unchanged. MAIN validates the offset, grammar, framebuffer bounds
-and decode cost before forwarding through the idle stock sender. A lost
-reply expires the session. There is no blind retransmission of an input.
-
-On the bench, the Version page rebuilt the ADL record and cleared the
-marker after the first reply. The RAM page hook now restores it after
-that rebuild only when the final byte is unused and the session still
-owns it. Timeout cleared the marker and restored About in RAM.
-
-## Next steps for application mode
-
-**Aim for under 500 ms from QUICK to a usable launcher and under 100 ms
-from an arrow press to visible focus movement.** Measure app opening
-separately. The operator reports that selecting an app can feel like a
-five-second wait even after the focus redraw was reduced to one fragment.
-
-| Action | Debug input to MAIN update completion |
-| --- | --- |
-| Open launcher from Version | 3.59–5.28 s across three launches |
-| Move focus | 192–256 ms across eleven steps |
-| Open Traffic | 1.99 s in one run |
-
-These timings include debug overhead and stop before LCD confirmation.
-The launcher still needs a full repaint on entry. The head simulator
-counted 16 fragments for launch and one for focus. Each fragment needs
-a poll and a reply. At 9600 baud each reply byte takes about 1.04 ms
-on the wire plus a 1.8 ms gap because MAIN polls one byte at a time.
-Reducing the gap to 0.6 ms caused a receive error and session timeout.
-
-1. **Measure the whole path.** Time physical QUICK, arrows, app selection
-   and Back through visible LCD completion. Compare first launch with
-   reopening. Record fragment counts, UART errors and time waiting for
-   the stock head sender to separate link delays from display delays.
-2. **Finish proving burst sessions.** Injected keys now open the launcher
-   in 0.43 s and Traffic in 0.24–0.29 s, with a focus move at 0.19 s, close
-   to the debug overhead. Still check APRS reception during a session,
-   disconnects and an older XIAO.
-3. **Overlap fragments.** If launch is still over target, request the next
-   fragment while the head sender is busy with the last one.
-4. **Render common controls on MAIN.** Prototype a local launcher and
-   immediate focus feedback. Let the XIAO own app state and send compact
-   data or bounded drawing commands. Compare latency and memory use with
-   FBZ pixel updates before choosing which screens to migrate.
-
-Repeat the physical timing checks after each change. Verify AX.25 priority,
-stock repaint on exit or timeout, and recovery after link contention.
-Preserve the disarmed-only gate and never replay an input after a lost reply.
+Apps ran on the radio's own screen in MAIN 1.93 to 1.99 and were removed. The
+stock touch decoder has no zones for our tiles, so only the arrows, QUICK and
+Back worked; sessions ended after about a minute; and remote control, phone
+messaging or an armed beacon blocked them. Making it good needs touch zones in
+the head and taps carried through MAIN. Prefer a native APRS page for anything
+wanted on the radio. The code is in git before the commit that removed it.

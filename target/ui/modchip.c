@@ -31,16 +31,11 @@ static void row(uint8_t *page, unsigned n, unsigned selected, const char *label,
 void modchip_render(const struct modchip_page *s, const struct modchip_view *v, uint8_t *page)
 {
     struct line l;
-    unsigned i, apps = v->apps != MODCHIP_NO_APPS, at = 2;
+    unsigned i, at = 2;
     uint8_t *title = page + PAGE_HDR;
     static const char name[] = "Modchip";
     for (i = 0; i < PAGE_COLS; ++i) title[i] = i < sizeof name - 1u ? (uint8_t)name[i] : ' ';
 
-    if (apps) {
-        l.n = 0;
-        put(&l, v->apps == MODCHIP_APPS_BUSY ? "Busy" : "Open");
-        row(page, at++, s->selected == MODCHIP_APPS, "Apps", &l);
-    }
     l.n = 0;
     if (v->link == MODCHIP_NO_MODULE) put(&l, "--");
     else if (v->grant_s) minutes(&l, v->grant_s);
@@ -56,7 +51,6 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
     l.n = 0;
     put(&l, v->link == MODCHIP_NO_MODULE ? "No module" : v->link == MODCHIP_153600 ? "153,600" :
         v->link == MODCHIP_9600 ? "9,600" : "Quiet");
-    if (apps && v->info && v->build[0]) { put(&l, " "); put(&l, v->build); } /* no room for its own row */
     row(page, at++, 0, "Link", &l);
 
     l.n = 0;
@@ -74,7 +68,6 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
         else { num(&l, v->heard_s / 60u); put(&l, "m ago"); }
     }
     row(page, at++, 0, "XIAO", &l);
-    if (apps) return;
 
     l.n = 0;
     put(&l, v->info && v->build[0] ? v->build : "--");
@@ -84,14 +77,10 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
 unsigned modchip_key(struct modchip_page *s, const struct modchip_view *v, unsigned key)
 {
     if (key == MODCHIP_UP || key == MODCHIP_DOWN) {
-        /* Drawn order: Apps (if any), Remote, Messages. */
-        unsigned n = v->apps != MODCHIP_NO_APPS ? 3u : 2u;
-        unsigned at = s->selected < n ? s->selected : MODCHIP_REMOTE;
-        s->selected = (uint8_t)((at + (key == MODCHIP_DOWN ? 1u : n - 1u)) % n);
+        s->selected = s->selected == MODCHIP_REMOTE ? MODCHIP_MESSAGES : MODCHIP_REMOTE;
         return MODCHIP_NONE;
     }
     if (key != MODCHIP_OK) return MODCHIP_NONE;
-    if (s->selected == MODCHIP_APPS) return v->apps == MODCHIP_APPS_READY ? MODCHIP_LAUNCH : MODCHIP_NONE;
     if (s->selected == MODCHIP_REMOTE) {
         if (v->link == MODCHIP_NO_MODULE) return MODCHIP_NONE;
         return v->grant_s ? MODCHIP_REVOKE : MODCHIP_GRANT;

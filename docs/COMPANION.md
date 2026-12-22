@@ -75,8 +75,7 @@ the placeholder **NOCALL-0** with an empty comment. Configure your own station
 in MENU > APRS before arming or transmitting.
 
 ```sh
-trigger='X.XX-E00'   # your own 8-byte version, different from what the radio runs
-python3 tools/target/build_integrated.py --trigger "$trigger" \
+python3 tools/target/build_integrated.py \
   --persistent-settings --aprs-head-panel --aprs-native-dial \
   --link-msg --link-autoload --modchip-menu --manifest work/companion/main.toml
 ```

@@ -455,48 +455,6 @@ length in passes (~1130/s), so it is approximate.
 chunks, 92 bytes). A changed chunk goes out whole; the background refresh
 repairs a sum collision.
 
-## Burst app sessions (launcher profile)
-
-Plain link4 is unchanged. On the bench all 16 launches took 0.43 s from
-injected QUICK to the last fragment (3.6–5.3 s at 9600), and 712 replies
-arrived without a receive error, stall or fallback. LCD timing with physical
-keys and APRS reception during a session are still open.
-
-**Reception.** While fast, RXI4 (vector 231, `1D39C`) activates the DTC in
-repeat mode: byte, RDR4 to a 240-byte ring at `1E300–1E3EF`, DISEL 0. Repeat
-mode reloads DAR itself and its counter never reaches zero, so no request
-reaches the CPU. The foreground tick drains the ring up to the DAR the DTC
-wrote back. The ring holds 15.6 ms at 153,600; the longest main-loop gap
-recorded is 10 ms. A lapped ring fails the frame CRC. A receive error raises
-no RXI, so the tick still clears ORER/FER/PER as before. Every fast session in
-this profile uses the ring, including remote control and the mirror.
-
-**Negotiation.** Unless the link is already fast, on launch MAIN offers BRR value `89` (`LINK_CAPS_BURST`: 9
-plus bit 7) before the first app poll, up to three times 200 passes apart.
-A XIAO without burst support refuses that value and stays silent, and the
-session continues at 9600. Offering plain `09` would switch an older XIAO to
-a speed at which it ignores app polls. After the switch MAIN waits 12 passes
-for the XIAO to change rate. The XIAO sends app replies unpaced only after
-accepting `89`. This profile's ordinary step-up also offers `89` first and
-falls back to `09` at the next poll if that goes unanswered. An open Modchip
-page therefore leaves a link that a launch reuses at once. A link stepped up
-with `09` excludes apps.
-
-**Modchip page.** The module publishes `apps` (busy `A0`, ready `A1`, running
-`A2`) in the companion block and consumes `launch`. Only the page's Apps row
-sets it, and a request from before the module's first pass is dropped. While
-`apps` is running the page ignores every key but BACK and MENU, stops its
-`watch` polls and leaves the draw list alone, so app keys never switch remote
-control or messaging underneath.
-
-**End.** The rate stays up for SCI4's 1 s idle-off, so a quick relaunch
-reuses it. Then MAIN releases RXI4, TXI4 and the DTC, and the XIAO returns to
-9600 after 1.5 s of silence. A lost reply still ends the session. Input is
-never repeated. If the accept itself is lost, the session times out and the
-next launch works.
-
-`tools/link0.py unload` also clears the RXI4 routing.
-
 ## Modchip menu (link4 rx7)
 
 MENU > Modchip (`notes/MENU-NATIVE.md` "Slots") is the front-panel switch
@@ -524,7 +482,7 @@ rx7 is link4 built with `-DLINK_COMPANION`. Its companion block sits at
   request. The service shows the module's data only while `passes` is
   still moving.
 
-The image is exactly full (5,192 bytes). Companion code and the constant
+The image has 36 bytes spare (5,156 of 5,192). Companion code and the constant
 section sit in `LOWTEXT` below the DTC vector. Host model: the rx7 section
 of `test_fast.c`.
 
@@ -536,7 +494,7 @@ of `test_fast.c`.
 | `1D010–1D237` | state, DTC record `txrec`, chunk sums |
 | `1D238–1D397` | rx7 `LOWTEXT`: companion code and constants (8 bytes spare) |
 | `1D3A0–1D3A3` | TXI4 DTC vector (DTCVBR = `1D000`; RXI4 at `1D39C` unused) |
-| `1D3A4–1E447` | code; rx7 ends exactly at the `1E448` limit |
+| `1D3A4–1E447` | code; the limit is `1E448` |
 | `1E448–1E6DF` | transmit buffer (DTC source) |
 | `1E700–1E767` | phone-message mailbox (resident ABI) |
 | `1E7C0–1E7FF` | companion block (rx7, `link_companion.h`) |

@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import cfw_build
 import dbg  # noqa: E402
 
 BASE = 0x1D000
@@ -130,7 +131,9 @@ SERVICE_COOKIE = 0x1C3F0   # "SVC1" once the integrated service has started
 
 
 def integrated_layout(ver: bytes) -> bool:
-    """MAIN 1.82-E00 or later: the integrated RAM layout this tool assumes."""
+    """CFW1, or MAIN 1.82-E00 or later: the RAM layout this tool assumes."""
+    if ver == cfw_build.FAMILY.encode("ascii"):
+        return True
     try:
         major, minor = ver.decode("ascii").removesuffix("-E00").split(".")
         return ver.endswith(b"-E00") and (int(major), int(minor)) >= (1, 82)

@@ -11,12 +11,6 @@
 #include <string.h>
 #define MODULE_HOST_TEST
 #include "../../target/modules/aprsrx/afsk.h"
-#ifdef LINK_APPS
-void host_display(unsigned offset, const uint8_t *data, unsigned len) {
-    (void)offset; (void)data; (void)len;
-    assert(0 && "no display without local launch");
-}
-#endif
 static uint8_t registers[0x90000] __attribute__((aligned(16)));
 static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
@@ -110,24 +104,10 @@ static void ticks(unsigned n) {
         if (lspeed_expired(&ls, now_ms)) parser.active = 0;
     }
 }
-#ifdef LINK_APPS
-/* RXI4 in DTC repeat mode: only while routed, with the record as programmed. */
-static void ring_byte(uint8_t b) {
-    assert((SCR & 0x50) == 0x50 && registers[0x871e7] == 1 && (registers[0x8721c] & 0x80) && (DTCST_ & 1));
-    assert(rxrec.mra == 0x40 && rxrec.mrb == 0x08 && rxrec.sar == 0x88265u && (rxrec.cra >> 8) == RING_SIZE);
-    assert(rxrec.dar >= RING_ADDR && rxrec.dar < RING_ADDR + RING_SIZE);
-    registers[rxrec.dar] = b;
-    if ((rxrec.cra & 255) == 1) { rxrec.cra = RING_SIZE << 8 | RING_SIZE; rxrec.dar = RING_ADDR; }
-    else { rxrec.cra--; rxrec.dar++; }
-}
-#endif
 static void inject(const uint8_t *w, unsigned n) { /* paced like bridge.c */
     ticks(35);
     for (unsigned j = 0; j < n; j++) {
         if (BRR_REG == ls.brr) {
-#ifdef LINK_APPS
-            if (fast.on) { ring_byte(w[j]); ticks(4); continue; }
-#endif
             uint8_t s = SSR;
             R(0x88265) = w[j]; SSR = (uint8_t)(s | 0x40); tick(); SSR = (uint8_t)(SSR & ~0x40);
             dtc_step();
@@ -184,14 +164,18 @@ static unsigned expect_stall(void) {
 }
 
 int main(void) {
-#ifdef LINK_APPS
-    app_page(NULL, NULL);
-#endif
     words[0x80014 / 4] = 0xffff7f09;      /* SCI4 in module stop */
     MSTPA_ = 0x08000000u;                  /* DTC in module stop, as stock leaves it */
     registers[0x88264] = 0x84;
     lspeed_init(&ls);
     for (unsigned i = 0; i < LINK_BLOCK; i++) registers[0xc94 + i] = (uint8_t)(i * 7 + 3);
+
+    /* A panel power-off at 153,600 left the port, TXI4 and the DTC enabled
+     * with the clock stopped. The link starts anyway. */
+    registers[0x8c060] = 0x20; SCR = 0x70;
+    registers[0x8721d] = 1; registers[0x871e8] = 1; DTCST_ = 1; DTCVBR_ = 0x1d000u;
+    assert(sci_on() && !DTCST_ && !registers[0x871e8] && !(registers[0x8721d] & 1) && SCR != 0x70);
+    sci_off();
 
     /* Someone else owns the DTC: link4 never offers 153,600. */
     DTCST_ = 1; DTCVBR_ = 0x1c000u;

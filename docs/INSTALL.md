@@ -46,7 +46,7 @@ Pin the artifact hash and preview the selection first. A dry run only sends the
 identity query and must report `selected: MAIN` and `protected_blocks_sent: 0`.
 
 ```sh
-candidate=work/patcher/platform-integrated-X.XX.exe
+candidate=work/patcher/platform-integrated-COMMIT.exe
 expected=$(sha256sum "$candidate" | cut -d' ' -f1)   # record this receipt
 python3 tools/update_main.py dry-run "$candidate" --expect-sha256 "$expected"
 ```
@@ -62,8 +62,8 @@ python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected"
 **Upgrading a radio already running this firmware:** leave it at Home,
 disarmed, with no RAM module loaded. A companion build (`--link-autoload`)
 starts a link module at boot: remove it with
-`python3 tools/link0.py unload --image <that build's autoload/link4.bin>`,
-using `autoload/launcher.bin` instead for a launcher build. This also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
+`python3 tools/link0.py unload --image <that build's autoload/link4.bin>`
+(`autoload/launcher.bin` for 1.93 to 1.99). This also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
 The staged RAM entry utility (`target/modules/build/update-entry.bin`, the
 message-aware build) switches to
 the stock update listener without physical QUICK:
@@ -96,20 +96,23 @@ python3 tools/update_head.py "$head_candidate" --expect-sha256 "$head_expected" 
 
 Without `--write` it traces the handshake and stops after the loader length
 echo. The official Icom updater can still install a patched artifact under Wine,
-but that path is no longer recommended for normal installs.
+but that path is no longer recommended for normal installs. **Never use it to go
+from one `CFW1-E00` build to another:** it sees equal MAIN versions, skips MAIN
+and picks the head instead, replacing a custom head with the stock one inside
+the artifact. Restoring stock with the official E8 updater still selects MAIN.
 
 ## Rollback
 
 Keep the previous MAIN and head artifacts with their `SHA256SUMS` until the new
 build passes its checks. Roll back in reverse order: install the previous
 MAIN-only artifact with `--from-head <current head>`, then the previous head
-artifact. Each step uses the same identity checks as an upgrade; the trigger
-must differ from what is installed. Saved APRS settings live in a private
+artifact. Each step uses the same identity checks as an upgrade. A head's
+trigger must differ from what is installed; MAIN's need not. Saved APRS settings live in a private
 data-flash journal that older builds ignore and do not erase.
 
 ## After reboot
 
-Read `dbg.py ping` and `combined.py status`; expect the chosen trigger,
+Read `dbg.py ping` and `combined.py status`; expect the candidate's build name,
 RUN1 revision 4, no faults, and **disarmed**. Verify APRS entry, QUICK displayed
 commands, Back/reentry, GPS validity, RX and state across a bounded burst only
 with the owner's TX authorization and dummy-load setup. Save evidence under

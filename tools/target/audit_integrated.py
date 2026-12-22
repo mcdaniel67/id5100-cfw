@@ -9,6 +9,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import cfw_build  # noqa: E402
+
 OBJDUMP = Path.home() / "opt/rx/bin/rx-elf-objdump"
 
 
@@ -142,9 +145,12 @@ def main():
                   native_dial_hook=native_dial,
                   modchip_menu=modchip,
                   payload_bytes=len(payload), receiver_ram_bytes=svc["__rx_bss_end"]-0x1e800)
+    assert svc["_cfw_build_id"] == cfw_build.RECORD_AT
+    build = cfw_build.decode(image[0xcdd18:0xcdd38])
+    assert build and image[0xcdd18:0xcdd38] == payload[0x18:0x38], "missing build record"
+    report.update(build)
     if "_link_image" in svc:
-        launcher = "_launcher_rom" in svc
-        built = ROOT / "work/integrated-build/autoload" / ("launcher.bin" if launcher else "link4.bin")
+        built = ROOT / "work/integrated-build/autoload/link4.bin"
         module = built.read_bytes()
         offset = svc["_link_image"] - base
         assert 16 < len(module) <= 0x1448 and module[:8] == b"RMOD" + (1).to_bytes(4, "big")
@@ -153,27 +159,11 @@ def main():
         nm = subprocess.check_output([str(OBJDUMP.with_name("rx-elf-nm")), str(built.with_suffix(".elf"))], text=True)
         msym = {p[2]: int(p[0], 16) for line in nm.splitlines() if len(p := line.split()) == 3}
         assert int.from_bytes(module[12:16], "big") == msym["_tick"]
-        assert int.from_bytes(module[8:12], "big") == (msym["_app_page"] if launcher else 0)
-        if launcher:
-            rom = built.with_suffix(".rom").read_bytes()
-            start = svc["_launcher_rom"]
-            assert start == 0xfffcdd18 and image[start-base:start-base+len(rom)] == rom
-            for stub, impl in (("_tick", "_link_tick"), ("_app_page", "_panel_page")):
-                at = msym[stub] - 0x1d000
-                assert 16 <= at <= len(module) - 14 and start <= msym[impl] < start + len(rom)
-                # RX big-endian data images reverse each 4-byte instruction word.
-                code = b"".join(module[i:i+4][::-1] for i in range(0, len(module), 4))
-                assert code[at:at+14] == (bytes.fromhex("6040f802") + msym[impl].to_bytes(4, "little")
-                                           + bytes.fromhex("ec0e7f1e6701"))
-            assert module[16:52] == b"LROM" + hashlib.sha256(rom).digest()
-            report["launcher_rom_sha256"] = hashlib.sha256(rom).hexdigest()
+        assert int.from_bytes(module[8:12], "big") == 0
         for name, size in (("_remote_grant", 4), ("_rin", 36), ("_link_mode", 1)):
             at = msym[name] - 0x1d000
             assert not any(module[at:at + size]), f"embedded {name} is not zero: remote input must start off"
         assert int.from_bytes(module[0x3a0:0x3a4], "big") == msym["_txrec"], "TXI4 DTC vector"
-        if launcher:
-            assert int.from_bytes(module[0x39c:0x3a0], "big") == msym["_rxrec"], "RXI4 DTC vector"
-            assert len(module) <= 0x1300, "launcher overlaps its receive ring"
         report["link4_sha256"] = hashlib.sha256(module).hexdigest()
         report["link4_bytes"] = len(module)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

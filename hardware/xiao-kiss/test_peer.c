@@ -141,13 +141,6 @@ static unsigned decode_body(uint8_t *body, const uint8_t *w, unsigned n) {
 static void leftover(unsigned c) {
     if (c == 0) {                                       /* seen on the radio */
         R(0x8c060) |= 0x20; SCR = 0x30;
-#ifdef LINK_FAST
-    } else if (c == 1) {                                /* off while at 153,600 */
-        R(0x8c060) |= 0x20; SCR = 0x70; R(IER1D) |= 1; R(ISELR232) = 1;
-#ifdef LINK_APPS
-        R(IER1C) |= 0x80; R(ISELR231) = 1;
-#endif
-#endif
     } else if (c == 2) {                                /* restart under a running link */
         link_mode = PROBE; assert(wait_poll(2000));
         assert(k.on);
@@ -170,7 +163,7 @@ static void leftover(unsigned c) {
     assert(peer.accepted == 1);
 }
 static void leftovers(void) {
-    for (unsigned c = 0; c < 5; c++) {
+    for (unsigned c = 0; c < 5; c++) { /* case 1, off at 153,600, is in test_fast.c */
         int status;
         pid_t child = fork();
         assert(child >= 0);

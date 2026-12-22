@@ -52,7 +52,7 @@ the other. Install-trigger classification makes this distinction explicit.
 ## Active versus historical inputs
 
 `patches/platform-integrated.toml` is the sole current manifest, regenerated
-by `build_integrated.py --trigger <8-byte-version>` from a clean target build.
+by `build_integrated.py` from a clean target build.
 It includes post-QUICK platform hooks, service/API/vector wiring and explicit
 version trigger. Only owner-local compiled payloads/artifacts are generated.
 

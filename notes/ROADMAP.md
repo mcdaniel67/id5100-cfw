@@ -17,11 +17,9 @@ same tree, for radios without a XIAO.
 
 ## 1. Companion (modchip)
 
-[Companion apps](../docs/APPS.md) run in the XIAO build and host simulator.
-Prioritize [application mode latency](../docs/APPS.md#next-steps-for-application-mode).
-Buffered reception and 153,600-baud app sessions work on the bench
-([LINK](LINK.md#burst-app-sessions-launcher-profile)). Measure physical
-input-to-LCD timing before evaluating local rendering on MAIN.
+[Companion apps](../docs/APPS.md) run in the browser from the XIAO. They were
+tried on the radio's screen and removed; bring a wanted view back as a native
+APRS page (first candidate: the traffic graph).
 
 Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 [LINK](LINK.md).
@@ -29,12 +27,8 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 - [x] Boot with the XIAO absent, then plug it in: the radio runs normally;
       MENU > Modchip opens but shows no linked device until the XIAO answers
       live traffic.
-- [ ] Launch apps from MENU > Modchip: works on the bench with injected keys
-      (0.38 s to open; navigation, app Back and exit to MENU). Still check
-      physical keys, the on-screen OK zone, LCD timing and session timeout.
-- [ ] Debug-port replies stall for ~2 s during app launches (3 in 4 injected
-      launch cycles; none in 98 large reads, 582 small reads or 13 page
-      switches without a launch). DLK1 recovers each one; app data is
+- [ ] Debug-port replies stall for ~2 s about once in 400 (more often during
+      the removed app launches). DLK1 recovers each one; the radio is
       unaffected. Suspects: `try_tx` writes TDR5 before TIE, the order that
       lost TXI4 edges, or something in SCI4 start-up. Cause unproven.
 - [ ] MENU > Modchip with no peer now says Searching... for 15 s, then No

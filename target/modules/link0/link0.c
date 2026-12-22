@@ -142,53 +142,6 @@ static volatile struct {
     uint8_t ssr, scr, ier1d, iselr, ir, dtcst;
 } stall __attribute__((used));
 static int dtc_free(void) { return !(R(DTC_ST) & 1); }
-#ifdef LINK_APPS
-/* Launcher profile: while fast, RXI4 (vector 231) moves RDR4 into a ring, so
- * the XIAO need not pace app replies for this foreground reader. DTC repeat
- * mode reloads DAR by itself and never requests a CPU interrupt (IPR 0,
- * DISEL 0). It allows at most 256 bytes; 240 is 15.6 ms at 153,600. A lapped
- * ring loses bytes, and the frame CRC then rejects the reply. The launcher
- * image is small, so the ring lives above it and below update-entry. */
-#define RING_ADDR 0x1e300u /* launcher.ld ends the image below this */
-#define RING_SIZE 240u
-#define ISELR231 0x871e7u
-#define IR231 0x870e7u
-#define IER1C 0x8721cu
-#define SCR_FAST 0x70u     /* RIE + TE + RE: RXI4 goes to the DTC */
-#define BURST_SETTLE 12u   /* ~10 ms: the XIAO changes its rate after its last byte */
-static volatile struct dtc_rec rxrec __attribute__((aligned(4)));
-static struct {
-    uint32_t began;
-    uint16_t rd;
-    uint8_t burst;         /* this speed was offered, or runs, with unpaced replies */
-    uint8_t plain;         /* the XIAO ignored that offer: try the paced one next */
-} ring;
-#ifndef MODULE_HOST_TEST
-__attribute__((section(".dtcv231"), used)) const uint32_t dtc_vector_rxi4 = (uint32_t)(uintptr_t)&rxrec;
-#endif
-static void ring_stop(void) { /* RIE off, then the ICU: IER, routing, request */
-    SCR &= (uint8_t)~0x40u;
-    R(IER1C) &= (uint8_t)~0x80u;
-    R(ISELR231) = 0;
-    R(IR231) = 0;
-}
-static void ring_start(void) { /* SCR is 0; the tick sets SCR_FAST next */
-    ring_stop();
-    rxrec.mra = 0x40u;     /* repeat mode, byte, source fixed */
-    rxrec.mrb = 0x08u;     /* no chain, DISEL 0, destination is the repeat area, incremented */
-    rxrec.reserved = 0;
-    rxrec.sar = 0x88265u;
-    rxrec.dar = RING_ADDR;
-    rxrec.crb = 0;
-    rxrec.cra = (uint16_t)(RING_SIZE << 8 | RING_SIZE);
-    (void)rxrec.cra;
-    ring.rd = 0;
-    ring.began = k.passes;
-    (void)R(0x88265);      /* a byte left in RDR would block the first RXI edge */
-    R(ISELR231) = 1;
-    R(IER1C) |= 0x80u;
-}
-#endif
 /* No display shadow: a Fletcher-style 32-bit sum per LINK_RUN_MAX chunk
  * (92 bytes instead of 0x444; link4's code needs the room). A changed chunk
  * is sent whole; a sum collision is repaired by the background refresh. */
@@ -223,10 +176,6 @@ static __attribute__((noinline)) void txi_off(void) { /* end of a frame: TIE, th
     R(IR232) = 0;
 }
 static void fast_stop(void) { /* TXI4 and the DTC back to the stock state */
-#ifdef LINK_APPS
-    ring_stop();
-    ring.burst = 0;
-#endif
     txi_off();
     if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) {
         R(DTC_ST) = 0;
@@ -249,9 +198,6 @@ static int fast_begin(void) {
     txrec.cra = 0;
     R(DTC_ST) = 1;
     set_brr(LINK_BRR_FAST);
-#ifdef LINK_APPS
-    ring_start();
-#endif
     fast.on = 1;
     fast.last_ok = k.passes;
     fast.switches++;
@@ -598,10 +544,6 @@ COMP_CODE static unsigned comp_poll_type(void) {
     return LINK_T_HELLO;
 }
 #endif
-#ifdef LINK_APPS
-static void put32(uint8_t *, uint32_t);
-#include "../applink/display.h"
-#endif
 static void receive_byte(uint8_t);
 static void receive(void) {
     uint8_t status = SSR;
@@ -613,34 +555,12 @@ static void receive(void) {
         peer.errors++;
         return;
     }
-#if defined(LINK_APPS) && defined(LINK_FAST)
-    if (fast.on) { /* RDR belongs to the DTC */
-        unsigned wr = (unsigned)(rxrec.dar - RING_ADDR);
-        while (ring.rd != wr) {
-            uint8_t b = R(RING_ADDR + ring.rd);
-            ring.rd = ring.rd + 1u == RING_SIZE ? 0 : (uint16_t)(ring.rd + 1u);
-            receive_byte(b);
-        }
-        return;
-    }
-#endif
     if (status & 64) receive_byte(R(0x88265));
 }
 static void receive_byte(uint8_t byte) {
     unsigned len = feed(&input, byte);
     if (!len) return;
     uint8_t *b = input.data;
-#ifdef LINK_APPS
-    if (b[0] == APP_LINK) {
-        panel_receive(b, len);
-        return;
-    }
-#ifdef LINK_FAST
-    if (app_panel.state == APP_RUNNING && b[0] != LINK_T_CAPS) return;
-#else
-    if (app_panel.state == APP_RUNNING) return;
-#endif
-#endif
 #ifdef LINK_INPUT
     if (b[0] == LINK_T_INPUT) {
         if (!take_input(b, len)) peer.invalid++;
@@ -670,11 +590,7 @@ static void receive_byte(uint8_t byte) {
 #endif
 #ifdef LINK_FAST
     if (b[0] == LINK_T_CAPS) {
-#ifdef LINK_APPS
-        uint8_t want = ring.burst ? LINK_CAPS_BURST : LINK_BRR_FAST;
-#else
         uint8_t want = LINK_BRR_FAST;
-#endif
         if (len == LINK_CAPS_LEN && b[1] == LINK_CAPS_ACCEPT && fast.offered && b[6] == want &&
             reply_ok(b, 1000)) {
             peer.pending = 0;
@@ -700,28 +616,9 @@ static void receive_byte(uint8_t byte) {
 #endif
 }
 #endif
-#if defined(LINK_APPS) && defined(LINK_FAST) && !defined(MODULE_HOST_TEST)
-/* RMOD requires RAM entry points. Use absolute calls across the RX address wrap. */
-static void link_tick(void);
-__attribute__((section("STUB"))) void tick(void) {
-    void (*volatile fn)(void) = link_tick;
-    fn();
-}
-__attribute__((section("STUB"))) static void app_page(uint8_t *buf, struct overlay *o) {
-    void (*volatile fn)(uint8_t *, struct overlay *) = panel_page;
-    fn(buf, o);
-}
-#define TICK_BODY link_tick
-#else
-#define app_page panel_page
 #define TICK_BODY tick
 void tick(void);
-#endif
-#ifdef LINK_APPS
-MODULE_HEADER_HOOKS(1, app_page, tick);
-#else
 MODULE_HEADER_HOOKS(1, 0, tick);
-#endif
 
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;
@@ -878,12 +775,6 @@ static unsigned next_frame(void) {
     if (n)
         return n;
 #ifdef LINK_DUPLEX
-#ifdef LINK_APPS
-    if (app_panel.state == APP_RUNNING) return panel_poll();
-#ifndef LINK_FAST
-    return 0;
-#endif
-#endif
     if (peer.receipt) {
         uint8_t kind = LINK_RECEIPT;
         peer.receipt = 0;
@@ -918,11 +809,6 @@ static unsigned next_frame(void) {
         if (fast.offered) { /* unanswered: an older XIAO, or a lost frame */
             fast.offered = 0;
             fast.unanswered++;
-#ifdef LINK_APPS
-            ring.plain = ring.burst; /* paced offer next, then wait FAST_RETRY */
-            ring.burst = 0;
-            if (!ring.plain)
-#endif
             fast.fail_at = k.passes;
         } else if (!fast.on && !fast.due && peer.accepted && k.passes - fast.last_ok < 2 * STATS_TICKS &&
                    (!fast.fail_at || k.passes - fast.fail_at >= FAST_RETRY) && dtc_free()) {
@@ -931,10 +817,6 @@ static unsigned next_frame(void) {
             put32(peer.seq, k.passes);
             peer.pending = 1;
             fast.offered = 1;
-#ifdef LINK_APPS
-            ring.burst = !ring.plain;
-            if (ring.burst) o[5] = LINK_CAPS_BURST;
-#endif
             for (unsigned i = 0; i < 4; i++) o[1 + i] = peer.seq[i];
             return encode_typed(WIRE, LINK_T_CAPS, o, sizeof o, 0, 0);
         }
@@ -984,9 +866,6 @@ static int sci_on(void) {
     if (!(MSTP & STOP) || (R(0x8c000) & 0x30))
         return 0; /* someone else owns SCI4 or its pins */
 #ifdef LINK_FAST /* registers only: fast_stop() would drop an offer in flight */
-#ifdef LINK_APPS
-    ring_stop();
-#endif
     txi_off();
     if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) R(DTC_ST) = 0;
 #endif
@@ -1011,9 +890,6 @@ static int sci_on(void) {
 
 void TICK_BODY(void) {
     k.passes++;
-#ifdef LINK_APPS
-    panel_tick();
-#endif
 #ifdef LINK_COMPANION
     comp_tick();             /* before input_tick: a grant takes the remote-auth path */
 #endif
@@ -1069,11 +945,7 @@ void TICK_BODY(void) {
 #ifdef LINK_DUPLEX
     if (!(SCR & 0x20)) {
         R(0x8c060) |= 0x20;
-#if defined(LINK_APPS) && defined(LINK_FAST)
-        SCR = fast.on ? SCR_FAST : 0x30;
-#else
         SCR = 0x30; /* TE + RE, no RX interrupts */
-#endif
     }
 #else
     if (!(SCR & 0x20))

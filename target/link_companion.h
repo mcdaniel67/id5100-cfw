@@ -1,7 +1,7 @@
 /* Modchip companion block: the link module (rx7) and the resident MENU >
  * Modchip page share this 64-byte block at the end of the module window
  * (notes/LINK.md "Modchip menu"). The module owns every field except
- * `request`, `watch` and `launch`, which the resident writes and the module consumes.
+ * `request` and `watch`, which the resident writes and the module consumes.
  *
  * The block is outside the module image, so it holds garbage (or a stale
  * copy) until a module that knows it runs. The resident trusts it only while
@@ -18,10 +18,6 @@
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
-/* `apps`, rewritten every pass by a launcher module. Other values, including
- * whatever RAM held, mean this module has no launcher. */
-enum link_comp_apps { LINK_COMP_APPS_BUSY = 0xa0, LINK_COMP_APPS_READY = 0xa1, LINK_COMP_APPS_RUNNING = 0xa2 };
-
 enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_SLOW = 1, LINK_COMP_FAST = 2 };
 
 struct link_companion {
@@ -37,9 +33,7 @@ struct link_companion {
     char xver[8];         /* XIAO build, e.g. "bce8a78", NUL padded */
     uint32_t request;     /* resident: grant this many passes, or REVOKE; module zeroes */
     uint8_t watch;        /* resident: page open; module keeps polling while set */
-    uint8_t launch;       /* resident: open the launcher on this page; module zeroes */
-    uint8_t apps;         /* module: enum link_comp_apps */
-    uint8_t reserved[25];
+    uint8_t reserved[27];
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];

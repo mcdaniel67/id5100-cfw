@@ -8,6 +8,7 @@
 #include "aprs_head_title.h"
 #include "panel_layout.h"
 #include "../aprs_gps.h"
+#include "../build_id.h"
 #include "../aprs_motion.h"
 #include "../modules/aprsrx/afsk.h"
 #include "aprs_view.h"
@@ -621,9 +622,6 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     left = rd32(COMP_AT(grant_left));
     v->grant_s = left ? (left + LINK_COMP_PASSES_PER_S - 1u) / LINK_COMP_PASSES_PER_S : 0u;
     v->info = rd8(COMP_AT(info)) == 1u;
-    i = rd8(COMP_AT(apps));
-    v->apps = i == LINK_COMP_APPS_READY ? MODCHIP_APPS_READY : i == LINK_COMP_APPS_BUSY ? MODCHIP_APPS_BUSY :
-        i == LINK_COMP_APPS_RUNNING ? MODCHIP_APPS_RUNNING : MODCHIP_NO_APPS;
     for (i = 0; i < 4u; ++i) v->ip[i] = rd8(COMP_AT(ip) + i);
     for (i = 0; i < 8u; ++i) {
         uint8_t c = rd8(COMP_AT(xver) + i);
@@ -636,9 +634,7 @@ static void modchip_ui_page(uint8_t *buf)
     struct modchip_view v;
     unsigned previous;
     modchip_fill(&v, heard_now());
-    if (v.apps == MODCHIP_NO_APPS) { if (modchip.selected == MODCHIP_APPS) modchip.selected = MODCHIP_REMOTE; }
-    else if (!mc.shown) modchip.selected = MODCHIP_APPS;     /* a fresh visit starts on Apps */
-    if (v.link != MODCHIP_NO_MODULE && v.apps != MODCHIP_APPS_RUNNING) wr8(COMP_AT(watch), 1); /* keeps the link polling */
+    if (v.link != MODCHIP_NO_MODULE) wr8(COMP_AT(watch), 1); /* keeps the link polling */
     modchip_render(&modchip, &v, buf);
     /* Stock builds screen 36 with Version's builder but names it 0x23 (screen
      * - 1) in header byte 1. Present it as Version (85): the head then paints
@@ -647,7 +643,6 @@ static void modchip_ui_page(uint8_t *buf)
     ui_panel_mark(buf, PANEL_LIST);
     if (!ui_panel_kind(buf) || !head_has_adl()) return;
     if (head_has_confirm()) buf[5] |= PANEL_SELECT;
-    if (v.apps == MODCHIP_APPS_RUNNING) return; /* the head shows the app: keep the record and its marker */
     previous = rd8(ADL_RAM) == ADL_MAGIC0 ? (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) : 0x10000u;
     (void)adl_panel(buf, ADL_RECORD);
     mc.shown = 1;
@@ -659,10 +654,8 @@ static void modchip_act(unsigned code)
     struct modchip_view v;
     unsigned key = code == 6u ? MODCHIP_UP : code == 7u ? MODCHIP_DOWN : MODCHIP_OK;
     modchip_fill(&v, heard_now());
-    if (v.apps == MODCHIP_APPS_RUNNING) return;  /* the module reads this key for the app */
     switch (modchip_key(&modchip, &v, key)) {
     case MODCHIP_GRANT: wr32(COMP_AT(request), MODCHIP_GRANT_MIN * 60u * LINK_COMP_PASSES_PER_S); break;
-    case MODCHIP_LAUNCH: wr8(COMP_AT(launch), 1); break;
     case MODCHIP_REVOKE: wr32(COMP_AT(request), LINK_COMP_REVOKE); break;
     case MODCHIP_MSG_ON: wr8(0x1c3f8u, 'M'); break;   /* beacon_run checks TX ownership */
     case MODCHIP_MSG_OFF: wr8(0x1c3f8u, 'm'); break;
@@ -1383,9 +1376,9 @@ static void main_rows(uint8_t *buf)
 }
 #ifdef APRS_HEAD_PANEL
 #ifdef APRS_UI_HOST_TEST
-#define MAIN_VERSION_ADDR 0x480u
+#define BUILD ((const struct build_id *)(aprs_ui_test_ram + 0x4a0u))
 #else
-#define MAIN_VERSION_ADDR 0xfff00480u    /* the install trigger, e.g. "1.62-E00" */
+#define BUILD ((const struct build_id *)BUILD_ID_ADDR)
 #endif
 /* The display list fits even with all twelve contacts. Use page rows
  * for the legend so its cost is independent of callsign length. */
@@ -1529,10 +1522,8 @@ static void about_page(uint8_t *buf)
         if (own->ssid >= 10u) about.call[n++] = '1';
         about.call[n++] = (char)('0' + own->ssid % 10u);
     }
-    for (i = 0; i < 4u; ++i) {
-        uint8_t m = rd8(MAIN_VERSION_ADDR + i);
-        about.main[i] = (char)(m >= ' ' && m <= '~' ? m : '?');
-    }
+    about.release = BUILD->release;
+    about.commit = BUILD->commit;
     if (rd8(0x12038u) == '1') {
         about.head[0] = '1'; about.head[1] = '.';
         about.head[2] = (char)rd8(0x12039u); about.head[3] = (char)rd8(0x1203au);

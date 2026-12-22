@@ -91,20 +91,7 @@ $(BUILD)/update-entry.bin: $(BUILD)/update-entry.elf
 $(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
 	$(CC) $(CFLAGS) -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT -DLINK_FAST -DLINK_COMPANION -DPARSER_MAX=128 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4.map $< -o $@
 
-# These two pieces are paired by the MAIN builder. Never upload the RAM half alone.
-$(BUILD)/launcher.elf: link0/link0.c launcher.ld applink/display.h ../../hardware/xiao-kiss/main/app_link.h ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
-	$(CC) $(CFLAGS) -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT -DLINK_FAST -DLINK_COMPANION -DLINK_APPS -DPARSER_MAX=138 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,launcher.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/launcher.map $< -o $@
-$(BUILD)/launcher.bin: $(BUILD)/launcher.elf
-	$(OBJCOPY) -I elf32-rx-be-ns -O binary -R .panel -R .constants $< $@
-	$(OBJCOPY) -I elf32-rx-be-ns -O binary -j .panel -j .constants $< $(BUILD)/launcher.rom
-	python3 -c 'import hashlib,pathlib; p=pathlib.Path("$@"); b=p.read_bytes(); assert b[16:20]==b"LROM"; p.write_bytes(b[:20]+hashlib.sha256(p.with_suffix(".rom").read_bytes()).digest()+b[52:])'
-
-
 # Head framebuffer-mode bench test (needs head 1.29): streams a moving frame ~30 s.
 $(BUILD)/fbtest.elf: fbtest/fbtest.c fbtest/fbtest.h ../ui/fbz.c ../ui/fbz.h ../platform/plat.h module.ld | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,-Map,$(BUILD)/fbtest.map fbtest/fbtest.c ../ui/fbz.c -o $@
 
-# Optional RAM-only FBZ peer. Keep the stock link4 build unchanged.
-$(BUILD)/applink.elf: link0/link0.c applink/display.h module.ld ../platform/plat.h aprsrx/afsk.h ../ui/fbz.h ../service/runner.h ../beacon_status.h ../ui/aprs_target.h $(addprefix ../../hardware/xiao-kiss/main/,app_link.h apps.h frames.h) | $(BUILD)
-	$(CC) $(CFLAGS) -DLINK_DUPLEX -DLINK_APPS -DPARSER_MAX=138 $(LDFLAGS) -Wl,-e,_tick -Wl,-Map,$(BUILD)/applink.map $< -o $@
-	@test $$(printf '%d' 0x$$($(NM) $@ | awk '/ __mod_end$$/{print $$1}')) -le $$((0x1e000))

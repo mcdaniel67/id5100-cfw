@@ -1107,6 +1107,16 @@ def build_recipe(
     }
 
 
+def merge_touching(ranges: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
+    merged: list[tuple[int, int]] = []
+    for low, high in sorted(ranges):
+        if merged and low <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(high, merged[-1][1]))
+        else:
+            merged.append((low, high))
+    return merged
+
+
 def verify_artifact(
     artifact_path: Path, manifest_path: Path, stock_path: Path
 ) -> dict:
@@ -1146,6 +1156,9 @@ def verify_artifact(
             )
         declared.setdefault(patch.image, []).append((low, high))
 
+    # Two declared patches may touch (the reset slot ends where the version
+    # starts), and then one changed run crosses both. Gaps are never bridged.
+    declared = {name: merge_touching(ranges) for name, ranges in declared.items()}
     changed = []
     for spec in stock.images:
         for offset, length in changed_ranges(

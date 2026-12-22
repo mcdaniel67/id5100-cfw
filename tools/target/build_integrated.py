@@ -9,6 +9,8 @@ from pathlib import Path
 from build_platform_hooks import hook
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import cfw_build  # noqa: E402
 
 
 # MENU > APRS (notes/MENU-NATIVE.md): the top MENU list (index record 0) is
@@ -77,7 +79,9 @@ def run(*args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--trigger", required=True)
+    ap.add_argument("--trigger", default=cfw_build.FAMILY,
+                    help="updater version of this MAIN family; builds are told apart by the build record")
+    ap.add_argument("--final", action="store_true", help="name the release without ' test' (needs a clean tree)")
     ap.add_argument("--persistent-settings", action="store_true", help="stage 2: opt-in private data-flash backend; qualify UI-only stage first")
     ap.add_argument("--aprs-head-title", action="store_true", help="mark APRS pages for the optional head title patch")
     ap.add_argument("--aprs-head-panel", action="store_true", help="mark APRS pages with the shared head layout")
@@ -96,16 +100,14 @@ def main():
                          "--aprs-head-panel and head 1.28 for its label)")
     ap.add_argument("--link-autoload", action="store_true",
                     help="embed link4 and start it quiet after QUICK; remote input off until granted (requires --link-msg)")
-    ap.add_argument("--launcher", action="store_true", help="link4 with QUICK on Version (FBZ head required)")
     a = ap.parse_args()
-    if a.launcher and not (a.link_autoload and a.aprs_head_panel):
-        ap.error("--launcher requires --link-autoload and --aprs-head-panel")
     if a.link_autoload and not a.link_msg:
         ap.error("--link-autoload requires --link-msg")
     if a.modchip_menu and not (a.link_msg and a.aprs_head_panel):
         ap.error("--modchip-menu requires --link-msg and --aprs-head-panel")
     if len(a.trigger.encode("ascii")) != 8:
         ap.error("trigger must be eight ASCII bytes")
+    release, commit = cfw_build.from_git(a.final)
     defines = []
     if a.reuse_generated:
         folder = ROOT / "work/integrated-build"
@@ -118,8 +120,6 @@ def main():
         defines.append("-DLINK_MSG")
     if a.link_autoload:
         defines.append("-DLINK_AUTOLOAD")
-    if a.launcher:
-        defines.append("-DLINK_LAUNCHER")
     if a.modchip_menu:
         defines.append("-DMODCHIP_MENU")
     if a.aprs_bank:
@@ -146,7 +146,8 @@ def main():
         defines.append("-DAPRS_HEAD_PANEL")
     if a.aprs_native_dial:
         defines.append("-DAPRS_NATIVE_DIAL")
-    run("make", "-B", "-C", "target/service", "-f", "firmware.mk", "EXTRA_CPPFLAGS=" + " ".join(defines), "all")
+    run("make", "-B", "-C", "target/service", "-f", "firmware.mk", "EXTRA_CPPFLAGS=" + " ".join(defines),
+        f"CFW_RELEASE={release}", f"CFW_COMMIT={commit}", "all")
     run("make", "-B", "-C", "target/platform", "BUILD=../../work/platform-integrated",
         "CPPFLAGS=-DBEACON_BUILD -DINTEGRATED_BUILD", "VERIFY_FLAGS=--beacon --integrated", "check")
     folder = ROOT / "work/integrated-build"
@@ -209,7 +210,7 @@ replace = "{value.to_bytes(4, 'big').hex(' ')}"
 role = "handler-vector"
 reason = "{reason}"
 ''')
-    stem = ROOT / "work/patcher" / ("platform-integrated-" + a.trigger[:4])
+    stem = ROOT / "work/patcher" / ("platform-integrated-" + commit.replace("+", "-dirty"))
     run(sys.executable, "tools/patcher.py", "build", "extracted/5100_fu_release_e8.exe", manifest,
         "-o", str(stem) + ".exe", "--report", str(stem) + ".json")
 

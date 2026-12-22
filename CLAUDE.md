@@ -36,7 +36,8 @@ and APRS-IS evidence distinct. Do not repeat obsolete acceptance gaps as current
 - Before flash: platform/module/service checks and Python tests; clean target
   build; independent unpack/diff (protected `0xFFFFBF00+` and other CPU images
   identical, hook/API targets correct, actual UI status-revision guard correct);
-  install-select MAIN; explicit trigger different from device identity.
+  install-select MAIN from the stock identity; head triggers must differ from the
+  device's (MAIN is always `CFW1-E00`, told apart by its build record).
   See `docs/BUILD.md` and `docs/INSTALL.md`.
 - After flash: ping, version and disarmed/fault-free status. Repeat the
   QUICK-mode `tools/update_probe.py` drill only when platform entry, hook sites

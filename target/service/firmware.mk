@@ -4,7 +4,7 @@ OBJCOPY := $(RX_PREFIX)/bin/rx-elf-objcopy
 NM := $(RX_PREFIX)/bin/rx-elf-nm
 BUILD := ../../work/integrated-build
 FLAGS := -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -fno-pic -fno-pie -fdata-sections -ffunction-sections -Wall -Wextra -Werror -std=c99 -DBEACON_BUILD -DBEACON_AUTO -DBEACON_DYNAMIC -DBEACON_TIMED -DINTEGRATED_BUILD -DAPRS_STATE_ADDRESS=0x1c400u -MMD -MP $(EXTRA_CPPFLAGS)
-OBJS := entry integrated service clock beacon_run rx_target aprs_fixed aprs_packet aprs_gps receiver afsk status ui_target ui_controls ui_badge ui_view ui_dashboard ui_editor ui_geo ui_adl preferences settings_runtime journal dataflash
+OBJS := entry build_id integrated service clock beacon_run rx_target aprs_fixed aprs_packet aprs_gps receiver afsk status ui_target ui_controls ui_badge ui_view ui_dashboard ui_editor ui_geo ui_adl preferences settings_runtime journal dataflash
 # Phone APRS messaging is opt-in (EXTRA_CPPFLAGS=-DLINK_MSG); standalone CFW leaves it out.
 ifneq ($(findstring -DLINK_MSG,$(EXTRA_CPPFLAGS)),)
 OBJS += aprs_message
@@ -20,14 +20,13 @@ ifneq ($(filter -DLINK_AUTOLOAD,$(EXTRA_CPPFLAGS)),)
 ifeq ($(filter -DLINK_MSG,$(EXTRA_CPPFLAGS)),)
 $(error LINK_AUTOLOAD requires LINK_MSG)
 endif
-LINK_PROFILE := $(if $(filter -DLINK_LAUNCHER,$(EXTRA_CPPFLAGS)),launcher,link4)
 LINK_DIR := $(abspath $(BUILD))/autoload
 $(BUILD)/integrated.o: FLAGS += -I$(BUILD)
 $(BUILD)/integrated.o: $(BUILD)/link_image.inc
 .PHONY: force_link
 $(BUILD)/link_image.inc: force_link | $(BUILD)
-	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/$(LINK_PROFILE).bin
-	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/$(LINK_PROFILE).bin $@
+	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/link4.bin
+	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/link4.bin $@
 endif
 -include $(OBJS:%=$(BUILD)/%.d)
 $(OBJS:%=$(BUILD)/%.o): firmware.mk
@@ -40,6 +39,8 @@ $(BUILD)/%.o: %.c *.h ../platform/plat.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/entry.o: entry.S | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
+$(BUILD)/build_id.o: build_id.c ../build_id.h | $(BUILD)
+	$(CC) $(FLAGS) $(if $(CFW_RELEASE),'-DCFW_RELEASE="$(CFW_RELEASE)"') $(if $(CFW_COMMIT),'-DCFW_COMMIT="$(CFW_COMMIT)"') -c $< -o $@
 $(BUILD)/integrated.o: ../ui/aprs_target.h ../ui/aprs_controls.h
 $(BUILD)/dataflash.o: ../settings/dataflash.c ../settings/runtime.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
@@ -59,7 +60,7 @@ $(BUILD)/ui_view.o: ../ui/aprs_view.c ../ui/aprs_view.h runner.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_dashboard.o: ../modules/dashboard/dashboard.c ../ui/aprs_view.h ../modules/aprsrx/afsk.h runner.h | $(BUILD)
 	$(CC) $(FLAGS) -DMODULE_NO_HEADER -Dpage=integrated_dashboard_page -c $< -o $@
-$(BUILD)/ui_target.o: ../ui/aprs_target.c ../ui/aprs_target.h ../ui/aprs_controls.h ../ui/aprs_adl_build.h ../ui/aprs_adl.h ../ui/modchip.h ../ui/menu_slots.h ../link_companion.h | $(BUILD)
+$(BUILD)/ui_target.o: ../ui/aprs_target.c ../ui/aprs_target.h ../ui/aprs_controls.h ../ui/aprs_adl_build.h ../ui/aprs_adl.h ../ui/modchip.h ../ui/menu_slots.h ../link_companion.h ../build_id.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@
 $(BUILD)/ui_modchip.o: ../ui/modchip.c ../ui/modchip.h | $(BUILD)
 	$(CC) $(FLAGS) -c $< -o $@

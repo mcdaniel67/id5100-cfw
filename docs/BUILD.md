@@ -66,22 +66,30 @@ make -C target/modules check
 make -C target/service check
 python3 -m unittest discover -s tests
 python3 -m unittest discover -s tools -p test_wirecodec.py
-python3 tools/target/build_integrated.py --trigger X.XX-E00 \
+python3 tools/target/build_integrated.py \
   --persistent-settings --aprs-head-panel --aprs-native-dial \
   --manifest work/build-check/main.toml
-python3 tools/target/audit_integrated.py work/patcher/platform-integrated-X.XX.exe
-python3 tools/controller/build_aprs_head.py work/patcher/platform-integrated-X.XX.exe \
+python3 tools/target/audit_integrated.py work/patcher/platform-integrated-COMMIT.exe
+python3 tools/controller/build_aprs_head.py work/patcher/platform-integrated-COMMIT.exe \
   work/build-check/main.toml work/build-check/platform-head-X.XX.exe \
   --head-trigger Y.YY-000 --panel --adl
 ```
 
 Add `--link-msg --link-autoload --modchip-menu` for the companion profile,
 which embeds link4 ([Companion setup](COMPANION.md)), and build the head with
-`--menu-slots`; omit them for standalone. For an installable candidate,
-use explicit eight-byte triggers that differ from the installed versions of
-the CPUs being updated. Querying identity and flashing are separate,
+`--menu-slots`; omit them for standalone. Querying identity and flashing are separate,
 owner-coordinated actions. The builder forces a clean service/platform compile.
 The explicit manifest path keeps the generated manifest under `work/`.
+
+### Names
+
+Every MAIN build reports the same updater version, `CFW1-E00`. The build record
+([build_id.h](../target/build_id.h)) says which build it is: a release name
+such as `2026.12 test` and the commit, with `+` for uncommitted changes. About
+and `combined.py status` show it, and the artifact is named after the commit.
+`--final` drops ` test` and needs a clean tree. The release name is `RELEASE` in
+[cfw_build.py](../tools/cfw_build.py). Head builds still need a new `--head-trigger`
+each time, 1.26 to 1.99, because MAIN reads the head's version to find its features.
 
 The audit independently unpacks the updater, compares protected tail and
 other CPU images, disassembles five hooks and five API stubs, checks the
@@ -91,7 +99,7 @@ payload/RAM bounds. Its receipts are under `work/integrated-audit/`.
 Verify installer selection against the **actual complete radio identity**:
 
 ```sh
-python3 tools/patcher.py install-select work/patcher/platform-integrated-X.XX.exe \
+python3 tools/patcher.py install-select work/patcher/platform-integrated-COMMIT.exe \
   --identity M_VERSION,S_VERSION,F_VERSION,D_VERSION --expect MAIN
 ```
 
@@ -100,17 +108,3 @@ placeholders. Comparing against a measured MAIN version plus stock other-CPU
 identity is a documented partial check, not a fresh full identity read.
 The generated artifact contains vendor material and must not be uploaded.
 Follow [INSTALL.md](INSTALL.md) for owner flashing/recovery and acceptance.
-
-### Optional radio launcher
-
-Add `--launcher` to the companion MAIN command for a matched FBZ head
-and app-capable XIAO. The [launcher guide](APPS.md) covers controls,
-the RAM and ROM pair, and operating limits. The audit checks both
-absolute entry calls and compares the unpacked flash bytes with the
-linked ROM. Keep the matching autoload files for status and unload.
-
-## Persistence and rollback
-
-`build_integrated.py` links the private data-flash backend when
-`--persistent-settings` is supplied. Saved settings have survived reboot on hardware. Preserve matching artifacts and audit receipts for
-[rollback](INSTALL.md#rollback).

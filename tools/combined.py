@@ -9,6 +9,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
+import cfw_build
 import dbg
 
 
@@ -34,6 +35,7 @@ def main():
     p = dbg.open_port(SimpleNamespace(port=a.port, baud=None))
     try:
         version = dbg.peek(p, 0xfff00480, 8).decode("ascii", "replace")
+        record = dbg.peek(p, cfw_build.RECORD_AT, cfw_build.SIZE)
         run = dbg.peek(p, 0x1c310, 80)
         valid = run[:4] == b"RUN1" and int.from_bytes(run[52:54], "big") in (3, 4)
         channel = channel_status(dbg.peek(p, 0x1c3c8, 8)) if version >= "1.80" else None
@@ -53,7 +55,8 @@ def main():
         fix = dbg.peek(p, 0x13b7e, 24)
         pos = fix[12:24]
         receiver = dbg.peek(p, 0x14d00, 34)
-        report = dict(version=version, integrated=valid,
+        report = dict(version=version,
+                      build=cfw_build.describe(version.encode("ascii", "replace"), record), integrated=valid,
                       gps=dict(source=state, receiver_flags=hex(receiver[0]),
                                receiver_valid=state in (1, 2) and bool(receiver[0] & 0x20),
                                live_position=receiver[15:34].decode("ascii", "replace"),

@@ -319,7 +319,7 @@ int adl_about(const struct adl_about *a, uint8_t *record)
     adl_text(&b, 72, 8, 205, ADL_STYLE(ADL_FONT_LARGE, 0, 0), a->call[0] ? a->call : "ID-5100");
     adl_text(&b, 72, 27, 205, ADL_STYLE(ADL_FONT_MEDIUM, 0, 0), a->armed ? "APRS on the air" : "APRS listening");
     adl_rect(&b, ADL_FILL, 72, 43, 200, 1);
-    at = put(line, put(line, put(line, put(line, 0, "MAIN "), a->main), "   HEAD "), a->head);
+    at = put(line, put(line, put(line, 0, a->release), "   "), a->commit);
     (void)at;
     adl_text(&b, 72, 50, 205, ADL_STYLE(12, 0, 0), line);
     put(line, number(line, put(line, number(line, 0, a->heard), " heard   "), a->sent), " sent");
@@ -327,7 +327,8 @@ int adl_about(const struct adl_about *a, uint8_t *record)
     at = put(line, 0, "up ");
     if (up >= 86400u) at = put(line, number(line, at, up / 86400u), "d ");
     at = put(line, number(line, at, up / 3600u % 24u), "h ");
-    put(line, number(line, at, up / 60u % 60u), "m");
+    at = put(line, number(line, at, up / 60u % 60u), "m   head ");
+    put(line, at, a->head);
     adl_text(&b, 72, 78, 205, ADL_STYLE(12, 0, 0), line);
     put(line, put(line, 0, "73 de "), a->call[0] ? a->call : "the bench");
     adl_rect(&b, ADL_FILL, 72, 98, 200, 17);

@@ -13,8 +13,7 @@ No ESP-IDF, external TNC, phone, account or Wi-Fi should be required.
 Keep one development tree with two repeatable release profiles. Make
 standalone the default and require an explicit companion build option.
 Freeze the 1.83 recovery changes as the baseline before merging messaging.
-Give each installable image a distinct eight-byte trigger. The native updater
-selects by version and cannot distinguish two variants with identical triggers.
+All MAIN builds share one updater version; the build record tells them apart.
 Keep a tested path in both directions, including moving back to standalone
 with a board attached. Never save temporary transmit permission.
 

@@ -1149,6 +1149,11 @@ class PayloadBuilderTests(Workspace):
         with self.assertRaisesRegex(patcher.ContainerError, "no declared patch"):
             patcher.verify_artifact(out, path, EXE)
 
+    def test_touching_patches_cover_one_run_but_gaps_do_not(self) -> None:
+        # The reset slot (47c..47f) touches the version field (480..487).
+        self.assertEqual(patcher.merge_touching([(0x480, 0x488), (0x47C, 0x480)]), [(0x47C, 0x488)])
+        self.assertEqual(patcher.merge_touching([(0x10, 0x20), (0x21, 0x30)]), [(0x10, 0x20), (0x21, 0x30)])
+
     def test_payload_check_cli_exit_codes(self) -> None:
         import contextlib
         import io
