@@ -29,8 +29,9 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 - [x] Boot with the XIAO absent, then plug it in: the radio runs normally;
       MENU > Modchip opens but shows no linked device until the XIAO answers
       live traffic.
-- [ ] Launch apps from MENU > Modchip: built and host-tested. Check the Apps
-      row, keys, OK zone, Back and timeout on hardware.
+- [ ] Launch apps from MENU > Modchip: works on the bench with injected keys
+      (0.38 s to open; navigation, app Back and exit to MENU). Still check
+      physical keys, the on-screen OK zone, LCD timing and session timeout.
 - [ ] Debug-port replies stall for ~2 s during app launches (3 in 4 injected
       launch cycles; none in 98 large reads, 582 small reads or 13 page
       switches without a launch). DLK1 recovers each one; app data is
