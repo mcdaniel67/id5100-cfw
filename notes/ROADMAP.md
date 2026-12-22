@@ -31,6 +31,11 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
       live traffic.
 - [ ] Launch apps from MENU > Modchip: built and host-tested. Check the Apps
       row, keys, OK zone, Back and timeout on hardware.
+- [ ] Debug-port replies stall for ~2 s during app launches (3 in 4 injected
+      launch cycles; none in 98 large reads, 582 small reads or 13 page
+      switches without a launch). DLK1 recovers each one; app data is
+      unaffected. Suspects: `try_tx` writes TDR5 before TIE, the order that
+      lost TXI4 edges, or something in SCI4 start-up. Cause unproven.
 - [ ] MENU > Modchip with no peer yet: show that it is searching or that no
       device has answered, rather than an empty device line.
 - [ ] XIAO late and rebooting; simultaneous power-up from radio 12 V; warm
