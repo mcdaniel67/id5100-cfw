@@ -58,6 +58,15 @@ Names do not establish safe callbacks or imply MAIN holds the required mode.
 - Exact home labels/action filters and push/pop/input are in APRS-UI; do not
   reuse older assumptions of home class0 or the overlapped D1C legend buffer.
 
+## Start-up logo
+
+`build_aprs_head.py --splash target/ui/splash.pbm` replaces the stock logo and
+model name on the start-up screen and on class 22, which shares them. The image
+goes over the 944-byte run of stock logo bitmaps (`08067814`), so it uses no
+cave: at most 936 bytes, whole 8-row pages, and above row 103. Any plain PBM
+works. Text lines (opening message, voltage) stay stock at rows 105 and 118.
+`tests/test_head_splash.py` draws both screens with the head's own code.
+
 ## Framebuffer mode (investigation, static, 2026-12-15)
 
 Goal: anything on the MAIN↔head link can paint raw pixels, bypassing the

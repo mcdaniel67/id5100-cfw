@@ -71,7 +71,7 @@ struct link {
     uint32_t base, next;
     /* output */
     unsigned n, pos, wait, idle;
-    uint8_t saved, on, dirty, commit_due, gen;
+    uint8_t saved, on, dirty, commit_due, gen, owned; /* link0.py reads gen's offset */
     /* display */
     unsigned cursor, refresh_at;
     uint32_t passes, last_refresh, last_stats;
@@ -979,8 +979,29 @@ static void sci_off(void) {
     k.on = 0;
 }
 
+#ifdef LINK_DUPLEX
+/* Turning the radio off at the panel can leave the CPU's peripherals as they
+ * were (live: P05 input enable still set, SCR 30h, SCI4 clock stopped). Taken
+ * for another owner, that locked the link out until DC was removed. With the
+ * clock stopped and neither pin driven nobody is using SCI4, so before this
+ * module's first use, and after a restart under it, clear what is left. */
+static void sci_reclaim(void) {
+    if (k.owned || !(MSTP & STOP) || (R(0x8c000) & 0x30)) return;
+#ifdef LINK_FAST /* registers only: fast_stop() would drop an offer in flight */
+#ifdef LINK_APPS
+    ring_stop();
+#endif
+    R(IER1D) &= (uint8_t)~1u;
+    R(ISELR232) = 0;
+    R(IR232) = 0;
+    if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) R(DTC_ST) = 0;
+#endif
+    R(0x8c060) &= ~0x20u;
+}
+#endif
 static int sci_on(void) {
 #ifdef LINK_DUPLEX
+    sci_reclaim();
     if ((R(0x8c000) & 0x20) || (R(0x8c060) & 0x20) || (R(0x8721c) & 0x80))
         return 0;
 #endif
@@ -989,6 +1010,10 @@ static int sci_on(void) {
     MSTP &= ~STOP;
     if (MSTP & STOP)
         return 0;
+#ifdef LINK_DUPLEX
+    if (!k.owned) SCR = 0;   /* writable only with the clock running */
+    k.owned = 1;
+#endif
     if (SCR || R(0x88260) || (R(0x88266) & 1)) {
         MSTP |= STOP;
         return 0;
@@ -1014,7 +1039,7 @@ void TICK_BODY(void) {
     if (k.on && (MSTP & STOP)) {
         /* A restart can remove the clock while RAM still claims SCI4. */
         R(0x8c060) &= ~0x20u;
-        k.n = k.on = input.active = peer.pending = 0;
+        k.n = k.on = k.owned = input.active = peer.pending = 0;
         k.wire_lost++;
 #ifdef LINK_FAST
         fast_stop();

@@ -327,6 +327,13 @@ The loader clears the rest of the window including any stale request,
 verifies the copy and sets the one-shot PROBE selector before publishing
 the pointer. There is no remote-input grant or phone authorization.
 
+Turning the radio off at the panel can leave P05's input enable (`8C060` bit 5)
+and SCI4's SCR set while SCI4's clock is stopped (live). The module used to read
+that as another owner and never opened the port: Link "Quiet", `wire_lost`
+climbing, nothing on the wire. Before its first use, and after a restart under
+it, it now clears those leftovers if the clock is stopped and P04/P05 are not
+driven. A running clock or driven pin is still left alone. Host-tested.
+
 A missed HELLO leaves the module quiet. It still forwards received APRS
 frames, so a late XIAO can receive them. A reply confirms a peer and its
 phone status only. It does not identify supported features. A radio without

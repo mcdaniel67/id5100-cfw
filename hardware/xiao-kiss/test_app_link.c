@@ -211,6 +211,30 @@ static void launch(void) {
     press(4);
     assert(app_panel.state == APP_RUNNING);
 }
+#ifdef LINK_FAST
+/* Panel power-off during a launcher session: SCI4, both ISELRs and the DTC
+ * keep their values with the clock stopped. The next start-up still links. */
+static void leftover_test(void) {
+    setup();
+    modern = 1;
+    R(0x8c060) = 0x20;
+    SCR = 0x70;
+    R(0x871e7) = R(0x871e8) = 1;
+    R(0x8721c) = 0x80;
+    R(0x8721d) = 1;
+    link_mode = PROBE;
+    for (unsigned i = 0; i < 4000 && !peer.accepted; i++) step();
+    assert(peer.accepted && !k.wire_lost);
+    link_mode = PROBE; /* the next poll offers 153,600: DTC and ring too */
+    for (unsigned i = 0; i < 4000 && !fast.on; i++) step();
+    assert(fast.on && ring.burst && !k.wire_lost && !fast.refused);
+    setup(); /* a driven pin is still somebody else's port */
+    R(0x8c000) = R(0x8c060) = 0x20;
+    link_mode = PROBE;
+    for (unsigned i = 0; i < 3000; i++) step();
+    assert(!k.on && k.wire_lost && R(0x8c060) == 0x20);
+}
+#endif
 int main(int argc, char **argv) {
     setup();
     if (argc == 2) {
@@ -447,6 +471,7 @@ int main(int argc, char **argv) {
     step();
     assert(app_panel.state != APP_RUNNING && !COMP->launch);
     puts("Modchip launch: row only, link reuse, offer in flight, stale and busy requests passed");
+    leftover_test();
     puts("app burst: step-up, 10 ms loop gaps, relaunch, release, old peer and lost frames passed");
 #endif
     puts(

@@ -15,11 +15,14 @@
  *                                      hardware/xiao-kiss/test_peer.c -o "$out/peer3"
  *   "$out/peer0" && "$out/peer1" && "$out/peer2" && "$out/peer3"
  */
+#define _DEFAULT_SOURCE
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #define MODULE_HOST_TEST
 #include "../../target/modules/aprsrx/afsk.h"
 static uint8_t registers[0x90000] __attribute__((aligned(16)));
@@ -132,6 +135,51 @@ static unsigned decode_body(uint8_t *body, const uint8_t *w, unsigned n) {
 }
 #endif
 
+#ifdef LINK_DUPLEX
+/* Port state a front-panel power-off left behind must not lock the link out.
+ * Runs in children, so each case starts with an untouched module. */
+static void leftover(unsigned c) {
+    if (c == 0) {                                       /* seen on the radio */
+        R(0x8c060) |= 0x20; SCR = 0x30;
+#ifdef LINK_FAST
+    } else if (c == 1) {                                /* off while at 153,600 */
+        R(0x8c060) |= 0x20; SCR = 0x70; R(IER1D) |= 1; R(ISELR232) = 1;
+#ifdef LINK_APPS
+        R(IER1C) |= 0x80; R(ISELR231) = 1;
+#endif
+#endif
+    } else if (c == 2) {                                /* restart under a running link */
+        link_mode = PROBE; assert(wait_poll(2000));
+        assert(k.on && k.owned);
+        polls_seen = 0; MSTP |= STOP;
+        ticks(2); assert(!k.on && SCR);
+    } else if (c == 3) {                                /* a real owner: clock running */
+        MSTP &= ~STOP; SCR = 0x30; R(0x8c060) |= 0x20;
+    } else if (c == 4) {                                /* a real owner: pin driven */
+        R(0x8c000) |= 0x20; R(0x8c060) |= 0x20;
+    }
+    link_mode = PROBE;
+    if (c >= 3) {
+        ticks(3000);
+        assert(!polls_seen && !k.on && k.wire_lost && (R(0x8c060) & 0x20));
+        if (c == 3) assert(SCR == 0x30 && !(MSTP & STOP));
+        return;
+    }
+    assert(wait_poll(2000) && !k.wire_lost == (c != 2));
+    ticks(20); reply_now(1, ~0u); ticks(500);
+    assert(peer.accepted == 1);
+}
+static void leftovers(void) {
+    for (unsigned c = 0; c < 5; c++) {
+        int status;
+        pid_t child = fork();
+        assert(child >= 0);
+        if (!child) { leftover(c); _exit(0); }
+        assert(waitpid(child, &status, 0) == child && !status);
+    }
+}
+#endif
+
 int main(void) {
     srand(5100);
     idle_sci();
@@ -161,6 +209,7 @@ int main(void) {
            (unsigned)rx.commits, (unsigned)rx.stats_seen);
     return 0;
 #else
+    leftovers();
     /* --- A. Boot is quiet: nothing to discover passively --------------------- */
     ticks(20000);
     assert(!polls_seen && !k.on && !rx.runs && (MSTP & STOP) && !(R(0x8c060) & 0x20));

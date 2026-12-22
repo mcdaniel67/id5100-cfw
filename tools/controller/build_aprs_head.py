@@ -160,12 +160,52 @@ def fb_entries(directory, shim):
             (FB_CODE, b"\xff" * len(code), code, "payload", "framebuffer mode code after the draw-list shim"))
 
 
+# Start-up logo (`--splash`). The stock painter 0803E288 draws one image record
+# {u16 width, u16 pages, u32 pixels} at (116, 29); 0803E2B6 draws the model name
+# under it. Both serve the start-up screen (080317F8) and class 22 (0803E30C),
+# whose text begins at row 105. The logo and three model-name bitmaps are one
+# 944-byte run that nothing else points into (searched the whole image).
+SPLASH_AT, SPLASH_END, SPLASH_TEXT_ROW = 0x08067814, 0x08067BC4, 105
+SPLASH_LITERAL, SPLASH_RECORD = 0x0803ECEC, 0x080679B0
+SPLASH_X, SPLASH_Y, SPLASH_MODEL = 0x0803E292, 0x0803E298, 0x0803E2B6
+
+
+def read_pbm(path):
+    """Plain PBM -> (width, height, column bytes: one byte = 8 rows, low bit on top)."""
+    words = re.sub(r"#.*", "", path.read_text()).split()
+    if words[:1] != ["P1"]:
+        raise ValueError("splash must be a plain PBM (P1)")
+    width, height, bits = int(words[1]), int(words[2]), "".join(words[3:])
+    if len(bits) != width * height or set(bits) - set("01") or height % 8 or not width:
+        raise ValueError("splash needs whole 8-row pages and one digit per pixel")
+    return width, height, bytes(
+        sum((bits[(page * 8 + row) * width + x] == "1") << row for row in range(8))
+        for page in range(height // 8) for x in range(width))
+
+
+def splash_entries(path, stock_head):
+    width, height, pixels = read_pbm(path)
+    x, y = (320 - width) // 2, (SPLASH_TEXT_ROW - 2 - height) // 2
+    data = width.to_bytes(2, "little") + (height // 8).to_bytes(2, "little") + \
+        (SPLASH_AT + 8).to_bytes(4, "little") + pixels
+    if SPLASH_AT + len(data) > SPLASH_END or not 0 <= x < 256 or y < 0:
+        raise ValueError(f"splash is limited to {SPLASH_END - SPLASH_AT - 8} bytes above row {SPLASH_TEXT_ROW - 2}")
+    old = stock_head[SPLASH_AT - BASE:SPLASH_AT - BASE + len(data)]
+    return ((SPLASH_X, bytes.fromhex("74 20"), bytes((x, 0x20)), "payload", "splash column"),
+            (SPLASH_Y, bytes.fromhex("1d 20"), bytes((y, 0x20)), "payload", "splash row"),
+            (SPLASH_MODEL, bytes.fromhex("00 b5"), bytes.fromhex("70 47"), "payload", "no model name under the splash"),
+            (SPLASH_LITERAL, SPLASH_RECORD.to_bytes(4, "little"), SPLASH_AT.to_bytes(4, "little"),
+             "payload", "splash image record"),
+            (SPLASH_AT, old, data, "payload", "splash image over the stock logo and model names"))
+
+
 def extract(path):
     raw, build, official = patcher.load_artifact(path)
     return patcher.extract(raw, build, verify_hashes=official)
 
 
-def build(main_artifact, main_manifest, output, trigger, panel=False, adl=False, slots=False, fb=False):
+def build(main_artifact, main_manifest, output, trigger, panel=False, adl=False, slots=False, fb=False,
+          splash=None):
     if main_artifact.resolve() == output.resolve():
         raise ValueError("choose a different path for the combined image")
     if panel and adl:
@@ -202,6 +242,8 @@ def build(main_artifact, main_manifest, output, trigger, panel=False, adl=False,
         if not adl:
             raise ValueError("framebuffer mode ships with the draw-list head")
         entries += fb_entries(output.parent, shim)
+    if splash:
+        entries += splash_entries(splash, extract(STOCK).plaintext["F_app"])
     with manifest.open("w") as file:
         file.write(main_manifest.read_text())
         for address, stock, replacement, role, reason in entries:
@@ -268,9 +310,10 @@ def main():
                         help="head 1.28: three top-MENU label rows named by MAIN (MENU > Modchip)")
     parser.add_argument("--fb", action="store_true",
                         help="framebuffer mode: FBZ frames at link offsets 0x1000..0x23FF, 0xFB at block +0x43F")
+    parser.add_argument("--splash", type=Path, help="start-up logo from a plain PBM, e.g. target/ui/splash.pbm")
     args = parser.parse_args()
     build(args.main_artifact.resolve(), args.main_manifest.resolve(), args.output.resolve(), args.head_trigger,
-          args.panel, args.adl, args.menu_slots, args.fb)
+          args.panel, args.adl, args.menu_slots, args.fb, args.splash)
 
 
 if __name__ == "__main__":
