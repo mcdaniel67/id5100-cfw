@@ -46,7 +46,8 @@ static int panel_allowed(void) {
         remote_active() || remote_grant || msg_authorized())
         return 0;
 #endif
-    return R(0x12038) == '1' && R(0x12039) == '3' && R(0x1203a) == '0' && R(0x1203b) == '0' &&
+    /* Framebuffer mode: head 1.30 and later ("130000" is 1.30-000). */
+    return R(0x12038) == '1' && R(0x12039) >= '3' && R(0x12039) <= '9' && R(0x1203b) == '0' &&
            R(0x1203c) == '0' && R(0x1203d) == '0' && L(BEACON_STATUS_ADDR) == BEACON_STATUS_MAGIC &&
            R(BEACON_STATUS_ADDR + 52) == 0 && R(BEACON_STATUS_ADDR + 53) == BEACON_STATUS_TIMED_REV &&
            !L(BEACON_STATUS_ADDR + 8) && !R(BEACON_STATUS_ADDR + 28) && !R(BEACON_STATUS_ADDR + 29) &&

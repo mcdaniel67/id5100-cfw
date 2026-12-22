@@ -244,7 +244,14 @@ int main(int argc, char **argv) {
     R(0x12039) = '2';
     step();
     assert(!k.n);
+    R(0x1203a) = '9'; /* 1.29 has no framebuffer mode */
+    step();
+    assert(!k.n && !panel_allowed());
+    R(0x1203a) = '1'; /* later heads keep it */
     R(0x12039) = '3';
+    assert(panel_allowed());
+    R(0x1203a) = '0';
+    assert(panel_allowed());
     L(BEACON_STATUS_ADDR + 8) = 1;
     step();
     assert(!k.n);
