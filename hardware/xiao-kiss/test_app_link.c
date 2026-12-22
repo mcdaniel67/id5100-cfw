@@ -11,17 +11,47 @@ static uint8_t registers[0x90000];
 static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
 #include "../../target/modules/link0/link0.c"
+#ifdef LINK_FAST
+#include "main/link_rx.h"
+#include "main/link_speed.h"
+/* XIAO side of the step-up. `modern` off is firmware without burst support. */
+static struct lspeed speed;
+static struct link_rx peer_rx;
+static unsigned modern, switching, offers_seen, most, lose_accept, gap_at, app_polls;
+#endif
 
 static struct parser rx;
 static struct app_feed feed_data = {.baud = 9600, .total = 26};
 static uint8_t wire[APP_WIRE], screen[APP_BYTES];
-static unsigned n, at, ax, drop, commits;
+static unsigned n, at, ax, drop, commits, shown;
 static FILE *trace;
 
 void host_tx(uint8_t byte) {
+#ifdef LINK_FAST
+    if (BRR != speed.brr) /* framing garbage at the other rate */
+        return;
+#endif
     unsigned len = feed(&rx, byte);
     if (!len)
         return;
+#ifdef LINK_FAST
+    lspeed_valid(&speed, k.passes * 1000u / 1130u);
+    if (rx.data[0] == LINK_T_CAPS) {
+        const uint8_t *body;
+        unsigned count;
+        assert(link_rx_body(&peer_rx, rx.data, len, &body, &count) == LINK_EV_CAPS_OFFER);
+        offers_seen++;
+        assert(peer_rx.caps_brr == LINK_CAPS_BURST && at == n);
+        if (modern && lspeed_offer_ok(&speed, peer_rx.caps_brr)) {
+            at = 0;
+            n = lose_accept ? 0 : link_caps_accept(wire, &peer_rx);
+            switching = 1;
+        }
+        return;
+    }
+    app_polls += rx.data[0] == APP_LINK;
+    assert(rx.data[0] != APP_LINK || lspeed_apps(&speed));
+#endif
     if (rx.data[0] == LINK_T_AX25) {
         assert(len == 41 && !memcmp(rx.data + 1, fake_slots[0].data, 40));
         ax++;
@@ -63,10 +93,48 @@ void host_display(unsigned offset, const uint8_t *b, unsigned len) {
 
 #ifdef LINK_FAST
 void host_tdr(uint8_t b) { host_tx(b); }
-static void host_dtc_kick(void) { assert(0); }
+static void host_dtc_kick(void) { assert(fast.on && txrec.cra); }
+/* One pass of hardware: 17 bytes each way at 153,600. `gap_at` holds the main
+ * loop for ten passes' worth of bytes, the longest gap seen on the radio. */
+static void burst(void) {
+    for (unsigned i = 0; i < 17 && txrec.cra; i++, txrec.cra--)
+        host_tx(registers[txrec.sar++]);
+    if (switching || speed.brr != LINK_BRR_FAST || k.passes % 3)
+        return;
+    unsigned count = gap_at ? 153 : 17;
+    unsigned due = n - at < count ? n - at : count;
+    if (due > most) most = due;
+    for (; count && at < n; count--) {
+        assert(registers[0x871e7] == 1 && (registers[0x8721c] & 0x80) && (SCR & 0x50) == 0x50);
+        registers[rxrec.dar] = wire[at++];
+        if ((rxrec.cra & 255) == 1) {
+            rxrec.cra = RING_SIZE << 8 | RING_SIZE;
+            rxrec.dar = RING_ADDR;
+        } else {
+            rxrec.cra--;
+            rxrec.dar++;
+        }
+    }
+}
 #endif
 
 static void step(void) {
+#ifdef LINK_FAST
+    if (switching && at == n) { /* the last byte has left: change rate a little later */
+        if (++switching == 8) {
+            switching = 0;
+            lspeed_switch(&speed, k.passes * 1000u / 1130u);
+        }
+    }
+    if (lspeed_expired(&speed, k.passes * 1000u / 1130u))
+        rx.active = 0;
+    if (fast.on) {
+        burst();
+        SSR = txrec.cra ? 0 : 0x84;
+        tick();
+        return;
+    }
+#endif
     SSR = 0x84;
     if (at < n && k.passes % 4 == 0) {
         R(0x88265) = wire[at++];
@@ -83,7 +151,14 @@ static void setup(void) {
     memset(registers, 0, sizeof registers);
     memset(words, 0, sizeof words);
     memset(screen, 0xa5, sizeof screen);
-    n = at = drop = commits = 0;
+    n = at = drop = commits = shown = 0;
+#ifdef LINK_FAST
+    memset(&fast, 0, sizeof fast);
+    memset(&ring, 0, sizeof ring);
+    memset((void *)&txrec, 0, sizeof txrec);
+    lspeed_init(&speed);
+    switching = offers_seen = lose_accept = gap_at = app_polls = 0;
+#endif
     MSTP = STOP;
     L(0x1b700) = 0x41525831;
     R(0x1b705) = 1;
@@ -96,7 +171,7 @@ static void setup(void) {
     R(0xce9) = 0x1d;
 }
 static void expect(struct app_state s) {
-    unsigned goal = commits + 1;
+    unsigned goal = ++shown; /* a fast update may land during the key press */
     for (unsigned i = 0; i < 18000 && commits < goal; i++) {
         step();
         APP_DIRTY = 0;
@@ -225,6 +300,93 @@ int main(int argc, char **argv) {
     assert(!panel_end((uint8_t[]){128}, 1, 0));
     assert(!panel_end((uint8_t[]){252, 0}, 2, 5100));
     assert(!panel_end((uint8_t[]){252, 0, 252, 0, 252, 0, 252, 0, 252, 0, 252, 0, 252, 0}, 14, 0));
+#ifdef LINK_FAST
+    /* Everything above ran against a XIAO without burst support: at 9600. */
+    assert(!most && !fast.on);
+    for (gap_at = 0; gap_at < 2; gap_at++) {
+        unsigned held = gap_at;
+        setup();
+        gap_at = held;
+        modern = 1;
+        launch();
+        unsigned from = k.passes;
+        expect((struct app_state){0});
+        assert(fast.on && ring.burst && offers_seen == 1 && fast.switches == 1);
+        printf("burst launcher %u passes / %u fragments\n", (unsigned)k.passes - from, (unsigned)app_panel.sent);
+        assert(k.passes - from < 450); /* under 400 ms before the head's own time */
+        press(7);
+        from = k.passes;
+        expect((struct app_state){.cursor = 1});
+        assert(k.passes - from < 60);
+        press(4);
+        expect((struct app_state){.app = 2});
+        press(12);
+        expect((struct app_state){.cursor = 1});
+        assert(!peer.errors && !fast.stalls && !fast.fallbacks);
+    }
+    assert(most > 100); /* a whole reply arrived inside one loop gap */
+    gap_at = 0;
+    /* Exit and relaunch inside the idle window: the rate is still up. */
+    R(0x13984) = 0;
+    step();
+    assert(app_panel.state == APP_STOPPED && fast.on);
+    R(0x13984) = 0x56;
+    launch();
+    expect((struct app_state){0});
+    assert(offers_seen == 1);
+    /* Exit for good: MAIN releases the DTC and SCI4, the XIAO follows. */
+    R(0x13984) = 0;
+    for (unsigned i = 0; i < 3000; i++)
+        step();
+    assert(!k.on && !fast.on && !ring.burst && speed.brr == LINK_BRR_SLOW && !speed.burst);
+    assert(!registers[0x871e7] && !(registers[0x8721c] & 0x80) && !(R(0x8740c) & 1) && !SCR);
+    /* Relaunch while only the XIAO is still fast: a repeated offer lands. */
+    R(0x13984) = 0x56;
+    launch();
+    expect((struct app_state){0});
+    offers_seen = 0;
+    R(0x13984) = 0;
+    while (fast.on)
+        step();
+    assert(speed.brr == LINK_BRR_FAST);
+    for (unsigned i = 0; i < 200; i++)
+        step();
+    R(0x13984) = 0x56;
+    launch();
+    expect((struct app_state){0});
+    assert(fast.on && offers_seen == 1 && app_panel.offers > 1);
+    /* Lost accept: the session ends by its own timeout, having sent no input,
+     * and once both sides are back at 9600 the next launch works. */
+    setup();
+    lose_accept = 1;
+    launch();
+    for (unsigned i = 0; i < 3000; i++)
+        step();
+    assert(!APP_MARK && app_panel.state == APP_WAIT && !app_polls && !app_panel.sent);
+    lose_accept = 0;
+    launch();
+    expect((struct app_state){0});
+    assert(fast.on);
+    /* Lost reply while fast: closed, marker cleared, nothing repeated. */
+    drop = 1;
+    unsigned polls = app_polls;
+    press(7);
+    for (unsigned i = 0; i < 3000; i++)
+        step();
+    assert(!APP_MARK && app_panel.state == APP_WAIT && app_polls <= polls + 2);
+    drop = 0;
+    /* Leaving mid-offer strands neither the offer nor the rate. */
+    setup();
+    modern = 0;
+    launch();
+    for (unsigned i = 0; i < 20; i++)
+        step();
+    assert(fast.offered && ring.burst);
+    R(0x13984) = 0;
+    step();
+    assert(!fast.offered && !fast.due && !ring.burst && !fast.on);
+    puts("app burst: step-up, 10 ms loop gaps, relaunch, release, old peer and lost frames passed");
+#endif
     puts(
         "app link: exact screens, delta, idle, stock priority, AX.25, guards, exit and timeout passed");
 }

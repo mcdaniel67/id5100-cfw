@@ -110,10 +110,24 @@ static void ticks(unsigned n) {
         if (lspeed_expired(&ls, now_ms)) parser.active = 0;
     }
 }
+#ifdef LINK_APPS
+/* RXI4 in DTC repeat mode: only while routed, with the record as programmed. */
+static void ring_byte(uint8_t b) {
+    assert((SCR & 0x50) == 0x50 && registers[0x871e7] == 1 && (registers[0x8721c] & 0x80) && (DTCST_ & 1));
+    assert(rxrec.mra == 0x40 && rxrec.mrb == 0x08 && rxrec.sar == 0x88265u && (rxrec.cra >> 8) == RING_SIZE);
+    assert(rxrec.dar >= RING_ADDR && rxrec.dar < RING_ADDR + RING_SIZE);
+    registers[rxrec.dar] = b;
+    if ((rxrec.cra & 255) == 1) { rxrec.cra = RING_SIZE << 8 | RING_SIZE; rxrec.dar = RING_ADDR; }
+    else { rxrec.cra--; rxrec.dar++; }
+}
+#endif
 static void inject(const uint8_t *w, unsigned n) { /* paced like bridge.c */
     ticks(35);
     for (unsigned j = 0; j < n; j++) {
         if (BRR_REG == ls.brr) {
+#ifdef LINK_APPS
+            if (fast.on) { ring_byte(w[j]); ticks(4); continue; }
+#endif
             uint8_t s = SSR;
             R(0x88265) = w[j]; SSR = (uint8_t)(s | 0x40); tick(); SSR = (uint8_t)(SSR & ~0x40);
             dtc_step();
@@ -154,6 +168,7 @@ static void step_up(unsigned want_offers) {
 static void quiesced(void) { /* TXI4 and the DTC as stock leaves them */
     assert(!fast.on && BRR_REG == LINK_BRR_SLOW && !(DTCST_ & 1) && (MSTPA_ & 0x08000000u));
     assert(!registers[0x871e8] && !(registers[0x8721d] & 1) && !(SCR & 0x80));
+    assert(!registers[0x871e7] && !(registers[0x8721c] & 0x80) && !(SCR & 0x40));
 }
 /* Arm a fault for the next DTC frame, change the screen so one is sent, and
  * expect a stall snapshot and a fallback. Returns the stalled frame's length. */

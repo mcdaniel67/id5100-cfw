@@ -46,6 +46,7 @@ REMOTE_MINUTES_MAX = 240              # the module compares until-passes as sign
 RIN_ON, RIN_ACTIVE, RIN_CLS = 28, 29, 30   # offsets in struct rin (link0.c)
 # link4 (notes/LINK.md "link4"): TXI4 drives the DTC, vector table at BASE.
 DTCST, DTCVBR, ISELR232, IR232, IER1D = 0x8740C, 0x87404, 0x871E8, 0x870E8, 0x8721D
+ISELR231, IR231, IER1C = 0x871E7, 0x870E7, 0x8721C   # RXI4: the launcher's receive ring
 MSTPA_DTC_BYTE, MSTPA_DTC_BIT = 0x80013, 0x08   # MSTPCRA bit 27, byte-wise little-endian
 SCI4_BRR = 0x88261
 LINK4_TX_ROUTING = (ISELR232, IER1D)            # set by link4 while a DTC frame is out
@@ -176,6 +177,10 @@ def stop_link4_dtc(p: dbg.Port) -> None:
     dbg.write_pool(p, IER1D, bytes([dbg.peek(p, IER1D, 1)[0] & 0xFE]))
     dbg.write_pool(p, ISELR232, b"\0")
     dbg.write_pool(p, IR232, b"\0")
+    if dbg.peek(p, ISELR231, 1) != b"\0":
+        dbg.write_pool(p, IER1C, bytes([dbg.peek(p, IER1C, 1)[0] & 0x7F]))
+        dbg.write_pool(p, ISELR231, b"\0")
+        dbg.write_pool(p, IR231, b"\0")
     dbg.write_pool(p, DTCST, b"\0")
     dbg.write_pool(p, MSTPA_DTC_BYTE, bytes([dbg.peek(p, MSTPA_DTC_BYTE, 1)[0] | MSTPA_DTC_BIT]))
     if dbg.peek(p, DTCST, 1)[0] & 1:

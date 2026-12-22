@@ -171,6 +171,9 @@ def main():
             at = msym[name] - 0x1d000
             assert not any(module[at:at + size]), f"embedded {name} is not zero: remote input must start off"
         assert int.from_bytes(module[0x3a0:0x3a4], "big") == msym["_txrec"], "TXI4 DTC vector"
+        if launcher:
+            assert int.from_bytes(module[0x39c:0x3a0], "big") == msym["_rxrec"], "RXI4 DTC vector"
+            assert len(module) <= 0x1300, "launcher overlaps its receive ring"
         report["link4_sha256"] = hashlib.sha256(module).hexdigest()
         report["link4_bytes"] = len(module)
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")

@@ -448,6 +448,35 @@ length in passes (~1130/s), so it is approximate.
 chunks, 92 bytes). A changed chunk goes out whole; the background refresh
 repairs a sum collision.
 
+## Burst app sessions (launcher profile)
+
+Built and host-tested. Not yet run on a radio. Plain link4 is unchanged.
+
+**Reception.** While fast, RXI4 (vector 231, `1D39C`) activates the DTC in
+repeat mode: byte, RDR4 to a 240-byte ring at `1E300–1E3EF`, DISEL 0. Repeat
+mode reloads DAR itself and its counter never reaches zero, so no request
+reaches the CPU. The foreground tick drains the ring up to the DAR the DTC
+wrote back. The ring holds 15.6 ms at 153,600; the longest main-loop gap
+recorded is 10 ms. A lapped ring fails the frame CRC. A receive error raises
+no RXI, so the tick still clears ORER/FER/PER as before. Every fast session in
+this profile uses the ring, including remote control and the mirror.
+
+**Negotiation.** On QUICK, MAIN offers BRR value `89` (`LINK_CAPS_BURST`: 9
+plus bit 7) before the first app poll, up to three times 200 passes apart.
+A XIAO without burst support refuses that value and stays silent, and the
+session continues at 9600. Offering plain `09` would switch an older XIAO to
+a speed at which it ignores app polls. After the switch MAIN waits 12 passes
+for the XIAO to change rate. The XIAO sends app replies unpaced only after
+accepting `89`.
+
+**End.** The rate stays up for SCI4's 1 s idle-off, so a quick relaunch
+reuses it. Then MAIN releases RXI4, TXI4 and the DTC, and the XIAO returns to
+9600 after 1.5 s of silence. A lost reply still ends the session. Input is
+never repeated. If the accept itself is lost, the session times out and the
+next launch works.
+
+`tools/link0.py unload` also clears the RXI4 routing.
+
 ## Modchip menu (link4 rx7)
 
 MENU > Modchip (`notes/MENU-NATIVE.md` "Slots") is the front-panel switch
@@ -534,13 +563,13 @@ every later feature a message type instead of a new transport.
 `FFFFBF00+` region, and stock has no SCI4 handler to hook. The DTC is
 unused by stock and proven here (link4, and an earlier DTC sampler module): activation needs no IPR, and with
 IPR 0 a completion never reaches the CPU. RXI4 (vector 231, DTCER at
-`871E7`) uses repeat mode from RDR4 into a 512-byte ring. The foreground tick
+`871E7`) uses repeat mode from RDR4 into a ring (256 bytes at most). The foreground tick
 reads the ring position written back to the transfer record. TXI4 (232,
 `871E8`) uses normal mode from a TX buffer into TDR4. The tick starts the
 next block when the count reaches 0. Errors are ORER/FER/PER in SSR4, checked
 and cleared each tick, as `dbg_link_poll` does for SCI5. The divisors are
 exact because PCLK is 49.152 MHz: BRR 9 gives 153,600 baud (the default)
-and BRR 4 gives 307,200. At 153,600 the ring holds 33 ms of input.
+and BRR 4 gives 307,200. At 153,600 a 240-byte ring holds 15.6 ms of input.
 
 **RAM: claim `1E000–1E7FF` (2 KB) from the module window.** The 1.82
 resident RX state uses `1E800–1F7C8`, leaving 56 bytes. DTCVBR must be 4 KB

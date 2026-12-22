@@ -19,8 +19,10 @@ same tree, for radios without a XIAO.
 
 [Companion apps](../docs/APPS.md) run in the XIAO build and host simulator.
 Prioritize [application mode latency](../docs/APPS.md#next-steps-for-application-mode).
-Measure physical input to LCD first, then evaluate buffered reception,
-fast link4 transfers and local rendering on MAIN.
+Buffered reception and 153,600-baud app sessions are built and host-tested
+([LINK](LINK.md#burst-app-sessions-launcher-profile)). Prove them on the
+radio with physical input-to-LCD timing before evaluating local rendering
+on MAIN.
 
 Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 [LINK](LINK.md).

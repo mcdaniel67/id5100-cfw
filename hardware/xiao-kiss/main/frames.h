@@ -39,6 +39,10 @@ enum {
     LINK_T_CAPS = 0x0C,
     LINK_CAPS_OFFER = 1, LINK_CAPS_ACCEPT = 2, LINK_CAPS_LEN = 7,
     LINK_BRR_SLOW = 159, LINK_BRR_FAST = 9, /* 9600 / 153,600 at PCLK 49.152 MHz */
+    /* The same rate, offered by a MAIN that buffers reception: app replies then
+     * arrive as unpaced bursts. A XIAO without burst support refuses this value
+     * and stays at 9600, so it is never asked for app data at a speed it ignores. */
+    LINK_CAPS_BURST = 0x80 | LINK_BRR_FAST,
     /* XIAO identity for MENU > Modchip (rx7, notes/LINK.md "Modchip menu"):
      * REQUEST M->X: kind, seq u32 (6 B incl. type), in place of a poll.
      * REPLY X->M: kind, the same seq, IPv4 address (0.0.0.0 = not joined),

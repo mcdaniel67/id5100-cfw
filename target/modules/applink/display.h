@@ -20,6 +20,10 @@ static struct {
     uint16_t pos, start, end;
     uint8_t state, initial, marked, pending, pressed, event, len;
     uint8_t data[APP_TOKENS];
+#ifdef LINK_FAST
+    uint32_t offer_at;
+    uint8_t offers;
+#endif
 } app_panel;
 typedef char app_state_offset[offsetof(__typeof__(app_panel), state) == 26 ? 1 : -1];
 
@@ -34,7 +38,9 @@ static int version_page(void) {
 
 static int panel_allowed(void) {
 #ifdef LINK_FAST
-    if (fast.on || fast.due || fast.offered || link_mode != QUIET ||
+    /* An ordinary link4 fast session excludes apps. One offered for an app
+     * may outlive it for up to IDLE_OFF, and a new launch reuses it. */
+    if (((fast.on || fast.due || fast.offered) && !ring.burst) || link_mode != QUIET ||
         remote_active() || remote_grant || comp.watched || msg_authorized())
         return 0;
 #endif
@@ -108,12 +114,49 @@ static void panel_receive(const uint8_t *b, unsigned len) {
     app_panel.progress = k.passes;
     app_panel.pending = peer.pending = 0;
     peer.accepted++;
+#ifdef LINK_FAST
+    fast.last_ok = k.passes;
+#endif
 }
+
+#ifdef LINK_FAST
+/* Before the first poll: ask for 153,600 with unpaced replies. A XIAO without
+ * burst support stays silent, and the session continues at 9600. Nothing of
+ * the session is sent until the rate is settled, so no input is repeated.
+ * Returns an offer frame's length, 0 to wait, or -1 when polls may flow. */
+#define APP_OFFERS 3u
+#define APP_OFFER_EVERY 200u /* ~0.18 s; an answer takes ~50 ms */
+static int panel_rate(void) {
+    if (fast.on)
+        return k.passes - ring.began < BURST_SETTLE ? 0 : -1;
+    if (app_panel.offers > APP_OFFERS)
+        return -1;
+    if (fast.due || (app_panel.offers && k.passes - app_panel.offer_at < APP_OFFER_EVERY))
+        return 0;
+    if (app_panel.offers == APP_OFFERS || !dtc_free()) {
+        app_panel.offers = APP_OFFERS + 1;
+        fast.unanswered += fast.offered;
+        fast.offered = ring.burst = peer.pending = 0;
+        return -1;
+    }
+    app_panel.offers++;
+    app_panel.offer_at = peer.last = k.passes;
+    peer.pending = fast.offered = ring.burst = 1;
+    put32(peer.seq, k.passes);
+    uint8_t o[] = {LINK_CAPS_OFFER, peer.seq[0], peer.seq[1], peer.seq[2], peer.seq[3], LINK_CAPS_BURST};
+    return (int)encode_typed(WIRE, LINK_T_CAPS, o, sizeof o, 0, 0);
+}
+#endif
 
 static unsigned panel_poll(void) {
     if (app_panel.state != APP_RUNNING || app_panel.pending || app_panel.len ||
         (!app_panel.pos && !app_panel.event && k.passes - app_panel.last < 400))
         return 0;
+#ifdef LINK_FAST
+    int rate = panel_rate();
+    if (rate >= 0)
+        return (unsigned)rate;
+#endif
     peer.last = k.passes;
     peer.pending = app_panel.pending = 1;
     put32(peer.seq, k.passes);
@@ -147,6 +190,9 @@ static void panel_tick(void) {
         app_panel.pos = app_panel.len = 0;
         app_panel.event = APP_RESET;
         app_panel.initial = app_panel.pressed = 1;
+#ifdef LINK_FAST
+        app_panel.offers = 0;
+#endif
     }
     if (!version_page() || !panel_allowed() || k.passes - app_panel.started > 67800u ||
         k.passes - app_panel.progress > 2260u || APP_MARK != (app_panel.marked ? FBZ_MARK : 0)) {
@@ -157,6 +203,10 @@ static void panel_tick(void) {
         app_panel.marked = 0;
         app_panel.state = APP_STOPPED;
         app_panel.pending = peer.pending = 0;
+#ifdef LINK_FAST
+        if (!fast.on) /* an offer in flight dies with its session */
+            fast.offered = fast.due = ring.burst = 0;
+#endif
         return;
     }
     /* Observe only. The physical Back key remains stock and exits Version. */

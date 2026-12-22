@@ -16,12 +16,14 @@ SECTIONS
     ASSERT(SIZEOF(.modhdr) == 16, "link4 is an RMOD (page + tick) module")
     /* Build stamps SHA-256 of the paired ROM here for loader identity. */
     .romid 0x1d010 (READONLY) : { LONG(0x4c524f4d) . += 32; } > MOD
+    .dtcv231 0x1d39c : { KEEP(*(.dtcv231)) } > MOD
+    ASSERT(SIZEOF(.dtcv231) == 4, "missing RXI4 DTC vector")
     .dtcv232 0x1d3a0 : { KEEP(*(.dtcv232)) } > MOD
     ASSERT(SIZEOF(.dtcv232) == 4, "missing TXI4 DTC vector")
     .data 0x1d3a4 : ALIGN(4) { LONG(0) *(.data .data.*) *(.bss .bss.* COMMON) . = ALIGN(4); } > MOD
     .text : ALIGN(4) { *(STUB) . = ALIGN(4); } > MOD
     __mod_end = .;
-    ASSERT(__mod_end <= 0x1e448, "link4 overlaps its transmit buffer at 0x1E448")
+    ASSERT(__mod_end <= 0x1e300, "launcher overlaps its receive ring at 0x1E300")
 
     .panel : ALIGN(4) { *(LOWTEXT .text .text.*) . = ALIGN(4); } > ROM
     .constants : ALIGN(4) { *(C C.* .rodata .rodata.*) . = ALIGN(4); } > ROM
