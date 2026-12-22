@@ -69,6 +69,121 @@ int aprs_geo_position(const uint8_t *p, unsigned n, struct aprs_coordinate *out)
     return 1;
 }
 
+/* APRS 1.01 chapter 10. Latitude, the message bits and the hemisphere flags
+ * ride in the destination address; the rest is offset by 28. */
+static void mic_e(const uint8_t *destination, const uint8_t *p, unsigned n, struct aprs_report *r)
+{
+    unsigned digit[6], high = 0, custom = 0, standard = 0, bits = 0, ambiguous = 0, i;
+    unsigned degrees, minutes, hundredths, speed, course, end;
+    if (n < 9u) return;
+    for (i = 0; i < 6u; ++i) {
+        unsigned c = destination[i] >> 1;
+        if (destination[i] & 1u) return;
+        if (c >= '0' && c <= '9') digit[i] = c - '0';
+        else if (c >= 'P' && c <= 'Y') digit[i] = c - 'P';
+        else if (i < 3u && c >= 'A' && c <= 'J') digit[i] = c - 'A';
+        else if (c == 'L' || c == 'Z' || (i < 3u && c == 'K')) { digit[i] = 0; ambiguous = 1; }
+        else return;
+        if (c >= 'P') high |= 1u << i;
+        if (i < 3u) {
+            bits <<= 1;
+            if (c >= 'P') { standard = 1; bits |= 1u; }
+            else if (c >= 'A' && c <= 'K') { custom = 1; bits |= 1u; }
+        }
+    }
+    for (i = 1; i < 7u; ++i) if (p[i] < 28u || p[i] > 127u) return;
+    if (p[7] < '!' || p[7] > '~' || !table_id(p[8])) return;
+    /* Mixed standard and custom bits have no defined meaning. */
+    if (!(standard && custom))
+        r->mic = (uint8_t)(!bits ? APRS_MIC_EMERGENCY :
+                           (custom ? APRS_MIC_CUSTOM0 : APRS_MIC_OFF_DUTY) + 7u - bits);
+    r->weather = p[7] == '_';
+
+    speed = (p[4] - 28u) * 10u + (p[5] - 28u) / 10u;
+    course = (p[5] - 28u) % 10u * 100u + p[6] - 28u;
+    if (speed >= 800u) speed -= 800u;
+    if (course >= 400u) course -= 400u;
+    if (course <= 360u) {
+        r->speed_knots = (uint16_t)speed;
+        r->course = (uint16_t)course;
+    }
+
+    /* Free text: drop the radio type byte, its suffix and an altitude. */
+    i = 9u;
+    end = n;
+    while (end > i && (p[end-1] == '\r' || p[end-1] == '\n' || p[end-1] == ' ')) --end;
+    if (i < end) {
+        unsigned type = p[i];
+        if (type == ' ' || type == '>' || type == ']' || type == '`' || type == '\'') ++i;
+        if ((type == '`' || type == '\'') && end >= i + 2u) end -= 2u;
+        else if ((type == '>' || type == ']') && end > i &&
+                 (p[end-1] == '=' || p[end-1] == '^' || p[end-1] == '&')) --end;
+    }
+    if (end >= i + 4u && p[i+3] == '}') i += 4u;
+    r->text = (uint8_t)i;
+    r->text_length = (uint8_t)(end - i > 255u ? 255u : end - i);
+
+    if (ambiguous) return;
+    degrees = p[1] - 28u + (high & 16u ? 100u : 0u);
+    if (degrees >= 180u && degrees <= 189u) degrees -= 80u;
+    else if (degrees >= 190u) degrees -= 190u;
+    minutes = p[2] - 28u;
+    if (minutes >= 60u) minutes -= 60u;
+    hundredths = p[3] - 28u;
+    if (minutes >= 60u || digit[2] >= 6u) return;
+    i = (digit[0] * 10u + digit[1]) * 60000u + (digit[2] * 10u + digit[3]) * 1000u +
+        (digit[4] * 10u + digit[5]) * 10u;
+    if (i > 5400000u) return;
+    r->position.latitude = high & 8u ? (int32_t)i : -(int32_t)i;
+    i = degrees * 60000u + minutes * 1000u + hundredths * 10u;
+    r->position.longitude = high & 32u ? -(int32_t)i : (int32_t)i;
+    r->has_position = 1;
+}
+
+static int three(const uint8_t *s)
+{
+    if (s[0] < '0' || s[0] > '9' || s[1] < '0' || s[1] > '9' || s[2] < '0' || s[2] > '9') return -1;
+    return (s[0] - '0') * 100 + (s[1] - '0') * 10 + s[2] - '0';
+}
+
+int aprs_geo_report(const uint8_t *destination, const uint8_t *p, unsigned n, struct aprs_report *r)
+{
+    unsigned i;
+    for (i = 0; i < sizeof *r; ++i) ((uint8_t *)r)[i] = 0;
+    if (!n) return 0;
+    if (aprs_mic_type(p[0])) {
+        mic_e(destination, p, n, r);
+        return r->has_position;
+    }
+    if (!aprs_geo_position(p, n, &r->position)) return 0;
+    r->has_position = 1;
+    i = p[0] == '!' || p[0] == '=' ? 1u : 8u;
+    p += i;
+    n -= i;
+    if (p[0] >= '0' && p[0] <= '9') {
+        r->weather = p[18] == '_';
+        if (!r->weather && n >= 26u && p[22] == '/') {
+            int course = three(p + 19), speed = three(p + 23);
+            if (course >= 0 && course <= 360 && speed >= 0) {
+                r->course = (uint16_t)course;
+                r->speed_knots = (uint16_t)speed;
+            }
+        }
+        return 1;
+    }
+    r->weather = p[9] == '_';
+    /* csT: course/speed unless it is a range, or altitude from a GGA fix. */
+    if (!r->weather && n >= 13u && p[10] >= '!' && p[10] <= 'z' && p[11] >= '!' && p[11] <= '{' &&
+        p[12] >= '!' && p[12] <= '~' && ((p[12] - 33u) & 0x18u) != 0x10u) {
+        uint32_t knots = 65536u; /* 1.08^s in Q16; s <= 90 stays within 32 bits */
+        for (i = p[11] - 33u; i; --i) knots += (knots * 2u + 12u) / 25u;
+        r->speed_knots = (uint16_t)((knots - 65536u + 32768u) >> 16);
+        r->course = (uint16_t)((p[10] - 33u) * 4u);
+        if (!r->course) r->course = 360u;
+    }
+    return 1;
+}
+
 void aprs_geo_from_fix(const struct aprs_input *fix, struct aprs_coordinate *out)
 {
     const uint8_t *r = fix->record;

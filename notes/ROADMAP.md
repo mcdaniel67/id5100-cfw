@@ -139,8 +139,9 @@ Host tests and past RF success do not replace these device checks.
 
 1. Receive on band B (AN0, ADC unit 0) so B can be the data side; beacon on
    B while A has focus (dummy load; voice on A always wins).
-2. Mic-E and course/speed, beacon-heard matching, sort, then messages,
-   ACK/retry, QSY.
+2. Beacon-heard matching, sort, then messages, ACK/retry, QSY. Mic-E, course
+   and speed decode in source and host tests; still compare received Mic-E
+   stations (position, speed, status) with an independent decoder on the bench.
 3. GPS speed, course and time for SmartBeaconing and stationary decay. An
    on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
 4. APRS as a native section of the stock menu (MAIN list + descriptors, head

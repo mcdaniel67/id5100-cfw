@@ -6,6 +6,25 @@ struct aprs_coordinate {
     int32_t latitude, longitude; /* Signed thousandths of an arcminute. */
 };
 
+/* What one APRS information field says about its sender. */
+enum { APRS_MIC_NONE, APRS_MIC_OFF_DUTY, APRS_MIC_EMERGENCY = 8, APRS_MIC_CUSTOM0 = 9 };
+struct aprs_report {
+    struct aprs_coordinate position;
+    uint16_t course;       /* 1..360, 0 unknown */
+    uint16_t speed_knots;
+    uint8_t has_position, weather;
+    uint8_t mic;           /* 1..7 standard M0..M6, 8 emergency, 9..15 custom C0..C6 */
+    uint8_t text, text_length; /* Mic-E comment within the payload */
+};
+/* Mic-E data type identifiers: current, old, and the two Rev 0 codes. */
+static inline int aprs_mic_type(unsigned c)
+{
+    return c == '`' || c == '\'' || c == 0x1cu || c == 0x1du;
+}
+/* destination: the six shifted AX.25 address bytes. Returns has_position.
+ * Ambiguous Mic-E positions are refused, but keep course, speed and status. */
+int aprs_geo_report(const uint8_t *destination, const uint8_t *payload, unsigned length,
+                    struct aprs_report *);
 void aprs_geo_offset(unsigned bearing, unsigned radius, int *x, int *y);
 int aprs_geo_position(const uint8_t *payload, unsigned length, struct aprs_coordinate *);
 void aprs_geo_from_fix(const struct aprs_input *, struct aprs_coordinate *);

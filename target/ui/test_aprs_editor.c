@@ -2,6 +2,7 @@
 #include "../platform/plat.h"
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 /* AX.25 address field: six shifted characters, then SSID byte. */
 static unsigned ax25(uint8_t *out, const char *call, unsigned ssid, unsigned repeated, unsigned last)
@@ -107,11 +108,112 @@ static void test_station_range(void)
     assert(km10>=200140 && km10<=200170 && bearing==360);
 }
 
+static unsigned mic_frame(uint8_t *f, const char *destination, const char *info, unsigned size)
+{
+    unsigned n = ax25(f, destination, 0, 0, 0);
+    n += ax25(f+n, "K7MIC", 9, 0, 1);
+    f[n++] = 3; f[n++] = 0xf0;
+    memcpy(f+n, info, size);
+    return n + size;
+}
+static void test_mic_e(void)
+{
+    /* APRS 1.01 chapter 10 worked example: 33 25.64 N, 112 07.74 W,
+     * 20 knots, course 251, message bits 100 (Returning). */
+    static const char spec[] = "`(_fn\"Oj/";
+    static const struct { const char *call; unsigned mic; } status[] = {
+        {"SSSUVT",1},{"SS2UVT",2},{"S3SUVT",3},{"S32UVT",4},{"3SSUVT",5},{"3S2UVT",6},
+        {"33SUVT",7},{"332UVT",8},{"DDCUVT",9},{"D32UVT",12},{"33CUVT",15},{"SD2UVT",0},
+    };
+    struct aprs_report r;
+    struct aprs_heard heard = {0};
+    struct aprs_editor editor = {0};
+    uint8_t f[128], page[PAGE_BYTES], bad[16];
+    char speed[10];
+    unsigned i, n;
+    ax25(f, "S32UVT", 0, 0, 0);
+    assert(aprs_geo_report(f, (const uint8_t *)spec, 9, &r) && r.mic == 4);
+    assert(r.position.latitude == 33*60000+25640 && r.position.longitude == -(112*60000+7740));
+    assert(r.speed_knots == 20 && r.course == 251 && !r.weather);
+    for (i = 0; i < sizeof status / sizeof status[0]; ++i) {
+        ax25(f, status[i].call, 0, 0, 0);
+        assert(aprs_geo_report(f, (const uint8_t *)spec, 9, &r) && r.mic == status[i].mic);
+    }
+    /* South, east, no longitude offset: 12 07.74 E. */
+    ax25(f, "S32564", 0, 0, 0);
+    assert(aprs_geo_report(f, (const uint8_t *)spec, 9, &r));
+    assert(r.position.latitude == -(33*60000+25640) && r.position.longitude == 12*60000+7740);
+    /* Offset longitudes: 'v' is 90 -> 0 degrees, 'l' is 80 -> 100 degrees. */
+    ax25(f, "S32UVT", 0, 0, 0);
+    memcpy(bad, spec, 9); bad[1] = 28+90;
+    assert(aprs_geo_report(f, bad, 9, &r) && r.position.longitude == -7740);
+    bad[1] = 28+80;
+    assert(aprs_geo_report(f, bad, 9, &r) && r.position.longitude == -(100*60000+7740));
+    /* Ambiguous: no range, but motion and status stand. */
+    ax25(f, "S32UVL", 0, 0, 0);
+    assert(!aprs_geo_report(f, (const uint8_t *)spec, 9, &r) && r.speed_knots == 20 && r.mic == 4);
+    /* Rejected: short, illegal destination, control byte, bad minutes. */
+    ax25(f, "S32UVT", 0, 0, 0);
+    assert(!aprs_geo_report(f, (const uint8_t *)spec, 8, &r) && !r.mic);
+    memcpy(bad, spec, 9); bad[3] = 27; assert(!aprs_geo_report(f, bad, 9, &r) && !r.mic);
+    memcpy(bad, spec, 9); bad[2] = 127; assert(aprs_geo_report(f, bad, 9, &r)); /* 99 - 60 = 39 */
+    ax25(f, "APRS", 0, 0, 0); assert(!aprs_geo_report(f, (const uint8_t *)spec, 9, &r) && !r.mic);
+    ax25(f, "S37UVT", 0, 0, 0); assert(!aprs_geo_report(f, (const uint8_t *)spec, 9, &r));
+
+    /* Whole frames: type byte, altitude and device suffix leave the preview. */
+    n = mic_frame(f, "S32UVT", "`(_fn\"Oj/`\"4T}146.520 MHz_%\r", 28);
+    assert(aprs_heard_add(&heard, f, n, 1000) == 1);
+    assert(heard.entries[0].has_position && heard.entries[0].motion == 126);
+    assert(!strcmp(heard.entries[0].packet, "146.520 MHz"));
+    heard.detail = heard.entries[0];
+    aprs_heard_render(&editor, &heard, 3000, 0, 0, page);
+    assert(!memcmp(page+PAGE_HDR+PAGE_COLS*5, "23 mph  250 T W ", 16));
+    assert(!memcmp(page+PAGE_HDR+PAGE_COLS*6, "Returning ", 10));
+    aprs_heard_speed(speed, &heard.detail, 1); assert(!strcmp(speed, "37 km/h"));
+    n = mic_frame(f, "S32UVT", "`(_fn\"Oj/>=", 11);
+    assert(aprs_heard_add(&heard, f, n, 2000) == 2 && !heard.entries[0].packet[0]);
+    n = mic_frame(f, "S32UVT", "`(_fn\"Oj/", 9);
+    assert(aprs_heard_add(&heard, f, n, 2000) == 2 && !heard.entries[0].packet[0]);
+    heard.detail.speed_knots = 1023;
+    aprs_heard_speed(speed, &heard.detail, 1); assert(!strcmp(speed, "1895 km/h"));
+    /* Arbitrary bytes stay in bounds (ASan) and never yield a wild position. */
+    for (i = 0; i < 200000u; ++i) {
+        static uint32_t seed = 1;
+        uint8_t *q = malloc(40);
+        unsigned size, k;
+        for (k = 0; k < 40; ++k) { seed = seed*1664525u+1013904223u; q[k] = (uint8_t)(seed>>24); }
+        size = 1u + q[39] % 33u;
+        q[6] = "`'!=/@"[q[38] % 6u];
+        for (k = 0; k < 6u; ++k) q[k] = (uint8_t)(('0' + q[k] % 42u) << 1);
+        q = realloc(q, 6u + size);
+        if (aprs_geo_report(q, q+6, size, &r))
+            assert(r.position.latitude <= 5400000 && r.position.latitude >= -5400000 &&
+                   r.position.longitude <= 10800000 && r.position.longitude >= -10800000);
+        assert(r.mic < 16 && r.course <= 360 && r.text + r.text_length <= size);
+        free(q);
+    }
+}
+static void test_extensions(void)
+{
+    static const uint8_t moving[] = "!4903.50N/07201.75W>088/036", stopped[] = "!4903.50N/07201.75W>000/000";
+    static const uint8_t phg[] = "!4903.50N/07201.75W#PHG5132", wx[] = "!4903.50N/07201.75W_220/004";
+    /* APRS 1.01 chapter 9: "7P[" is course 88, 36.2 knots. */
+    static const uint8_t packed[] = "=/5L!!<*e7>7P[", range[] = "=/5L!!<*e7>{?!", altitude[] = "=/5L!!<*e7OS]S";
+    struct aprs_report r;
+    assert(aprs_geo_report(0, moving, sizeof moving-1, &r) && r.course == 88 && r.speed_knots == 36);
+    assert(aprs_geo_report(0, stopped, sizeof stopped-1, &r) && !r.course && !r.speed_knots);
+    assert(aprs_geo_report(0, phg, sizeof phg-1, &r) && !r.speed_knots);
+    assert(aprs_geo_report(0, wx, sizeof wx-1, &r) && r.weather && !r.speed_knots);
+    assert(aprs_geo_report(0, packed, sizeof packed-1, &r) && r.course == 88 && r.speed_knots == 36);
+    assert(aprs_geo_report(0, range, sizeof range-1, &r) && !r.speed_knots);
+    assert(aprs_geo_report(0, altitude, sizeof altitude-1, &r) && !r.speed_knots);
+}
+
 int main(void)
 {
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
-    unsigned i;test_station_range();test_heard();test_own();aprs_editor_init(&s);aprs_preferences_default(&p);
+    unsigned i;test_station_range();test_heard();test_own();test_mic_e();test_extensions();aprs_editor_init(&s);aprs_preferences_default(&p);
     /* Main page: Auto and Beacon buttons, then two stations. */
     s.heard_count=2;assert(s.selected==MAIN_AUTO);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE); /* nothing shown yet: inert */

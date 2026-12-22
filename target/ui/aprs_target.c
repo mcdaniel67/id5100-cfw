@@ -1407,7 +1407,14 @@ static void radar_page(uint8_t *buf)
         aprs_view_station_row(line,&s);
         aprs_editor_row(buf,2,HEARD->detail.call);
         aprs_editor_row(buf,3,line+10);
-        aprs_editor_row(buf,4,HEARD->detail.motion==255?"Weather":HEARD->detail.repeated ? "Via digi" : "Direct");
+        {
+            const char *kind=HEARD->detail.motion==255?"Weather":HEARD->detail.repeated ? "Via digi" : "Direct";
+            unsigned n=0;
+            while (*kind) line[n++]=*kind++;
+            line[n]=line[n+1]=' ';
+            aprs_heard_speed(line+n+2,&HEARD->detail,km);
+            aprs_editor_row(buf,4,line);
+        }
     }
     aprs_editor_row(buf,5,"A zoom   B station");
     aprs_editor_row(buf,6,count?"QUICK info":"");

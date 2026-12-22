@@ -230,15 +230,8 @@ static void radio_packet(const uint8_t *frame,unsigned n,struct aprs_heard_entry
     if (i+3<n && frame[i+1]==3 && frame[i+2]==0xf0)
     {
         const uint8_t *payload=frame+i+3;
-        unsigned size=n-i-3, at=*payload=='!' || *payload=='=' ? 20u:27u;
-        if (e->has_position && size>=at && payload[at-1]=='_') e->motion=255;
-        else if (e->has_position && size>=at+7 && payload[at+3]=='/' &&
-                 payload[at-19]>='0' && payload[at-19]<='9') {
-            int course=digits(payload+at,3),speed=digits(payload+at+4,3);
-            if (course>0 && course<=360 && speed>0)
-                e->motion=(uint8_t)((course%360)/2+1);
-        }
-        weather_packet(payload,size,e);
+        /* Fixed weather offsets mean nothing inside a Mic-E comment. */
+        if (!aprs_mic_type(*payload)) weather_packet(payload,n-i-3,e);
     }
 }
 #endif

@@ -574,6 +574,16 @@ static void test_radio_pages(void)
     const char *track="!4548.00N/12030.00W>090/042";
     memcpy(f+n,track,strlen(track)); ring_put(f,n+strlen(track)); aprs_ui_tick();
     assert(HEARD->entries[0].motion==46 && DRIVE->rx.far_km10>0);
+    {   /* A Mic-E comment that looks like weather at the fixed offsets is not. */
+        struct wx_report before=traffic.wx[0];
+        const char *mic="`(_fn\"Oj/]..............._220/004t048";
+        n=frame(f,"K7MIC",9,0)-6;
+        memcpy(f+n,mic,strlen(mic)); ring_put(f,n+strlen(mic)); aprs_ui_tick();
+        assert(!strcmp(HEARD->entries[0].call,"K7MIC-9") && HEARD->entries[0].motion!=255);
+        assert(!memcmp(&before,&traffic.wx[0],sizeof before));
+        HEARD->entries[0]=HEARD->entries[1]; --HEARD->count;
+        memmove(&HEARD->entries[1],&HEARD->entries[2],(HEARD->count-1)*sizeof HEARD->entries[0]);
+    }
     EDITOR->selected=FIELD_RADAR; press(4);
     preview_drive("track"); assert(page_row(0,"TRACK") && EDITOR->radar_valid);
     press(0x0a); aprs_ui_page(page); assert(EDITOR->contact==1);

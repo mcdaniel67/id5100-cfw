@@ -141,7 +141,14 @@ source refreshes its entry and the oldest is evicted. OK opens details:
 age, packet length, count, AX.25 payload preview, and great-circle distance
 (miles or km) with true bearing and compass direction when both positions are known.
 Unambiguous compressed and uncompressed positions are parsed, including
-timestamped reports; Mic-E, objects and ambiguous positions show no range.
+timestamped reports, and so are Mic-E reports. Objects and ambiguous positions
+show no range. Details also show speed and course (true, in two-degree steps)
+from Mic-E, a `ccc/sss` extension or compressed `csT` bytes, and the Mic-E
+status (En route, EMERGENCY and so on) on the last row. Speed uses km/h or mph
+with the distance setting; a stopped station shows none. For Mic-E the preview
+is the comment, without the radio type bytes or altitude. Radar shows the
+selected station's speed. `aprs_geo_report()` decodes all of it; host tests use
+the APRS 1.01 examples, and no received Mic-E frame has been checked on a radio.
 History is RAM-only and clears at reboot. Ages start when MAIN consumes the
 CRC-good RX ring. Range and bearing still need a hardware check.
 

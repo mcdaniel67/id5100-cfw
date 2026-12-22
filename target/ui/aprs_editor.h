@@ -48,7 +48,10 @@ struct aprs_heard_entry {
     char packet[27];
     uint8_t motion; /* 255 weather, 1..180 course in two-degree bins */
     uint16_t length, packets;
-    uint8_t has_position, repeated;
+    /* One halfword: the 13 records fill the history region (service/layout.h). */
+    uint16_t has_position:1, repeated:1;
+    uint16_t mic:4;          /* aprs_report.mic */
+    uint16_t speed_knots:10; /* 0 stopped or not reported */
     struct aprs_coordinate position;
 };
 struct aprs_heard {
@@ -65,6 +68,8 @@ int aprs_heard_add(struct aprs_heard *, const uint8_t *, unsigned, uint32_t);
  * aliases, or "" when the path is untraced. */
 unsigned aprs_last_hop(const uint8_t *,unsigned,char out[10]);
 int aprs_heard_own(const uint8_t *frame, unsigned length, const char *call, unsigned ssid, char digi[10]);
+/* "55 mph" or "89 km/h"; "" when stopped or not reported. */
+void aprs_heard_speed(char out[10], const struct aprs_heard_entry *, unsigned km);
 /* Detail page for heard->detail; range in km when km, else miles. */
 void aprs_heard_render(struct aprs_editor *, const struct aprs_heard *, uint32_t,
                        const struct aprs_coordinate *, unsigned km, uint8_t *);

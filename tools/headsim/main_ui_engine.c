@@ -276,13 +276,20 @@ void eui_heard_set(unsigned index, const char *call, uint32_t time_ms, int has_p
     if (packet) strncpy(e->packet, packet, sizeof e->packet - 1);
     e->packets = (uint16_t)packets;
     e->motion = (uint8_t)motion;
-    e->repeated = (uint8_t)repeated;
-    e->has_position = (uint8_t)(has_position != 0);
+    e->repeated = repeated != 0;
+    e->has_position = has_position != 0;
     e->position.latitude = latitude;
     e->position.longitude = longitude;
     e->length = packets ? 60 : 0;
     if (index + 1 > HEARD->count) HEARD->count = index + 1;
     EDITOR->heard_count = (uint8_t)HEARD->count;
+}
+/* A received AX.25 frame through the real Last Heard parser. */
+int eui_heard_frame(const uint8_t *frame, unsigned length, uint32_t now)
+{
+    int added = aprs_heard_add(HEARD, frame, length, now);
+    EDITOR->heard_count = (uint8_t)HEARD->count;
+    return added;
 }
 void eui_heard_detail(unsigned index)
 {

@@ -462,6 +462,59 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.tick()
         self.assertTrue(self.screen().home().side(0).present)
 
+    def test_mic_e_station_detail_and_radar(self):
+        """A Mic-E frame from the receiver, read back off the rendered head."""
+        def address(call, ssid, last=False):
+            return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([0x60 | ssid << 1 | last])
+
+        # 45 30.12 N, 120 25.00 W, 55 knots, course 90, message bits 110 (En route).
+        # The bench fix is 45 30.00 N, 120 30.00 W, so it lies just east of us.
+        information = b"`" + bytes(28 + v for v in (20, 25, 0, 5, 50, 90)) + b">/>146.520 MHz="
+        frame = (address("TU3PQR", 0) + address("K7MPH", 9, True) +
+                 b"\x03\xf0" + information)
+        ui = self.ui
+        ui.open_view(b"130000")
+        ui.set_gps(True, b"45300000N120300000W")
+        ui.set_clock(60000, 0, 0, 0)
+        ui.set_stock_units_miles(True)
+        self.assertEqual(ui.heard_frame(frame, 55000), 1)
+        ui.tick()
+        ui.page()
+        self.assertIn("K7MPH-9", self.screen().panel().rows[0].text)
+        for _ in range(2):
+            ui.key(0x1D, 7)
+            self.assertEqual(ui.action(0x21), 0)
+            ui.release()
+        ui.key(0x1D, 4)
+        self.assertEqual(ui.action(0x21), 0)
+        ui.release()
+        ui.page()
+        detail = self.screen().panel()
+        self.assertEqual(detail.kind, "detail")
+        text = [row.text.strip() for row in detail.rows]
+        self.assertIn("4.0 mi", text[1])
+        self.assertIn("146.520 MHz", text[2])
+        self.assertIn("63 mph  90 T E", text[3])
+        self.assertIn("En route", detail.help)
+
+        ui.key(0x1D, 8)
+        self.assertEqual(ui.action(0x21), 0)
+        ui.release()
+        ui.key(0x1D, 1)
+        self.assertEqual(ui.action(0x21), 0)
+        ui.release()
+        for _ in range(16):
+            ui.key(0x1D, 7)
+            self.assertEqual(ui.action(0x21), 0)
+            ui.release()
+        ui.key(0x1D, 4)
+        self.assertEqual(ui.action(0x21), 0)
+        ui.release()
+        ui.page()
+        radar = self.screen().radar()
+        self.assertEqual(radar.call, "K7MPH-9")
+        self.assertIn("Direct  63 mph", radar.rows[3])
+
     def test_last_heard_detail_radar_and_back_paths(self):
         ui = self.ui
         ui.open_view(b"130000")

@@ -317,7 +317,20 @@ int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned leng
         if (frame[path]&0x80u) entry.repeated=1;
     if(i+3u<=length && frame[i+1u]==3u && frame[i+2u]==0xf0u){
         i+=3u;
-        entry.has_position=(uint8_t)aprs_geo_position(frame+i,length-i,&entry.position);
+        if(i<length){
+            struct aprs_report report;
+            unsigned end=length;
+            entry.has_position=aprs_geo_report(frame,frame+i,length-i,&report)!=0;
+            entry.position=report.position;
+            entry.mic=report.mic&15u;
+            entry.speed_knots=(report.speed_knots>1023u?1023u:report.speed_knots)&1023u;
+            if(report.weather)entry.motion=255;
+            else if(report.course && report.speed_knots)
+                entry.motion=(uint8_t)(report.course%360u/2u+1u);
+            /* Mic-E position bytes are not text: preview its comment. */
+            if(report.text){i+=report.text;end=i+report.text_length;}
+            length=end;
+        }
         for(;i<length && at<26u;++i){
             unsigned c=frame[i];
             entry.packet[at++]=(char)(c>=32u && c<=126u?c:'.');
@@ -347,6 +360,23 @@ static unsigned heard_age(char *line, unsigned at, uint32_t seconds)
     return add(line,num(line,at,seconds),"s");
 }
 
+void aprs_heard_speed(char out[10], const struct aprs_heard_entry *entry, unsigned km)
+{
+    char line[27];
+    unsigned i, n;
+    out[0]=0;
+    if(!entry->speed_knots)return;
+    n=num(line,0,(entry->speed_knots*(km?1852u:1151u)+500u)/1000u);
+    add(line,n,km?" km/h":" mph");
+    for(i=0;i<9u && line[i];++i)out[i]=line[i];
+    out[i]=0;
+}
+
+static const char *const compass[]={"N","NE","E","SE","S","SW","W","NW"};
+static const char *const mic_status[]={"","Off duty","En route","In service","Returning",
+    "Committed","Special","Priority","EMERGENCY","Custom 0","Custom 1","Custom 2","Custom 3",
+    "Custom 4","Custom 5","Custom 6"};
+
 void aprs_heard_render(struct aprs_editor *editor, const struct aprs_heard *heard,
                        uint32_t now, const struct aprs_coordinate *from, unsigned km, uint8_t *page)
 {
@@ -369,11 +399,22 @@ void aprs_heard_render(struct aprs_editor *editor, const struct aprs_heard *hear
         n=add(line,num(line,0,range/10u),".");
         n=add(line,num(line,n,range%10u),km?" km":" mi");
         if(bearing<360u){
-            static const char *const compass[]={"N","NE","E","SE","S","SW","W","NW"};
             n=add(line,num(line,add(line,n,"  "),bearing)," T ");
             add(line,n,compass[((bearing+22u)/45u)%8u]);
         }
         row(page,3,line);
     }else row(page,3,entry->has_position?"GPS wait":"No packet position");
     row(page,4,entry->packet);
+    if(entry->speed_knots){
+        char speed[10];
+        aprs_heard_speed(speed,entry,km);
+        n=add(line,0,speed);
+        if(entry->motion && entry->motion!=255){
+            unsigned course=(entry->motion-1u)*2u;
+            n=add(line,num(line,add(line,n,"  "),course)," T ");
+            add(line,n,compass[((course+22u)/45u)%8u]);
+        }
+        row(page,5,line);
+    }
+    row(page,6,mic_status[entry->mic]);
 }

@@ -106,6 +106,7 @@ class MainUI:
             ctypes.c_int32, ctypes.c_int32, ctypes.c_uint, ctypes.c_uint,
             ctypes.c_int, ctypes.c_char_p,
         ]
+        lib.eui_heard_frame.argtypes = [ctypes.c_char_p, ctypes.c_uint, ctypes.c_uint32]
         lib.eui_modchip_peer.argtypes = [
             ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,
             ctypes.c_uint, ctypes.c_uint, ctypes.c_uint, ctypes.c_uint,
@@ -186,6 +187,9 @@ class MainUI:
         self.lib.eui_heard_set(index, call.encode(), time_ms, int(has_position),
                                latitude, longitude, packets, motion,
                                int(repeated), packet.encode())
+
+    def heard_frame(self, frame: bytes, time_ms: int) -> int:
+        return self.lib.eui_heard_frame(frame, len(frame), time_ms)
 
     def heard_detail(self, index: int) -> None:
         self.lib.eui_heard_detail(index)
