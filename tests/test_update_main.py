@@ -234,6 +234,18 @@ class RemoteEntryTests(unittest.TestCase):
                 update.enter_listener(port, utility, b"1.87-E00")
             upload.assert_not_called()
 
+    def test_qualify_admits_only_the_entry_not_the_utility(self):
+        # An unlisted platform passes the platform gate; the utility gate stays.
+        utility = Mock()
+        utility.read_bytes.return_value = b"wrong utility"
+        port = self.entry_port()
+        with self.qualified(), \
+             patch.object(update.dbg, "peek", side_effect=[b"1.95-E00", bytes(4), b"\xff" * 2504]), \
+             patch.object(update.dbg, "upload") as upload:
+            with self.assertRaisesRegex(ValueError, "message-aware"):
+                update.enter_listener(port, utility, qualify=True)
+            upload.assert_not_called()
+
     def test_platform_check_waits_for_unload(self):
         port = self.entry_port()
         with patch.object(update.dbg, "peek", side_effect=[b"1.86-E00", b"\0\x01\xd0\0"]) as peek, \

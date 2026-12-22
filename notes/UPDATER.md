@@ -202,7 +202,8 @@ trip without writing.
 1.84 on it reads the installed platform (`0xFFFFB000`, 2,504 B) and requires
 a hash in `QUALIFIED_PLATFORMS`, each with a live entry receipt, plus the
 message-aware utility (`c82cb943…`). A new platform needs QUICK until its own
-`check-entry` passes and its hash is added.
+`check-entry --qualify` passes and its hash is added. That option admits an
+unlisted platform to the no-write cycle only; `write` still refuses it.
 
 ## Unknowns
 

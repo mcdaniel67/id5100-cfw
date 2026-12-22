@@ -34,6 +34,9 @@ QUALIFIED_PLATFORMS = {
     # 1.84-E00 (also 1.85-E00, 1.86-E00): check-entry and a remote write
     # (1.84 -> 1.85) passed live on 2026-12-14 with update-entry-184.bin.
     "495edbdf4ffa32f2ba9d4dd858ae5fdc6a207b7d74e8725ad21890e4b77ad846",
+    # Launcher builds 1.94-E00 to 1.96-E00: check-entry --qualify passed live
+    # on 2026-12-21 with the same utility.
+    "02521795e9f1848c75ae36c5f0f8fa99997d9c52a8dc29ed45f8013cef5ee707",
 }
 MESSAGE_AWARE_ENTRY = "c82cb943eb3f77d1b8f78a83cda879d7a124c2079d3a08968a5e78bf5f68cc31"
 LEGACY_TRIGGERS = (b"1.54-E00", b"1.55-E00", b"1.56-E00", b"1.57-E00", b"1.58-E00",
@@ -222,7 +225,7 @@ def close_update(identity, versions, send, receive):
     return True
 
 
-def enter_listener(port, utility, candidate_main=None, *, controller_version=None):
+def enter_listener(port, utility, candidate_main=None, *, controller_version=None, qualify=False):
     reply = port.request("P")
     if reply not in ("pNI7O3", "pNI7O4"):
         raise ValueError("remote entry requires the integrated debug platform")
@@ -239,7 +242,10 @@ def enter_listener(port, utility, candidate_main=None, *, controller_version=Non
         # the message-aware utility (it also refuses a pending phone message).
         port.layout = dict(port.layout, read=32, write=32)
         platform = hashlib.sha256(dbg.peek(port, PLATFORM_AT, PLATFORM_SIZE)).hexdigest()
-        if platform not in QUALIFIED_PLATFORMS:
+        if qualify and platform not in QUALIFIED_PLATFORMS:
+            # Only the no-write check-entry asks for this: it earns the receipt.
+            print(f"qualifying platform {platform}")
+        elif platform not in QUALIFIED_PLATFORMS:
             raise ValueError(f"remote entry is unqualified for {trigger!r}: installed platform "
                              f"{platform[:16]}... has no live entry receipt; use QUICK")
         if hashlib.sha256(binary).hexdigest() != MESSAGE_AWARE_ENTRY:
@@ -271,10 +277,10 @@ def enter_listener(port, utility, candidate_main=None, *, controller_version=Non
     return block
 
 
-def enter_and_return(utility, path, baud, *, from_head=None):
+def enter_and_return(utility, path, baud, *, from_head=None, qualify=False):
     port = dbg.Port(path, baud)
     try:
-        identity = enter_listener(port, utility, controller_version=from_head)
+        identity = enter_listener(port, utility, controller_version=from_head, qualify=qualify)
         versions = patcher.parse_identity_block(identity)
         close_update(identity, versions,
                      lambda data, wait: write_all(port.fd, data, wait),
@@ -430,6 +436,8 @@ def main():
     cycle.add_argument("--from-head", type=lambda value: value.encode("ascii"),
                        help="expected installed CONTROLLER version for the no-write cycle")
     cycle.add_argument("--baud", type=int, default=9600)
+    cycle.add_argument("--qualify", action="store_true",
+                       help="run the no-write cycle on a platform without a receipt")
     entry = commands.add_parser("enter", help="leave the radio in the app update listener for the vendor updater")
     entry.add_argument("utility", type=Path)
     entry.add_argument("--baud", type=int, default=9600)
@@ -446,7 +454,7 @@ def main():
             write_main(args.candidate, args.stock, args.port, args.enter_with, args.baud,
                        expected_sha256=args.expect_sha256, from_head=args.from_head)
         elif args.command == "check-entry":
-            enter_and_return(args.utility, args.port, args.baud, from_head=args.from_head)
+            enter_and_return(args.utility, args.port, args.baud, from_head=args.from_head, qualify=args.qualify)
         elif args.command == "enter":
             port = dbg.Port(args.port, args.baud)
             try:
