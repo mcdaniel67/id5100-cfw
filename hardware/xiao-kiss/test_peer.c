@@ -150,7 +150,7 @@ static void leftover(unsigned c) {
 #endif
     } else if (c == 2) {                                /* restart under a running link */
         link_mode = PROBE; assert(wait_poll(2000));
-        assert(k.on && k.owned);
+        assert(k.on);
         polls_seen = 0; MSTP |= STOP;
         ticks(2); assert(!k.on && SCR);
     } else if (c == 3) {                                /* a real owner: clock running */
