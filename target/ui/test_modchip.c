@@ -48,7 +48,7 @@ int main(void)
     assert(line_is(0, "Modchip                   "));
     assert(row_is(2, 1, "Remote control", "--"));
     assert(row_is(4, 0, "Link", "No module"));
-    assert(row_is(5, 0, "XIAO", "Not heard"));
+    assert(row_is(5, 0, "XIAO", "--"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_NONE);
 
     /* Linked at 153,600, identity known, nothing granted. */

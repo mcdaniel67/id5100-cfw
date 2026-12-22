@@ -12,6 +12,12 @@ struct coverage_sample {
     int16_t lat,lon; /* hundredths of a degree, local reception point */
     uint16_t peak;
 };
+#define INBOX_SIZE 2u
+struct inbox_message { uint32_t when; char from[10], id[6], text[68]; };
+struct inbox {
+    struct inbox_message message[INBOX_SIZE]; /* newest first */
+    uint8_t unread;                           /* bit n: message n */
+};
 struct drive_state {
     struct aprs_coordinate anchor,fix;
     uint32_t fix_at,anchor_at,course_at;
@@ -28,13 +34,16 @@ struct drive_state {
         uint16_t far_km10,busy,total,percent;
         char routes[3][27];
     } rx;
+    struct inbox inbox;   /* outside rx: a channel change keeps it */
 };
 _Static_assert(APRS_SETTINGS_ADDR+sizeof(struct aprs_settings)<=DRIVE_ADDR,"settings overlap");
 _Static_assert(DRIVE_ADDR+sizeof(struct drive_state)<=0x1cbc0u,"FCU overlap");
 #ifdef APRS_UI_HOST_TEST
 #define DRIVE ((struct drive_state *)(void *)(aprs_ui_test_ram+DRIVE_ADDR))
+#define MOTION ((struct aprs_motion *)(void *)(aprs_ui_test_ram+APRS_MOTION_ADDR))
 #else
 #define DRIVE ((struct drive_state *)DRIVE_ADDR)
+#define MOTION ((struct aprs_motion *)APRS_MOTION_ADDR)
 #endif
 
 static const struct { uint32_t hz; char name[13]; } memory_names[]={
@@ -57,6 +66,29 @@ static const char *memory_name(uint32_t hz)
     return hz && memory_names[lo].hz==hz?memory_names[lo].name:0;
 }
 
+/* Speed and course for SmartBeaconing. The 0.1 km steps drive_fix() uses for
+ * Track up are too coarse for a speed; this compares raw fixes. */
+static void motion_fix(const struct aprs_coordinate *fix,uint32_t now)
+{
+    struct aprs_motion *m=MOTION;
+    uint32_t age=now-m->base_at;
+    if (m->base_at && age<APRS_MOTION_WINDOW_MS) return;
+    if (m->base_at) {
+        const struct aprs_coordinate base={m->latitude,m->longitude};
+        unsigned course;
+        int knots=aprs_geo_speed(&base,fix,age,&course);
+        m->valid=knots>=0;
+        if (knots>=0) {
+            m->speed_knots=(uint16_t)knots;
+            m->course=(uint16_t)course;
+            m->at=now;
+        }
+    }
+    m->latitude=fix->latitude;
+    m->longitude=fix->longitude;
+    m->base_at=now?now:1u;
+}
+
 /* Derive travel direction from actual measured fixes, ignoring short
  * displacements. Never turn a stale or manual location into a heading. */
 static void drive_fix(uint32_t now)
@@ -68,8 +100,9 @@ static void drive_fix(uint32_t now)
     if ((uint32_t)(now-d->fix_at)>5000u) d->moving=d->anchored=0;
     d->fix_at=now;
     d->valid=(uint8_t)aprs_gps_snapshot(&input,rd8);
-    if (!d->valid) { d->anchored=d->moving=0; return; }
+    if (!d->valid) { d->anchored=d->moving=0; MOTION->valid=0; MOTION->base_at=0; return; }
     aprs_geo_from_fix(&input,&d->fix);
+    motion_fix(&d->fix,now);
     if (now-d->course_at>30000u) d->moving=0;
     if (d->anchored && now-d->anchor_at<90000u) {
         aprs_geo_range(&d->anchor,&d->fix,&range,&bearing);

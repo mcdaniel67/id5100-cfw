@@ -225,6 +225,15 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
         return adl_end(&b, seq);
     }
 
+    if (s->event == ADL_EVENT_MESSAGE) {
+        adl_text(&b, x0, 32, w, ADL_STYLE(ADL_FONT_LARGE, 1, 0), "Message");
+        adl_text(&b, x0, 55, w, ADL_STYLE(ADL_FONT_MEDIUM, 1, 0), s->heard_by);
+        adl_text(&b, x0 + 2u, 74, w - 4u, ADL_STYLE(12, 0, 0), s->warn_text);
+        adl_text(&b, x0, 90, w, ADL_STYLE(12, 1, 0), "MENU > APRS > Messages");
+        adl_rect(&b, ADL_XOR, x0, 30, w, 19);
+        return adl_end(&b, seq);
+    }
+
     if (s->warn) {
         adl_rect(&b, ADL_FILL, x0, top, w, 13);
         adl_text(&b, x0 + 2u, top + 2u, w - 4u, ADL_STYLE(12, 0, 1), s->warn_text);
@@ -257,7 +266,8 @@ int adl_home(const struct adl_side *s, uint8_t *record, unsigned seq)
         adl_text(&b, x0 + 2u, 56, w - 50u, ADL_STYLE(12, 0, 0),
                  s->rx_running ? "Listening" : "Waiting for RX");
     }
-    put(line, number(line, 0, s->heard), " heard");
+    i = put(line, number(line, 0, s->heard), " heard");
+    if (s->unread) put(line, number(line, put(line, i, "   "), s->unread), s->unread == 1u ? " message" : " messages");
     adl_text(&b, x0 + 2u, 81, w - 4u, ADL_STYLE(12, 0, 0), line);
     adl_text(&b, x0 + 2u, 93, w - 4u, ADL_STYLE(12, 0, 0), s->detail);
 

@@ -22,6 +22,7 @@ struct modchip_view {
     uint8_t info;                 /* ip and build came from the XIAO */
     uint8_t apps;                 /* enum modchip_apps */
     uint8_t messaging;            /* this build carries phone messaging */
+    uint8_t searching;            /* polling, and too soon to call it absent */
     uint32_t heard_s;             /* seconds since the XIAO last answered */
     uint32_t grant_s, msg_s;      /* seconds left, 0 = off */
     uint8_t ip[4];

@@ -25,6 +25,14 @@ static inline int aprs_mic_type(unsigned c)
  * Ambiguous Mic-E positions are refused, but keep course, speed and status. */
 int aprs_geo_report(const uint8_t *destination, const uint8_t *payload, unsigned length,
                     struct aprs_report *);
+/* Object (;) or item ()) report: its name, whether it is live, and the report.
+ * text/text_length then locate the comment. Returns 0 without a position. */
+int aprs_geo_object(const uint8_t *payload, unsigned length, char name[10], unsigned *live,
+                    struct aprs_report *);
+/* Ground speed in knots between two nearby fixes `ms` apart; *course 1..360.
+ * Returns -1 when the step is implausible. */
+int aprs_geo_speed(const struct aprs_coordinate *from, const struct aprs_coordinate *to,
+                   uint32_t ms, unsigned *course);
 void aprs_geo_offset(unsigned bearing, unsigned radius, int *x, int *y);
 int aprs_geo_position(const uint8_t *payload, unsigned length, struct aprs_coordinate *);
 void aprs_geo_from_fix(const struct aprs_input *, struct aprs_coordinate *);

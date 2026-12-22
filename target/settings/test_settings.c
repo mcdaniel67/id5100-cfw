@@ -36,11 +36,13 @@ static void codec(void)
     a.interval_s=3600;a.band=1;aprs_preferences_encode(data,&a,0xffffffffu);
     assert(aprs_preferences_decode(data,&b,&seq)&&seq==0xffffffffu&&aprs_preferences_equal(&a,&b));
     for(i=0;i<128;++i){data[i]^=1;assert(!aprs_preferences_decode(data,&b,&seq));data[i]^=1;}
-    b=a;b.interval_s=59;assert(!aprs_preferences_valid(&b));b=a;b.band=4;assert(!aprs_preferences_valid(&b));
+    b=a;b.interval_s=59;assert(!aprs_preferences_valid(&b));b=a;b.band=8;assert(!aprs_preferences_valid(&b));
     /* km rides in record byte 76; byte 73 keeps only the TX band older builds expect. */
     b=a;b.band=APRS_PREF_TX_B|APRS_PREF_KM;assert(aprs_preferences_valid(&b));aprs_preferences_encode(data,&b,7);
     assert(data[73]==1&&data[76]==1&&aprs_preferences_decode(data,&b,&seq)&&aprs_pref_km(&b)&&aprs_pref_band(&b));
     a.band=1;aprs_preferences_encode(data,&a,7);assert(data[76]==0&&aprs_preferences_decode(data,&b,&seq)&&!aprs_pref_km(&b));
+    b=a;b.band=APRS_PREF_SMART;aprs_preferences_encode(data,&b,7);assert(data[77]==1&&!data[73]&&!data[76]);
+    assert(aprs_preferences_decode(data,&b,&seq)&&aprs_pref_smart(&b)&&!aprs_pref_km(&b)&&!aprs_pref_band(&b));
     b=a;b.packet.source.ssid=16;assert(!aprs_preferences_valid(&b));b=a;b.packet.path_count=3;assert(!aprs_preferences_valid(&b));
     b=a;memcpy(b.packet.source.call,"N7TST",5);b.packet.source.call[5]=0;assert(aprs_preferences_valid(&b)&&aprs_config_configured(&b.packet));
     b=a;b.packet.no_fix_manual=1;assert(!aprs_preferences_valid(&b));b=a;b.packet.comment[24]='X';assert(!aprs_preferences_valid(&b));

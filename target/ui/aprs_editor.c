@@ -29,7 +29,7 @@ static char *field_text(struct aprs_preferences *p,unsigned f,unsigned *length)
 #define SAVE_LABEL "Apply RAM (no persistence)"
 #endif
 static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","Last Heard","Apply RAM only",SAVE_LABEL,"Cancel edits","Status details","Radar","APRS channel",
-    "Activity", "Weather", "Network", "Nearby repeaters", "Radar view"};
+    "Activity", "Weather", "Network", "Nearby repeaters", "Messages", "Radar view", "List order", "SmartBeacon"};
 static void value(char *b,unsigned f,const struct aprs_preferences *p)
 {
     unsigned n=0;b[0]=0;
@@ -45,6 +45,7 @@ static void value(char *b,unsigned f,const struct aprs_preferences *p)
     case 8:add(b,0,p->packet.path[1].call);break;
     case 9:num(b,0,p->packet.path[1].ssid);break;
     case 10:n=num(b,0,p->interval_s);add(b,n,"s");break;
+    case FIELD_SMART:add(b,0,aprs_pref_smart(p)?"On":"Off");break;
 
     default:break;
     }
@@ -113,7 +114,8 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
         if(s->selected==FIELD_SAVE)return EDITOR_SAVE;
         if(s->selected==FIELD_CANCEL){s->page=EDITOR_STATUS;s->selected=MAIN_AUTO;return EDITOR_REVERT;}
         if (s->selected==FIELD_ORIENTATION) return EDITOR_ORIENTATION;
-        if (s->selected >= FIELD_ACTIVITY && s->selected < FIELD_COUNT) {
+        if (s->selected==FIELD_ORDER) return EDITOR_ORDER;
+        if (s->selected >= FIELD_ACTIVITY && s->selected <= FIELD_MESSAGES) {
             s->page=(uint8_t)(EDITOR_ACTIVITY+s->selected-FIELD_ACTIVITY);
             s->item=0;
             s->items=1;
@@ -183,6 +185,7 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     case 7:p->packet.path[0].ssid=(uint8_t)wrap(p->packet.path[0].ssid,delta,16);break;
     case 9:p->packet.path[1].ssid=(uint8_t)wrap(p->packet.path[1].ssid,delta,16);break;
     case 10:{int v=(int)p->interval_s+delta*30;if(v<60)v=60;if(v>3600)v=3600;p->interval_s=(uint16_t)v;break;}
+    case FIELD_SMART:if(delta&1)p->band^=APRS_PREF_SMART;break;
 
     default:break;
     }
@@ -213,6 +216,8 @@ void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,u
             n=add(linebuf,0,start+i==s->selected?"> ":"  ");
             n=add(linebuf,n,fields[start+i]);value(v,start+i,p);
             if(start+i==FIELD_ORIENTATION)add(v,0,s->heading_up?"Track up":"North up");
+            if(start+i==FIELD_ORDER)add(v,0,s->nearest?"Nearest":"Newest");
+            if(start+i==FIELD_MESSAGES && s->unread)add(v,num(v,0,s->unread)," new");
             if(v[0]){while(n<14u)linebuf[n++]=' ';linebuf[n]=0;add(linebuf,n,v);}row(b,i+2,linebuf);
         }
         return;
@@ -290,6 +295,98 @@ unsigned aprs_last_hop(const uint8_t *frame,unsigned length,char digi[10])
     return used;
 }
 
+static int same_entry(const struct aprs_heard_entry *a, const struct aprs_heard_entry *b)
+{
+    unsigned n;
+    if(a->object!=b->object)return 0;
+    for(n=0;n<sizeof a->call;++n){
+        if(a->call[n]!=b->call[n])return 0;
+        if(!a->call[n])return 1;
+    }
+    return 1;
+}
+static void drop(struct aprs_heard *heard, unsigned i)
+{
+    for(;i+1u<heard->count;++i)heard->entries[i]=heard->entries[i+1u];
+    --heard->count;
+}
+uint32_t aprs_heard_position_age(const struct aprs_heard_entry *e, uint32_t now)
+{
+    return now-e->time_ms+((((e->time_ms>>16)-e->position_at)&127u)<<16);
+}
+/* Put entry at `front`, replacing its older record or the oldest one. */
+static int insert(struct aprs_heard *heard, struct aprs_heard_entry *entry, unsigned front)
+{
+    unsigned i;
+    int result=1;
+    for(i=0;i<heard->count;++i){
+        const struct aprs_heard_entry *old=&heard->entries[i];
+        if(!same_entry(old,entry))continue;
+        entry->packets=old->packets<APRS_HEARD_PACKETS_MAX?(old->packets+1u)&0x7fffu:APRS_HEARD_PACKETS_MAX;
+        /* A status or message must not erase where the station is. */
+        if(!entry->has_position && old->has_position &&
+           aprs_heard_position_age(old,entry->time_ms)<APRS_HEARD_POSITION_MS){
+            entry->has_position=1;
+            entry->position=old->position;
+            entry->position_at=old->position_at;
+            if(old->motion==255)entry->motion=255;
+        }
+        result=2;
+        break;
+    }
+    if(i==heard->count){
+        if(heard->count<APRS_HEARD_CAPACITY)++heard->count;
+        else --i;
+    }
+    for(;i>front;--i)heard->entries[i]=heard->entries[i-1u];
+    heard->entries[front]=*entry;
+    return result;
+}
+
+int aprs_heard_object(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)
+{
+    struct aprs_heard_entry entry={0};
+    struct aprs_report report;
+    unsigned i,n,live,objects=0,oldest=0,known=0;
+    char sender[10];
+    if(length<15u || !address(frame,7,sender))return 0;
+    for(i=13;i<length && !(frame[i]&1u);i+=7u){}
+    if(i+3u>=length || frame[i+1u]!=3u || frame[i+2u]!=0xf0u)return 0;
+    frame+=i+3u;
+    n=length-i-3u;
+    if(!aprs_geo_object(frame,n,entry.call,&live,&report))return 0;
+    entry.object=1;
+    for(i=0;i<heard->count;++i){
+        if(!heard->entries[i].object)continue;
+        ++objects;
+        oldest=i;
+        if(same_entry(&heard->entries[i],&entry)){
+            known=1;
+            if(!live){drop(heard,i);return 0;}
+        }
+    }
+    if(!live)return 0;
+    if(!known && objects>=APRS_HEARD_OBJECTS)drop(heard,oldest);
+    entry.time_ms=now;
+    entry.length=length&511u;
+    entry.packets=1;
+    entry.has_position=1;
+    entry.position=report.position;
+    entry.position_at=(now>>16)&127u;
+    entry.speed_knots=report.speed_knots&1023u;
+    if(report.weather)entry.motion=255;
+    else if(report.course && report.speed_knots)
+        entry.motion=(uint8_t)(report.course%360u/2u+1u);
+    /* "sender comment" */
+    for(i=0;sender[i];++i)entry.packet[i]=sender[i];
+    if(report.text_length)entry.packet[i++]=' ';
+    for(n=0;n<report.text_length && i<26u;++n){
+        unsigned c=frame[report.text+n];
+        entry.packet[i++]=(char)(c>=32u && c<=126u?c:'.');
+    }
+    return insert(heard,&entry,heard->count?1u:0u);
+}
+
 int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)
 {
     struct aprs_heard_entry entry = {0};
@@ -309,7 +406,7 @@ int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned leng
         entry.call[n]=(char)('0'+ssid%10u);
     }
     entry.time_ms=now;
-    entry.length=(uint16_t)length;
+    entry.length=length&511u;
     entry.packets=1;
     /* Preview APRS UI text after the final AX.25 address and PID. */
     for(i=13;i<length && !(frame[i]&1u);i+=7u){}
@@ -322,6 +419,7 @@ int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned leng
             unsigned end=length;
             entry.has_position=aprs_geo_report(frame,frame+i,length-i,&report)!=0;
             entry.position=report.position;
+            entry.position_at=(now>>16)&127u;
             entry.mic=report.mic&15u;
             entry.speed_knots=(report.speed_knots>1023u?1023u:report.speed_knots)&1023u;
             if(report.weather)entry.motion=255;
@@ -336,20 +434,7 @@ int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned leng
             entry.packet[at++]=(char)(c>=32u && c<=126u?c:'.');
         }
     }
-    for(i=0;i<heard->count;++i){
-        for(n=0;n<sizeof entry.call && heard->entries[i].call[n]==entry.call[n];++n){}
-        if(n==sizeof entry.call){
-            entry.packets=heard->entries[i].packets;
-            if(entry.packets<UINT16_MAX)++entry.packets;
-            break;
-        }
-    }
-    n=i<heard->count?2u:1u;
-    if(i==heard->count && heard->count<APRS_HEARD_CAPACITY)++heard->count;
-    if(i==APRS_HEARD_CAPACITY)--i;
-    for(;i>0;--i)heard->entries[i]=heard->entries[i-1];
-    heard->entries[0]=entry;
-    return (int)n;
+    return insert(heard,&entry,0);
 }
 
 static unsigned heard_age(char *line, unsigned at, uint32_t seconds)
@@ -400,7 +485,11 @@ void aprs_heard_render(struct aprs_editor *editor, const struct aprs_heard *hear
         n=add(line,num(line,n,range%10u),km?" km":" mi");
         if(bearing<360u){
             n=add(line,num(line,add(line,n,"  "),bearing)," T ");
-            add(line,n,compass[((bearing+22u)/45u)%8u]);
+            n=add(line,n,compass[((bearing+22u)/45u)%8u]);
+        }
+        if(((entry->time_ms>>16)&127u)!=entry->position_at){  /* later packets had none */
+            n=add(line,n,"  ");
+            add(line,heard_age(line,n,aprs_heard_position_age(entry,now)/1000u)," old");
         }
         row(page,3,line);
     }else row(page,3,entry->has_position?"GPS wait":"No packet position");
@@ -416,5 +505,5 @@ void aprs_heard_render(struct aprs_editor *editor, const struct aprs_heard *hear
         }
         row(page,5,line);
     }
-    row(page,6,mic_status[entry->mic]);
+    row(page,6,entry->object?"Object / item":mic_status[entry->mic]);
 }

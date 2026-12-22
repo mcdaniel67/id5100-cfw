@@ -37,8 +37,8 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
       switches without a launch). DLK1 recovers each one; app data is
       unaffected. Suspects: `try_tx` writes TDR5 before TIE, the order that
       lost TXI4 edges, or something in SCI4 start-up. Cause unproven.
-- [ ] MENU > Modchip with no peer yet: show that it is searching or that no
-      device has answered, rather than an empty device line.
+- [ ] MENU > Modchip with no peer now says Searching... for 15 s, then No
+      device found (host tests; check on hardware).
 - [ ] XIAO late and rebooting; simultaneous power-up from radio 12 V; warm
       restart; unload then a remote update; APRS regression pass (any TX only
       with owner authorization, dummy load).
@@ -116,6 +116,13 @@ toolkit on top of the same pieces.
 - [ ] [Radar and regional receive profiles](APRS-RADAR.md): both dials,
       detail and Back, tune mismatch and return to Bell 202. Measure samples,
       overruns and real 9600 CRCs with independent receive evidence.
+- [ ] Built and host-tested, not yet seen on a radio
+      ([APRS UI](APRS-UI.md#last-heard)): Mic-E position, speed and status
+      against an independent decoder; objects; kept positions; Nearest order;
+      a received message (card, unread count, page) direct and via a gateway.
+- [ ] SmartBeaconing disarmed: GPS motion estimate on a drive. Armed, with
+      separate TX authorization: dummy-load decode of the course/speed frame,
+      then cadence.
 - [ ] Stock AD0 coexistence, squelch and CRC-good reception on B.
 - [ ] Page drops to home on an automatic burst: confirm the stock pop with a
       UIV1/depth capture around one dummy-load Beacon Now. Deferred by owner.
@@ -139,11 +146,9 @@ Host tests and past RF success do not replace these device checks.
 
 1. Receive on band B (AN0, ADC unit 0) so B can be the data side; beacon on
    B while A has focus (dummy load; voice on A always wins).
-2. Beacon-heard matching, sort, then messages, ACK/retry, QSY. Mic-E, course
-   and speed decode in source and host tests; still compare received Mic-E
-   stations (position, speed, status) with an independent decoder on the bench.
-3. GPS speed, course and time for SmartBeaconing and stationary decay. An
-   on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
+2. Message ACK/retry and QSY. Receiving works in host tests; sending an ACK
+   needs its own authorization rules (compare [LINK](LINK.md#phone-messaging)).
+3. An on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
 4. APRS as a native section of the stock menu (MAIN list + descriptors, head
    labels).
 5. Rust head firmware on a spare (Cortex-M3), starting read-only and speaking

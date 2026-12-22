@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "aprs_editor.h"
 #include "../platform/plat.h"
 #include <assert.h>
@@ -62,9 +63,9 @@ static void test_heard(void)
     aprs_heard_add(&heard,frame,sizeof frame,3000);
     assert(heard.count==2 && heard.entries[0].time_ms==3000);
     assert(heard.entries[0].packets==2 && heard.entries[1].packets==1);
-    heard.entries[0].packets=UINT16_MAX;
+    heard.entries[0].packets=APRS_HEARD_PACKETS_MAX;
     aprs_heard_add(&heard,frame,sizeof frame,3000);
-    assert(heard.entries[0].packets==UINT16_MAX);
+    assert(heard.entries[0].packets==APRS_HEARD_PACKETS_MAX);
     for(i=0;i<APRS_HEARD_CAPACITY;++i){
         frame[7]=(uint8_t)(('C'+i)<<1);
         aprs_heard_add(&heard,frame,sizeof frame,4000u+i);
@@ -193,6 +194,86 @@ static void test_mic_e(void)
         free(q);
     }
 }
+static unsigned info_frame(uint8_t *f, const char *call, const char *info)
+{
+    unsigned n = ax25(f, "APRS", 0, 0, 0);
+    n += ax25(f+n, call, 0, 0, 1);
+    f[n++] = 3; f[n++] = 0xf0;
+    memcpy(f+n, info, strlen(info));
+    return n + (unsigned)strlen(info);
+}
+static void test_position_kept(void)
+{
+    struct aprs_heard heard = {0};
+    struct aprs_editor editor = {0};
+    struct aprs_coordinate here = {0, 0};
+    uint8_t f[128], page[PAGE_BYTES];
+    unsigned n = info_frame(f, "K7POS", "!0100.00N/00000.00E>090/042");
+    const uint32_t start = 0xffff0000u;  /* across the uint32 wrap */
+    uint32_t now = start;
+    aprs_heard_add(&heard, f, n, now);
+    n = info_frame(f, "K7POS", ">on my way");
+    now += 10000u; aprs_heard_add(&heard, f, n, now);
+    assert(heard.count == 1 && heard.entries[0].has_position && heard.entries[0].position.latitude == 60000);
+    assert(!heard.entries[0].speed_knots && !heard.entries[0].motion); /* motion is not carried */
+    /* Status packets every 20 s never refresh the position's age. */
+    while (now - start < 20u*60000u) { now += 20000u; aprs_heard_add(&heard, f, n, now); }
+    assert(heard.entries[0].has_position);
+    assert(aprs_heard_position_age(&heard.entries[0], now) / 60000u >= 18u &&
+           aprs_heard_position_age(&heard.entries[0], now) / 60000u <= 21u);
+    heard.detail = heard.entries[0];
+    aprs_heard_render(&editor, &heard, now, &here, 1, page);
+    assert(!memcmp(page+PAGE_HDR+PAGE_COLS*3, "111.2 km  0 T N  ", 17));
+    assert(memmem(page+PAGE_HDR+PAGE_COLS*3, PAGE_COLS, "m old", 5));
+    while (now - start < 32u*60000u) { now += 20000u; aprs_heard_add(&heard, f, n, now); }
+    assert(!heard.entries[0].has_position);
+    /* A long silence cannot alias the seven-bit stamp. */
+    n = info_frame(f, "K7POS", "!0100.00N/00000.00E>");
+    aprs_heard_add(&heard, f, n, now);
+    n = info_frame(f, "K7POS", ">back");
+    aprs_heard_add(&heard, f, n, now + (128u << 16));
+    assert(!heard.entries[0].has_position);
+}
+static void test_objects(void)
+{
+    struct aprs_heard heard = {0};
+    struct aprs_report r;
+    uint8_t f[128];
+    char name[10], text[64];
+    unsigned i, n, live;
+    static const char object[] = ";LEADER   *092345z4903.50N/07201.75W>088/036lead";
+    static const char item[] = ")AID #2!4903.50N/07201.75WA", killed[] = ")AID #2_4903.50N/07201.75WA";
+    assert(aprs_geo_object((const uint8_t *)object, sizeof object-1, name, &live, &r));
+    assert(!strcmp(name, "LEADER") && live && r.course == 88 && r.speed_knots == 36);
+    assert(r.position.latitude == 49*60000+3500 && r.text_length == 4 && !memcmp(object+r.text, "lead", 4));
+    for (i = 0; i < sizeof object; ++i) /* every truncation is refused or in bounds */
+        if (aprs_geo_object((const uint8_t *)object, i, name, &live, &r)) assert(r.text + r.text_length <= i);
+    assert(!aprs_geo_object((const uint8_t *)")AB!4903.50N/07201.75WA", 23, name, &live, &r));
+    n = info_frame(f, "K7ABC", object);
+    assert(aprs_heard_add(&heard, f, n, 1000) == 1 && aprs_heard_object(&heard, f, n, 1000) == 1);
+    /* The sender leads; the object follows with its own position and sender. */
+    assert(heard.count == 2 && !strcmp(heard.entries[0].call, "K7ABC") && !heard.entries[0].has_position);
+    assert(heard.entries[1].object && !strcmp(heard.entries[1].call, "LEADER") && heard.entries[1].has_position);
+    assert(!strcmp(heard.entries[1].packet, "K7ABC lead") && heard.entries[1].motion == 45);
+    assert(aprs_heard_add(&heard, f, n, 2000) == 2 && aprs_heard_object(&heard, f, n, 2000) == 2);
+    assert(heard.count == 2 && heard.entries[1].packets == 2);
+    n = info_frame(f, "K7ABC", item);
+    aprs_heard_add(&heard, f, n, 3000); assert(aprs_heard_object(&heard, f, n, 3000) == 1 && heard.count == 3);
+    n = info_frame(f, "K7ABC", killed);
+    aprs_heard_add(&heard, f, n, 4000); assert(!aprs_heard_object(&heard, f, n, 4000) && heard.count == 2);
+    /* A station and an object may share a name. */
+    n = info_frame(f, "LEADER", ">x");
+    aprs_heard_add(&heard, f, n, 4000); assert(heard.count == 3 && !heard.entries[0].object);
+    /* Objects replace objects past the cap, never stations. */
+    for (i = 0; i < 9u; ++i) {
+        snprintf(text, sizeof text, ";OBJ%u     *092345z4903.50N/07201.75W>", i);
+        n = info_frame(f, "K7ABC", text);
+        aprs_heard_add(&heard, f, n, 5000+i); aprs_heard_object(&heard, f, n, 5000+i);
+    }
+    assert(heard.count == 6);
+    for (i = 0, n = 0; i < heard.count; ++i) n += heard.entries[i].object;
+    assert(n == APRS_HEARD_OBJECTS && !strcmp(heard.entries[1].call, "OBJ8"));
+}
 static void test_extensions(void)
 {
     static const uint8_t moving[] = "!4903.50N/07201.75W>088/036", stopped[] = "!4903.50N/07201.75W>000/000";
@@ -213,7 +294,7 @@ int main(void)
 {
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
-    unsigned i;test_station_range();test_heard();test_own();test_mic_e();test_extensions();aprs_editor_init(&s);aprs_preferences_default(&p);
+    unsigned i;test_station_range();test_heard();test_own();test_mic_e();test_extensions();test_position_kept();test_objects();aprs_editor_init(&s);aprs_preferences_default(&p);
     /* Main page: Auto and Beacon buttons, then two stations. */
     s.heard_count=2;assert(s.selected==MAIN_AUTO);
     assert(aprs_editor_key(&s,EDITOR_QUICK,&p)==EDITOR_NONE); /* nothing shown yet: inert */

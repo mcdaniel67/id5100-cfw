@@ -37,18 +37,19 @@ static unsigned compressed_minutes(unsigned value, unsigned divisor)
     return value / divisor * 60000u + hundredths * 10u;
 }
 
-int aprs_geo_position(const uint8_t *p, unsigned n, struct aprs_coordinate *out)
+/* Offset of the coordinates for a plain position report, 0 for other types. */
+static unsigned position_offset(const uint8_t *p, unsigned n)
 {
-    unsigned offset, i, y = 0, x = 0, lat, lon;
+    unsigned offset;
     if (!n) return 0;
-    switch (p[0]) {
-    case '!': case '=': offset = 1; break;
-    case '/': case '@': offset = 8; break;
-    default: return 0;
-    }
-    if (n <= offset) return 0;
-    p += offset;
-    n -= offset;
+    offset = p[0] == '!' || p[0] == '=' ? 1u : p[0] == '/' || p[0] == '@' ? 8u : 0u;
+    return n > offset ? offset : 0u;
+}
+
+static int coordinates(const uint8_t *p, unsigned n, struct aprs_coordinate *out)
+{
+    unsigned i, y = 0, x = 0, lat, lon;
+    if (!n) return 0;
     /* Uncompressed starts with DDMM.mm; compressed starts with a table ID. */
     if (p[0] >= '0' && p[0] <= '9') {
         if (n < 19 || !table_id(p[8]) || p[18] < '!' || p[18] > '~') return 0;
@@ -67,6 +68,12 @@ int aprs_geo_position(const uint8_t *p, unsigned n, struct aprs_coordinate *out)
     out->latitude = 5400000 - (int32_t)lat;
     out->longitude = (int32_t)lon - 10800000;
     return 1;
+}
+
+int aprs_geo_position(const uint8_t *p, unsigned n, struct aprs_coordinate *out)
+{
+    unsigned offset = position_offset(p, n);
+    return offset && coordinates(p + offset, n - offset, out);
 }
 
 /* APRS 1.01 chapter 10. Latitude, the message bits and the hemisphere flags
@@ -146,6 +153,7 @@ static int three(const uint8_t *s)
     return (s[0] - '0') * 100 + (s[1] - '0') * 10 + s[2] - '0';
 }
 
+static int body(const uint8_t *, unsigned, struct aprs_report *);
 int aprs_geo_report(const uint8_t *destination, const uint8_t *p, unsigned n, struct aprs_report *r)
 {
     unsigned i;
@@ -155,11 +163,49 @@ int aprs_geo_report(const uint8_t *destination, const uint8_t *p, unsigned n, st
         mic_e(destination, p, n, r);
         return r->has_position;
     }
-    if (!aprs_geo_position(p, n, &r->position)) return 0;
+    i = position_offset(p, n);
+    return i && body(p + i, n - i, r);
+}
+
+int aprs_geo_object(const uint8_t *p, unsigned n, char name[10], unsigned *live, struct aprs_report *r)
+{
+    unsigned i, end, at, size;
+    for (i = 0; i < sizeof *r; ++i) ((uint8_t *)r)[i] = 0;
+    if (n < 5u) return 0;
+    if (p[0] == ';') {
+        if (n < 18u || (p[10] != '*' && p[10] != '_')) return 0;
+        end = 10u;
+        at = 18u;                   /* flag and a seven-byte timestamp */
+    } else if (p[0] == ')') {
+        for (end = 1; end < n && end <= 10u && p[end] != '!' && p[end] != '_'; ++end) {}
+        if (end < 4u || end > 10u || end >= n) return 0;
+        at = end + 1u;
+    } else return 0;
+    *live = p[end] != '_';
+    while (end > 1u && p[end-1] == ' ') --end;
+    if (end == 1u) return 0;
+    for (i = 1; i < end; ++i) {
+        if (p[i] < ' ' || p[i] > '~') return 0;
+        name[i-1] = (char)p[i];
+    }
+    for (--i; i < 10u; ++i) name[i] = 0;
+    if (n <= at || !body(p + at, n - at, r)) return 0;
+    size = at + (p[at] >= '0' && p[at] <= '9' ? 19u : 13u);
+    if (r->weather) size = n;       /* readings, not a comment */
+    else if (size + 7u <= n && p[size] >= '0' && p[size] <= '9' && p[size+3] == '/') size += 7u;
+    while (size < n && p[size] == ' ') ++size;
+    if (size > 255u) size = n = 255u;
+    r->text = (uint8_t)size;
+    r->text_length = (uint8_t)(n - size > 255u ? 255u : n - size);
+    return 1;
+}
+
+/* Coordinates, symbol and the course/speed that follows them. */
+static int body(const uint8_t *p, unsigned n, struct aprs_report *r)
+{
+    unsigned i;
+    if (!coordinates(p, n, &r->position)) return 0;
     r->has_position = 1;
-    i = p[0] == '!' || p[0] == '=' ? 1u : 8u;
-    p += i;
-    n -= i;
     if (p[0] >= '0' && p[0] <= '9') {
         r->weather = p[18] == '_';
         if (!r->weather && n >= 26u && p[22] == '/') {
@@ -301,4 +347,28 @@ void aprs_geo_offset(unsigned bearing, unsigned radius, int *x, int *y)
     sine_cosine(angle * 1000000, &s, &c);
     *x = (s * (int)radius + (1 << 23)) >> 24;
     *y = (-c * (int)radius + (1 << 23)) >> 24;
+}
+
+int aprs_geo_speed(const struct aprs_coordinate *from, const struct aprs_coordinate *to,
+                   uint32_t ms, unsigned *course)
+{
+    int32_t north = to->latitude - from->latitude, east = to->longitude - from->longitude;
+    int32_t sine, cosine, angle;
+    uint32_t distance;
+    *course = 360u;
+    if (east > 10800000) east -= 21600000;
+    if (east < -10800000) east += 21600000;
+    /* One unit is a thousandth of a nautical mile of latitude. */
+    if (ms < 1000u || ms > 60000u || north > 20000 || north < -20000 ||
+        east > 100000 || east < -100000) return -1;
+    sine_cosine(to->latitude * 50 / 3, &sine, &cosine);
+    east = product(east * 64, cosine) / 64;
+    distance = root((uint64_t)((uint32_t)(north * north)) + multiply_unsigned(magnitude(east), magnitude(east)));
+    if (!distance) return 0;
+    angle = heading(east * 4096 / 16, north * 4096 / 16);
+    if (angle < 0) angle += 360000000;
+    angle = (angle + 500000) / 1000000;
+    *course = angle ? (unsigned)angle : 360u;
+    distance = (distance * 3600u + ms / 2u) / ms;
+    return distance > 600u ? -1 : (int)distance;
 }

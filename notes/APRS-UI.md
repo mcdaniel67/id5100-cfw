@@ -141,7 +141,7 @@ source refreshes its entry and the oldest is evicted. OK opens details:
 age, packet length, count, AX.25 payload preview, and great-circle distance
 (miles or km) with true bearing and compass direction when both positions are known.
 Unambiguous compressed and uncompressed positions are parsed, including
-timestamped reports, and so are Mic-E reports. Objects and ambiguous positions
+timestamped reports, and so are Mic-E reports. Ambiguous positions
 show no range. Details also show speed and course (true, in two-degree steps)
 from Mic-E, a `ccc/sss` extension or compressed `csT` bytes, and the Mic-E
 status (En route, EMERGENCY and so on) on the last row. Speed uses km/h or mph
@@ -151,6 +151,45 @@ selected station's speed. `aprs_geo_report()` decodes all of it; host tests use
 the APRS 1.01 examples, and no received Mic-E frame has been checked on a radio.
 History is RAM-only and clears at reboot. Ages start when MAIN consumes the
 CRC-good RX ring. Range and bearing still need a hardware check.
+
+A status or message from a listed station no longer erases its position: the
+last one stays for 30 minutes and details mark it (`12m old`). Radar ages
+stations by position, not by last packet. Objects and items (`;` and `)`) get
+their own entry behind the station that sent them, named by the object, with
+`sender comment` as the preview. At most four are kept and they never evict a
+station; a killed object is removed. Third-party wrapped objects are ignored.
+
+MENU > APRS > List order switches between Newest and Nearest (RAM only, like
+Radar view). Stations without a position follow the rest. The highlight stays
+on its station when traffic reorders the list, and OK opens the station that
+was drawn.
+
+## Messages (receive only)
+
+Messages to our base callsign, any SSID, are kept in RAM: the newest two, with
+sender, age and the full 67 characters, under MENU > APRS > Messages. Gateway
+traffic inside one third-party header counts, with the original sender. Acks,
+rejects and `?` queries are not shown. Home shows a card for 8 seconds and then
+an unread count. **No ack is sent**, so a sender may retry; repeats only refresh
+the time. They need a configured callsign. Code: `target/ui/message_data.h`.
+
+## SmartBeaconing
+
+MENU > APRS > SmartBeacon, off by default and saved with the station settings.
+It moves the next slot of an armed Auto and nothing else: it cannot arm, and
+every slot still passes the frequency, GPS, voice and clear-channel gates.
+
+| Motion (measured GPS, 8 s window) | Next beacon after the last |
+|---|---|
+| Stopped (under 4 knots) | 30 min, or the saved interval if longer |
+| Moving | 90 s x 52 / knots, no slower than the saved interval |
+| 52 knots (60 mph) or faster | 90 s, or the saved interval if shorter |
+| Turn of 28 + 226/knots degrees since the last beacon | At once, 30 s minimum |
+| No estimate for 20 s | The saved interval |
+
+While moving, the beacon also carries `course/speed` after the symbol. Motion
+comes from committed fixes (`target/aprs_motion.h`), not a GPS speed field.
+Host tests cover the schedule and frame; no such beacon has been transmitted.
 
 ## RMU1 module ABI
 
@@ -179,9 +218,8 @@ notifications, and a data-band frequency/PTT lock. Kenwood adds USB/Bluetooth
 KISS. Implemented here: one pending current-position beacon with busy
 deferral, named wait reasons, Beacon Now separate from AUTO, persistent
 station settings and Last Heard. Remaining items are in the
-[roadmap](ROADMAP.md): independent data-band operation, SmartBeaconing (needs
-speed/course/time from GPS), own-packet-heard feedback, then messages with
-ACK/retry, QSY and KISS.
+[roadmap](ROADMAP.md): independent data-band operation, message ACK/retry, QSY
+and KISS.
 
 ## APRS side
 

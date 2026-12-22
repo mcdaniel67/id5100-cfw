@@ -30,6 +30,7 @@
 #include "beacon_status.h"
 #include "service/runner.h"
 #include "aprs_gps.h"
+#include "aprs_motion.h"
 #include "aprs_channel.h"
 #include "settings/runtime.h"
 #ifdef LINK_MSG
@@ -66,6 +67,7 @@ extern const uint8_t status_blob_start[], status_blob_end[];
 
 static uint32_t operating_hz(void);
 static int channel_busy(void);
+static uint32_t run_now;
 
 #ifdef BEACON_HOST_TEST
 extern unsigned char beacon_test_ram[];
@@ -76,6 +78,7 @@ static uint16_t rd16(uint32_t a) { return *(uint16_t *)(beacon_test_ram + a); }
 static uint32_t rd32(uint32_t a) { return *(uint32_t *)(beacon_test_ram + a); }
 static void wr8(uint32_t a, uint8_t v) { beacon_test_ram[a] = v; }
 #define RUN ((volatile struct beacon_status *)(beacon_test_ram + RUN_POOL))
+#define MOTION ((volatile struct aprs_motion *)(beacon_test_ram + APRS_MOTION_ADDR))
 #define SLOT ((volatile struct aprs_packet_slot *)(beacon_test_ram + APRS_SLOT_ADDR))
 #define RUN_PACKET ((struct aprs_packet *)(beacon_test_ram + RUN_SCRATCH))
 #define APRS_STATE_ ((volatile struct aprs_state *)(beacon_test_ram + BEACON_RUN_STATE_ADDR))
@@ -104,6 +107,7 @@ static uint32_t rd32(uint32_t a) { return *(volatile uint32_t *)a; }
 static void wr8(uint32_t a, uint8_t v) __attribute__((noipa));
 static void wr8(uint32_t a, uint8_t v) { *(volatile uint8_t *)a = v; }
 #define RUN ((volatile struct beacon_status *)RUN_POOL)
+#define MOTION ((volatile struct aprs_motion *)APRS_MOTION_ADDR)
 #define SLOT ((volatile struct aprs_packet_slot *)APRS_SLOT_ADDR)
 #define RUN_PACKET ((struct aprs_packet *)RUN_SCRATCH)
 #define APRS_STATE_ ((volatile struct aprs_state *)APRS_STATE_ADDRESS)
@@ -201,6 +205,54 @@ static int snapshot(struct aprs_input *in)
 {
     return aprs_gps_snapshot(in, rd8);
 }
+/* SmartBeaconing (MENU > APRS, off by default). The saved interval is the
+ * slowest rate while moving. Stopped decays to 30 minutes, 60 mph and faster
+ * beacons every 90 s, and speeds between scale with distance. A turn beacons
+ * at once, no sooner than 30 s after the last transmission. */
+#define SMART_STOPPED_MS 1800000u
+#define SMART_FAST_MS 90000u
+#define SMART_FAST_KNOTS 52u
+#define SMART_TURN_MS 30000u
+#define SMART_TURN_DEG 28u
+#define SMART_TURN_SLOPE 226u   /* extra degrees = slope / knots */
+static int smart_moving(uint32_t now)
+{
+    return aprs_pref_smart(aprs_settings_active()) && MOTION->valid == 1u &&
+        (uint32_t)(now - MOTION->at) < APRS_MOTION_FRESH_MS && MOTION->speed_knots >= APRS_MOTION_SLOW;
+}
+static uint32_t beacon_interval(uint32_t now)
+{
+    uint32_t fixed = (uint32_t)aprs_settings_active()->interval_s * 1000u, scaled;
+    unsigned knots;
+    /* Without a fresh estimate nothing is known about motion: fixed rate. */
+    if (!aprs_pref_smart(aprs_settings_active()) || MOTION->valid != 1u ||
+        (uint32_t)(now - MOTION->at) >= APRS_MOTION_FRESH_MS) return fixed;
+    if (!smart_moving(now)) return fixed > SMART_STOPPED_MS ? fixed : SMART_STOPPED_MS;
+    knots = MOTION->speed_knots;
+    scaled = knots >= SMART_FAST_KNOTS ? SMART_FAST_MS : SMART_FAST_MS * SMART_FAST_KNOTS / knots;
+    return scaled < fixed ? scaled : fixed;
+}
+static int smart_turn(uint32_t now)
+{
+    unsigned turn, course = MOTION->course, last = MOTION->tx_course;
+    if (!smart_moving(now) || last == APRS_NO_COURSE || last > 360u || course > 360u) return 0;
+    turn = course > last ? course - last : last - course;
+    if (turn > 180u) turn = 360u - turn;
+    return turn >= SMART_TURN_DEG + SMART_TURN_SLOPE / MOTION->speed_knots;
+}
+/* Move the next slot as speed changes. Only a slot that follows a completed
+ * transmission of this arming moves; one that is due, retrying or pending is
+ * left alone, so every gate and the clear-channel wait still apply. */
+static void smart_schedule(uint32_t now)
+{
+    volatile struct beacon_status *r = RUN;
+    uint32_t last = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
+    if (!r->armed || !aprs_pref_smart(aprs_settings_active()) || !r->frames ||
+        r->phase != BEACON_PHASE_IDLE || (int32_t)(last - r->armed) < 0 ||
+        (r->flags & (BEACON_PENDING | BEACON_MANUAL | BEACON_MESSAGE)) ||
+        (int32_t)(r->next_slot - now) <= 1000) return;
+    r->next_slot = smart_turn(now) && (uint32_t)(now - last) >= SMART_TURN_MS ? now : last + r->interval;
+}
 /* Build one frame from a measured fix and publish it as the staged slot. A
  * manual or absent fix builds nothing: this build never sends NOFIX. */
 static int publish_measured(void)
@@ -215,7 +267,9 @@ static int publish_measured(void)
     if (aprs_position_verdict(&in, 0u, &manual) != APRS_ALLOWED || manual)
         return 0;
     cfg=aprs_settings_active()->packet;
-    if (!aprs_packet_build(&in, &cfg, p) || p->verdict != APRS_ALLOWED ||
+    i = smart_moving(run_now);
+    if (!aprs_packet_build_moving(&in, &cfg, i ? MOTION->course : 0u, i ? MOTION->speed_knots : 0u, p) ||
+        p->verdict != APRS_ALLOWED ||
         p->manual || p->frame_len < 18u || p->symbol_count == 0u)
         return 0;
     SLOT->magic = 0;
@@ -446,7 +500,7 @@ static int publish_next(void) { return publish_measured(); }
 #define RUN_RETRY_COOLDOWN 60000u
 #define RUN_RETRY_WINDOW 3600000u
 #define RUN_RETRY_MAX 3u
-static uint32_t run_now, retry_since, retry_window;
+static uint32_t retry_since, retry_window;
 static uint8_t retry_armed, retry_count;
 static int tx_path_idle(void)
 {
@@ -630,7 +684,8 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
         r->flags &= (uint16_t)~(BEACON_PENDING | BEACON_CLEAR | BEACON_READY | BEACON_MANUAL | BEACON_MESSAGE);
         r->reserved = WAIT_NONE;
     }
-    r->interval=(uint32_t)aprs_settings_active()->interval_s*1000u;
+    r->interval=beacon_interval(pass);
+    smart_schedule(pass);
     if (!r->armed && !(r->flags & (BEACON_MANUAL | BEACON_MESSAGE)) && r->phase == BEACON_PHASE_IDLE) return;
 
     if (r->phase >= BEACON_PHASE_REQUEST && r->phase <= BEACON_PHASE_STREAM) {
@@ -760,6 +815,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
             } else {
                 r->next_slot = pass + r->interval;
                 ((volatile struct beacon_status_timed *)r)->last_tx_ms = pass;
+                MOTION->tx_course = smart_moving(pass) ? MOTION->course : APRS_NO_COURSE;
             }
         }
         else if ((uint32_t)(pass - r->started) > RUN_BURST_TIMEOUT) run_fault(BEACON_FAULT_DEADLINE);

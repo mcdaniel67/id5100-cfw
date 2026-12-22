@@ -193,6 +193,42 @@ static void nearby_page(uint8_t *buf)
     put_line(buf,0,&l);
 }
 
+static void messages_page(uint8_t *buf,uint32_t now)
+{
+    struct radio_line l={0};
+    const struct inbox *box=&DRIVE->inbox;
+    unsigned pick,at,k;
+    EDITOR->items=box->message[1].from[0]?2:1;
+    if (!box->message[0].from[0]) {
+        aprs_editor_row(buf,0,"MESSAGES");
+        aprs_editor_row(buf,2,aprs_config_configured(&aprs_settings_active()->packet)?
+                        "None received":"Configure station first");
+        return;
+    }
+    pick=EDITOR->item%EDITOR->items;
+    const struct inbox_message *m=&box->message[pick];
+    append(&l,m->from); append(&l,"  "); elapsed(&l,(now-m->when)/1000); append(&l," ago");
+    if (EDITOR->items>1) { append(&l,"  "); number_field(&l,pick+1,1); append(&l,"/2"); }
+    put_line(buf,0,&l);
+    for (at=0,k=2;k<5 && m->text[at];++k) {
+        /* Break at a space where the rest does not fit. */
+        unsigned n=0,cut;
+        while (n<26 && m->text[at+n]) ++n;
+        cut=n;
+        if (m->text[at+n] && k<4) {
+            while (cut && m->text[at+cut]!=' ') --cut;
+            if (!cut || n-cut>8) cut=n;
+        }
+        for (n=0;n<cut;++n) l.text[n]=m->text[at+n];
+        l.text[cut]=0;
+        put_line(buf,k,&l);
+        at+=cut;
+        if (m->text[at]==' ') ++at;
+    }
+    aprs_editor_row(buf,6,EDITOR->items>1?"No ack sent   Dial: other":"No ack sent");
+    DRIVE->inbox.unread&=(uint8_t)~(1u<<pick);
+}
+
 #ifdef APRS_HEAD_PANEL
 static void radio_panel(void);
 #endif
@@ -305,6 +341,7 @@ static void radio_rows(uint8_t *buf)
         put_line(buf,6,&l);
         break;
     case EDITOR_NEARBY: nearby_page(buf); break;
+    case EDITOR_MESSAGES: messages_page(buf,now); break;
     }
 }
 

@@ -386,6 +386,9 @@ static void test_channel_dial(void)
     ++aprs_ui_test_ram[0x12049]; aprs_ui_tick(); assert(!tune_calls);
 }
 
+static unsigned ring_written;
+static void ring_put(const uint8_t *frame, unsigned size);
+static unsigned frame(uint8_t *out, const char *src, unsigned ssid, int digi);
 static void test_monitor(void)
 {
     uint8_t *page = aprs_ui_test_ram + 0xd1c;
@@ -432,6 +435,41 @@ static void test_monitor(void)
     memmove(&HEARD->entries[1], &HEARD->entries[0], 2 * sizeof HEARD->entries[0]); HEARD->count = 3;
     strcpy(HEARD->entries[0].call, "W7NEW"); aprs_ui_page(page);
     assert(EDITOR->selected == MAIN_STATIONS + 1 && page_row(3, "> K7ABC-9"));
+    /* Traffic from the receiver updates the count first; the highlight still holds,
+     * also when the highlighted station itself moves to the top. */
+    {
+        uint8_t f[AFSK_MAX_FRAME]; unsigned n = frame(f, "W7RING", 0, 0);
+        ring_written = 0; HEARD->read_index = 0;
+        ring_put(f, n); aprs_ui_tick(); aprs_ui_page(page);
+        assert(EDITOR->selected == MAIN_STATIONS + 2 && page_row(4, "> K7ABC-9"));
+        n = frame(f, "K7ABC", 9, 0); ring_put(f, n); aprs_ui_tick(); aprs_ui_page(page);
+        assert(EDITOR->selected == MAIN_STATIONS && page_row(2, "> K7ABC-9"));
+        /* A press between arrival and repaint opens the station that was drawn. */
+        n = frame(f, "W7LATE", 0, 0); ring_put(f, n); aprs_ui_tick();
+        key(0x1d, 4); assert(!aprs_ui_action(0x21) && !strcmp(HEARD->detail.call, "K7ABC-9")); release();
+        key(0x1d, 8); assert(!aprs_ui_action(0x21)); release();
+        aprs_ui_page(page);
+    }
+    /* Nearest first: positions sort by range, the rest follow newest first. */
+    aprs_ui_test_ram[0x13909] = 1; aprs_ui_test_ram[0x14d00] = 0x20;
+    memcpy(aprs_ui_test_ram + 0x14d0f, "45300000N120300000W", 19);
+    HEARD->count = 4;
+    for (unsigned i = 0; i < 4; ++i) {
+        HEARD->entries[i].has_position = i != 1; HEARD->entries[i].object = 0;
+        HEARD->entries[i].call[0] = (char)('A' + i); HEARD->entries[i].call[1] = 0;
+        HEARD->entries[i].position.latitude = 45*60000+30000 + (int)(5-i)*6000;
+        HEARD->entries[i].position.longitude = -(120*60000+30000);
+    }
+    EDITOR->selected = MAIN_STATIONS + 1; LIST->call[0] = 0;
+    aprs_ui_page(page); assert(page_row(2, "  A") && page_row(3, "> B") && page_row(5, "  D"));
+    editor_action(EDITOR_ORDER); aprs_ui_page(page);
+    assert(page_row(2, "  D") && page_row(3, "  C") && page_row(4, "  A") && page_row(5, "> B"));
+    ++aprs_ui_test_ram[0x1204a]; aprs_ui_tick(); --aprs_ui_test_ram[0x1204a]; aprs_ui_tick();
+    EDITOR->selected = MAIN_STATIONS; key(0x1d, 4); /* moved since the paint: the row decides */
+    assert(!aprs_ui_action(0x21) && !strcmp(HEARD->detail.call, "D")); release();
+    key(0x1d, 8); assert(!aprs_ui_action(0x21)); release();
+    aprs_ui_test_ram[0x14d00] = 0; aprs_ui_page(page); assert(page_row(2, "  A") || page_row(2, "> A"));
+    editor_action(EDITOR_ORDER);
     /* Settings carries Status details now. */
     key(0x1d, 1); assert(!aprs_ui_action(0x21) && EDITOR->page == EDITOR_SETTINGS); release();
     EDITOR->selected = FIELD_STATUS; aprs_ui_page(page);
@@ -558,10 +596,20 @@ static void test_radio_pages(void)
     aprs_ui_test_ram[0x14d00]=0; aprs_ui_page(page); assert(page_row(2,"Waiting for GPS"));
     aprs_ui_test_ram[0x14d00]=0x20;
     press(8); assert(EDITOR->selected==FIELD_NEARBY);
+    press(7); assert(EDITOR->selected==FIELD_MESSAGES);
+    aprs_ui_page(page); assert(page_row(4,"> Messages                "));
+    press(4); aprs_ui_page(page); assert(page_row(0,"MESSAGES") && page_row(2,"None received"));
+    press(8); assert(EDITOR->selected==FIELD_MESSAGES);
     press(7); assert(EDITOR->selected==FIELD_ORIENTATION);
-    aprs_ui_page(page); assert(page_row(4,"> Radar view  North up"));
+    aprs_ui_page(page); assert(page_row(5,"> Radar view  North up"));
     press(4); aprs_ui_page(page);
-    assert(DRIVE->heading_up && page_row(4,"> Radar view  Track up"));
+    assert(DRIVE->heading_up && page_row(5,"> Radar view  Track up"));
+    press(7); aprs_ui_page(page); assert(page_row(6,"> List order  Newest"));
+    press(4); aprs_ui_page(page); assert(LIST->nearest && page_row(6,"> List order  Nearest"));
+    press(4); press(7); aprs_ui_page(page); assert(page_row(2,"> SmartBeacon Off"));
+    press(4); assert(EDITOR->page==EDITOR_VALUE); press(7);
+    assert(aprs_pref_smart(&aprs_settings_state()->draft) && !aprs_pref_smart(aprs_settings_active()));
+    press(8); assert(!aprs_pref_smart(&aprs_settings_state()->draft)); /* BACK cancels */
     press(7); assert(EDITOR->selected==0);
     drive_fix(79000); drive_fix(82000);
     memcpy(aprs_ui_test_ram+0x14d0f,"45301600N",9);
@@ -607,6 +655,82 @@ static void test_radio_pages(void)
     memset(&dashboard_in,0,sizeof dashboard_in);
 }
 
+static unsigned text_frame(uint8_t *f,const char *src,const char *info)
+{
+    unsigned n=frame(f,src,0,0)-6;
+    memcpy(f+n,info,strlen(info));
+    return n+(unsigned)strlen(info);
+}
+static void test_messages(void)
+{
+    uint8_t *page=aprs_ui_test_ram+0xd1c, f[AFSK_MAX_FRAME];
+    const unsigned now=BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms);
+    static const char *const ignored[]={
+        ":K7OTHER  :not ours{1", ":N7TST-7  :ack12", ":N7TST-7  :rejA1", ":N7TST-7  :?APRSP",
+        ":N7TSTX   :longer call", ":N7TST-7  :", ":N7TST", "}K7FAR>APRS,TCPIP*", "}", "}>:", ":N7TST-7  :{12",
+    };
+    struct message_view m;
+    static const struct aprs_call own={"N7TST",7};
+    reset(); open_view();
+    strcpy(aprs_settings_state()->active.packet.source.call,"N7TST");
+    aprs_settings_state()->active.packet.source.ssid=7;
+    aprs_settings_state()->draft=aprs_settings_state()->active;
+    ring_written=0; w32(now,100000);
+    for (unsigned i=0;i<sizeof ignored/sizeof ignored[0];++i) {
+        ring_put(f,text_frame(f,"K7ABC",ignored[i])); aprs_ui_tick();
+        assert(!DRIVE->inbox.message[0].from[0]);
+    }
+    ring_put(f,text_frame(f,"K7ABC",":N7TST-7  :Meet at the Snoqualmie rest area, use 146.520 when you get there{42")); aprs_ui_tick();
+    assert(messages_unread()==1 && !strcmp(DRIVE->inbox.message[0].id,"42"));
+    assert(side_state.event==ADL_EVENT_MESSAGE && side_state.event_until==100000+SIDE_MESSAGE_MS);
+    /* A new station does not cut the card short; a retry is not a new message. */
+    ring_put(f,text_frame(f,"K7NEW",">hi")); aprs_ui_tick(); assert(side_state.event==ADL_EVENT_MESSAGE);
+    w32(now,130000);
+    ring_put(f,text_frame(f,"K7ABC",":N7TST-7  :Meet at the Snoqualmie rest area, use 146.520 when you get there{42")); aprs_ui_tick();
+    assert(messages_unread()==1 && DRIVE->inbox.message[0].when==130000 && !DRIVE->inbox.message[1].from[0]);
+    /* From the internet, inside a third-party header; the sender is the author. */
+    ring_put(f,text_frame(f,"W7GATE","}K7FAR-12>APRS,TCPIP,W7GATE*::N7TST    :ack is a word{7}ab")); aprs_ui_tick();
+    assert(messages_unread()==2 && !strcmp(DRIVE->inbox.message[0].from,"K7FAR-12"));
+    assert(!strcmp(DRIVE->inbox.message[0].text,"ack is a word") && !strcmp(DRIVE->inbox.message[0].id,"7"));
+    EDITOR->page=EDITOR_SETTINGS; EDITOR->selected=FIELD_MESSAGES; aprs_ui_page(page);
+    assert(page_row(4,"> Messages    2 new"));
+    key(0x1d,4); aprs_ui_action(0x21); release(); aprs_ui_page(page);
+    assert(page_row(0,"K7FAR-12  0s ago  1/2") && page_row(2,"ack is a word") && messages_unread()==1);
+    key(0x1d,7); aprs_ui_action(0x21); release(); aprs_ui_page(page);
+    assert(page_row(0,"K7ABC  0s ago  2/2") && !messages_unread());
+    assert(page_row(2,"Meet at the Snoqualmie") && page_row(3,"rest area, use 146.520") && page_row(4,"when you get there"));
+    assert(!aprs_ui_test_ram[0x1c3f8]); /* reading never transmits */
+    /* Full length without a break, then arbitrary bytes. */
+    char longest[90]=":N7TST-7  :"; memset(longest+11,'x',70); longest[81]=0;
+    ring_put(f,text_frame(f,"K7ABC",longest)); aprs_ui_tick();
+    assert(strlen(DRIVE->inbox.message[0].text)==67); EDITOR->item=0; aprs_ui_page(page);
+    assert(page_row(4,"xxxxxxxxxxxxxxx "));
+    for (unsigned i=0,seed=7;i<100000u;++i) {
+        uint8_t raw[40]; unsigned size;
+        for (unsigned k=0;k<sizeof raw;++k) { seed=seed*1664525u+1013904223u; raw[k]=(uint8_t)(seed>>24); }
+        size=raw[39]%39u;
+        if (i&1u) raw[0]='}'; else memcpy(raw,":N7TST   :",10);
+        if (message_parse(raw,size,"K7ABC",&own,&m)) assert(!m.from[9] && !m.id[5] && !m.text[67]);
+    }
+    memset(&dashboard_in,0,sizeof dashboard_in);
+}
+static void test_motion(void)
+{
+    struct aprs_coordinate a={45*60000,-120*60000},b=a;
+    unsigned course;
+    /* 10 s at 60 knots is 1/6 NM: 166.7 units north, or 235.7 of longitude at 45 N. */
+    b.latitude+=167; assert(aprs_geo_speed(&a,&b,10000,&course)==60 && course==360);
+    b=a; b.longitude+=236; assert(aprs_geo_speed(&a,&b,10000,&course)==60 && course==90);
+    b=a; b.latitude-=118; b.longitude-=167; assert(aprs_geo_speed(&a,&b,10000,&course)==60 && course==225);
+    assert(aprs_geo_speed(&a,&a,10000,&course)==0);
+    b=a; b.latitude+=30000; assert(aprs_geo_speed(&a,&b,10000,&course)<0);
+    a.longitude=10800000-50; b=a; b.longitude=-10800000+68; assert(aprs_geo_speed(&a,&b,5000,&course)==60);
+    reset(); a.latitude=45*60000; a.longitude=-120*60000;
+    wipe(MOTION,sizeof *MOTION);
+    motion_fix(&a,0); assert(!MOTION->valid);
+    for (unsigned t=1000;t<=40000;t+=1000) { a.latitude+=17; motion_fix(&a,t); }
+    assert(MOTION->valid && MOTION->speed_knots>=60 && MOTION->speed_knots<=62 && MOTION->course==360);
+}
 static void test_side_events(void)
 {
     const unsigned now = BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms);
@@ -627,6 +751,13 @@ static void test_side_events(void)
     assert(!strcmp(side_state.heard_by, "W7ACC-10"));
     assert(memmem(rec, ADL_SIZE, "W7ACC-10", 8) && memmem(rec, ADL_SIZE, "Beacon heard", 12));
     w32(now, 16600); aprs_ui_tick(); assert(side_state.event == ADL_EVENT_NONE);
+    /* A message to us: a card with the sender and the start of the text. */
+    ring_put(f, text_frame(f, "K7ABC", ":N7TST-7  :Meet at the rest area at 5 please{9"));
+    w32(now, 16900); aprs_ui_tick();
+    assert(side_state.event == ADL_EVENT_MESSAGE && memmem(rec, ADL_SIZE, "K7ABC", 5));
+    assert(memmem(rec, ADL_SIZE, "Meet at the rest area at 5", 26));
+    DRIVE->inbox.message[0].from[0] = 0; DRIVE->inbox.unread = 0; --HEARD->count;
+    side_state.event_until = 16900; side_state.shown = 0; /* its eight seconds end */
     /* Beacon held on band focus: the bar says so and taps stay stock. */
     dashboard_in.armed = 1; dashboard_in.pending = 1; dashboard_in.wait_reason = WAIT_BAND;
     dashboard_in.now_ms = 17000; dashboard_in.pending_since_ms = 17000u - 240000u;
@@ -1178,7 +1309,7 @@ int main(void)
     assert(aprs_ui_action(0x21) == 0 && aprs_ui_test_ram[0x1c3f8] == 'A');
     assert(module_calls == 5);
 
-    test_radio_pages();
+    test_messages(); test_motion(); test_radio_pages();
     test_last_heard_back();
     test_native();
     test_channel_dial();

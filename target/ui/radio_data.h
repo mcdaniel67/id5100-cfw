@@ -200,10 +200,10 @@ static void weather_packet(const uint8_t *p,unsigned n,const struct aprs_heard_e
 static void radio_packet(const uint8_t *frame,unsigned n,struct aprs_heard_entry *e)
 {
     char call[10]={0};
-    unsigned i;
+    unsigned i,own_position=e->has_position && aprs_heard_position_age(e,e->time_ms)==0;
     ++traffic.total;
     remember_path(frame,n,e->call);
-    if (!e->repeated && e->has_position && DRIVE->valid) {
+    if (!e->repeated && own_position && DRIVE->valid) {
         unsigned distance,bearing;
         aprs_geo_range(&DRIVE->fix,&e->position,&distance,&bearing);
         if (distance>DRIVE->rx.far_km10 || !DRIVE->rx.far_call[0]) {
@@ -230,8 +230,9 @@ static void radio_packet(const uint8_t *frame,unsigned n,struct aprs_heard_entry
     if (i+3<n && frame[i+1]==3 && frame[i+2]==0xf0)
     {
         const uint8_t *payload=frame+i+3;
-        /* Fixed weather offsets mean nothing inside a Mic-E comment. */
-        if (!aprs_mic_type(*payload)) weather_packet(payload,n-i-3,e);
+        /* Fixed weather offsets mean nothing in a Mic-E or status text. */
+        if (*payload=='_' || *payload=='!' || *payload=='=' || *payload=='/' || *payload=='@')
+            weather_packet(payload,n-i-3,e);
     }
 }
 #endif

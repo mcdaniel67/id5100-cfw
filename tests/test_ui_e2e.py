@@ -462,6 +462,66 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.tick()
         self.assertTrue(self.screen().home().side(0).present)
 
+    @staticmethod
+    def _frame(source, ssid, information):
+        def address(call, number, last=False):
+            return bytes(ord(c) << 1 for c in call.ljust(6)) + bytes([0x60 | number << 1 | last])
+        return address("APRS", 0) + address(source, ssid, True) + b"\x03\xf0" + information
+
+    def _press(self, *codes):
+        for code in codes:
+            self.ui.key(0x1D, code)
+            self.assertEqual(self.ui.action(0x21), 0)
+            self.ui.release()
+
+    def test_objects_kept_position_and_nearest_order(self):
+        ui = self.ui
+        ui.open_view(b"130000")
+        ui.set_gps(True, b"45300000N120300000W")
+        ui.set_clock(60000, 0, 0, 0)
+        ui.set_stock_units_miles(True)
+        ui.heard_frame(self._frame("K7FAR", 0, b"!4600.00N/12030.00W>"), 50000)
+        ui.heard_frame(self._frame("K7FAR", 0, b">just a status"), 51000)
+        ui.heard_frame(self._frame("W7DGT", 0, b";SUMMT RPT*092345z4531.00N/12030.00Wr146.520MHz"), 55000)
+        ui.tick()
+        ui.page()
+        rows = self.screen().panel().rows
+        self.assertTrue(rows[0].text.startswith("W7DGT"))
+        self.assertIn("SUMMT RPT", rows[1].text)
+        self.assertIn("K7FAR", rows[2].text)
+        self.assertRegex(rows[2].text, r"3\d\.\d ?mi")     # survives the status packet
+
+        self._press(1, *([7] * 24), 4)                    # MENU, List order, QUICK
+        ui.page()
+        self.assertIn("Nearest", self.screen().panel().rows[4].text)
+        self._press(8)
+        ui.page()
+        rows = self.screen().panel().rows
+        self.assertIn("SUMMT RPT", rows[0].text)
+        self.assertIn("K7FAR", rows[1].text)
+        self.assertIn("W7DGT", rows[2].text)
+        self._press(7, 7, 4)
+        ui.page()
+        detail = self.screen().panel()
+        self.assertEqual(detail.kind, "detail")
+        self.assertIn("W7DGT 146.520MHz", detail.rows[2].text)
+        self.assertIn("Object", detail.help)
+
+    def test_smart_beacon_setting(self):
+        ui = self.ui
+        ui.open_view(b"130000")
+        ui.page()
+        self._press(1, *([7] * 25))
+        ui.page()
+        row = self.screen().panel().rows[0]
+        self.assertIn("SmartBeacon", row.text)
+        self.assertIn("Off", row.text)
+        self._press(4, 7, 4)
+        ui.page()
+        panel = self.screen().panel()
+        self.assertIn("On", panel.rows[0].text)
+        self.assertIn("unsaved", panel.title)
+
     def test_mic_e_station_detail_and_radar(self):
         """A Mic-E frame from the receiver, read back off the rendered head."""
         def address(call, ssid, last=False):
@@ -773,7 +833,7 @@ class SimulatedE2ETests(unittest.TestCase):
         self.assertIn("Remote control", panel.rows[0].text)
         self.assertTrue(panel.rows[0].text.rstrip().endswith("--"))
         self.assertIn("No module", panel.rows[2].text)
-        self.assertIn("Not heard", panel.rows[3].text)
+        self.assertIn("--", panel.rows[3].text)
         self.assertTrue(panel.rows[4].text.rstrip().endswith("--"))
         # No module loaded: OK must not raise a grant request.
         ui.key(0x1D, 0x0C)

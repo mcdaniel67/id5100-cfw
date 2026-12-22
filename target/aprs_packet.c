@@ -139,6 +139,11 @@ unsigned aprs_position_verdict(const struct aprs_input *in, unsigned policy, uns
 int aprs_packet_build(const struct aprs_input *in, const struct aprs_config *c,
                       struct aprs_packet *p)
 {
+    return aprs_packet_build_moving(in,c,0,0,p);
+}
+int aprs_packet_build_moving(const struct aprs_input *in, const struct aprs_config *c,
+                             unsigned course, unsigned knots, struct aprs_packet *p)
+{
     uint32_t aux=0; unsigned i,manual;
     zero(p,sizeof *p);
     if (!aprs_config_configured(c)) { p->verdict=APRS_BAD_CONFIG; return 0; }
@@ -151,6 +156,9 @@ int aprs_packet_build(const struct aprs_input *in, const struct aprs_config *c,
     for(i=0;i<c->path_count;++i) address(p,&c->path[i],i+1==c->path_count ? 1 : 0);
     put(p,3); put(p,0xf0); put(p,'!'); coord(p,in->record,2);
     put(p,c->table); coord(p,in->record+4,3); put(p,c->symbol);
+    if (course && course<=360u && knots && knots<=999u) {
+        number(p,course,3); put(p,'/'); number(p,knots,3);
+    }
     /* /A= is unsigned feet. Negative/out-of-range altitude is omitted. */
     if (aux<=9999990u) {
         put(p,'/'); put(p,'A'); put(p,'='); number(p,(aux+5u)/10u,6);

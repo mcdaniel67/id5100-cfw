@@ -274,7 +274,8 @@ void eui_heard_set(unsigned index, const char *call, uint32_t time_ms, int has_p
     e->time_ms = time_ms;
     strncpy(e->call, call, sizeof e->call - 1);
     if (packet) strncpy(e->packet, packet, sizeof e->packet - 1);
-    e->packets = (uint16_t)packets;
+    e->packets = packets & 0x7fffu;
+    e->position_at = (time_ms >> 16) & 127u;
     e->motion = (uint8_t)motion;
     e->repeated = repeated != 0;
     e->has_position = has_position != 0;
@@ -288,6 +289,7 @@ void eui_heard_set(unsigned index, const char *call, uint32_t time_ms, int has_p
 int eui_heard_frame(const uint8_t *frame, unsigned length, uint32_t now)
 {
     int added = aprs_heard_add(HEARD, frame, length, now);
+    if (added) (void)aprs_heard_object(HEARD, frame, length, now);
     EDITOR->heard_count = (uint8_t)HEARD->count;
     return added;
 }

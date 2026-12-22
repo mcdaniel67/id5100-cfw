@@ -14,8 +14,10 @@ struct aprs_preferences {
 };
 #define APRS_PREF_TX_B 0x01u
 #define APRS_PREF_KM 0x02u
+#define APRS_PREF_SMART 0x04u   /* SmartBeaconing: speed and turns set the interval */
 static inline unsigned aprs_pref_band(const struct aprs_preferences *p) { return p->band & APRS_PREF_TX_B; }
 static inline unsigned aprs_pref_km(const struct aprs_preferences *p) { return (p->band & APRS_PREF_KM) != 0; }
+static inline unsigned aprs_pref_smart(const struct aprs_preferences *p) { return (p->band & APRS_PREF_SMART) != 0; }
 typedef char preferences_wire_size[(sizeof(struct aprs_preferences)==64u)?1:-1];
 void aprs_preferences_default(struct aprs_preferences *);
 int aprs_preferences_valid(const struct aprs_preferences *);

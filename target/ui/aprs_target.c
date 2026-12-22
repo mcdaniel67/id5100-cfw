@@ -8,6 +8,7 @@
 #include "aprs_head_title.h"
 #include "panel_layout.h"
 #include "../aprs_gps.h"
+#include "../aprs_motion.h"
 #include "../modules/aprsrx/afsk.h"
 #include "aprs_view.h"
 #include "aprs_adl_build.h"
@@ -93,7 +94,7 @@ static const uint8_t aprs_panel_kinds[] = {
     [EDITOR_DETAILS] = PANEL_DETAIL, [EDITOR_RADAR] = PANEL_DETAIL, [EDITOR_CHANNEL] = PANEL_DETAIL,
     [EDITOR_ACTIVITY] = PANEL_DETAIL,
     [EDITOR_WX] = PANEL_DETAIL, [EDITOR_NETWORK] = PANEL_DETAIL,
-    [EDITOR_NEARBY] = PANEL_DETAIL
+    [EDITOR_NEARBY] = PANEL_DETAIL, [EDITOR_MESSAGES] = PANEL_DETAIL
 };
 static const uint8_t aprs_panel_actions[sizeof aprs_panel_kinds] = {
     [EDITOR_STATUS] = PANEL_NO_ACTION, [EDITOR_ACTIONS] = PANEL_SELECT,
@@ -120,7 +121,20 @@ static unsigned displayed_panel_action(void)
 #else
 #define ADL_RECORD ((uint8_t *)ADL_RAM)
 #endif
+/* Main list view state, in the settings reservation's tail. `call` names the
+ * highlighted row as drawn, valid while the selection is still `at`. */
+#define APRS_LIST_ADDR 0x1c930u
+struct aprs_list { char call[10]; uint8_t object, at, nearest; };
+_Static_assert(APRS_SETTINGS_ADDR+sizeof(struct aprs_settings)<=APRS_LIST_ADDR &&
+               APRS_LIST_ADDR+sizeof(struct aprs_list)<=0x1c940u,"list state overlap");
+_Static_assert(APRS_HEARD_ADDR+sizeof(struct aprs_heard)<=APRS_MOTION_ADDR,"motion overlap");
+#ifdef APRS_UI_HOST_TEST
+#define LIST ((struct aprs_list *)(void *)(aprs_ui_test_ram+APRS_LIST_ADDR))
+#else
+#define LIST ((struct aprs_list *)APRS_LIST_ADDR)
+#endif
 #define SIDE_EVENT_MS 2500u
+#define SIDE_MESSAGE_MS 8000u
 /* Stock changes the screen id and the block class at different times (the
  * block rebuild runs about twice a second), so pressing MENU or returning home
  * passes through a short gap where the head still paints home but MAIN's
@@ -134,8 +148,9 @@ static struct {
 } side_state;
 static int side_home(void);
 static int side_touch(unsigned side, unsigned code);
-static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, unsigned, unsigned, struct aprs_view *);
+static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, const uint8_t *, unsigned, unsigned, struct aprs_view *);
 #include "radio_data.h"
+#include "message_data.h"
 #include "channel_tune.h"
 
 /* Uses the tail of the UI slot. The first eight bytes are also read by
@@ -176,6 +191,9 @@ static void init(void)
         HEARD->count = 0;
         HEARD->read_index = 0;
         wipe(DRIVE,sizeof *DRIVE);
+        wipe(LIST,sizeof *LIST);
+        wipe(MOTION,sizeof *MOTION);
+        MOTION->tx_course=APRS_NO_COURSE;
         wipe(WATCH,sizeof *WATCH);
         wipe(&traffic,sizeof traffic);
         channel_reset();
@@ -430,6 +448,7 @@ static void editor_action(unsigned action)
     uint32_t now=rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms));
     uint32_t last=rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,last_tx_ms));
     if (action == EDITOR_ORIENTATION) { DRIVE->heading_up ^= 1; return; }
+    if (action == EDITOR_ORDER) { LIST->nearest ^= 1; return; }
     if (action == EDITOR_SET_CHANNEL) {
         select_channel(EDITOR->channel,now);
         return;
@@ -551,7 +570,8 @@ static void radio_key(unsigned touch)
  * screen (36, a copy of Version's record) and the link module's companion
  * block. Front-panel keys here are the only writers of a grant request. */
 static struct modchip_page modchip;          /* private RAM */
-static struct { uint32_t passes, at; uint8_t pressed, shown, pop; } mc;
+#define MODCHIP_SEARCH_MS 15000u
+static struct { uint32_t passes, at, since; uint8_t pressed, shown, pop; } mc;
 /* Stock gives free screen 36 no BACK/MENU behavior: we pop it ourselves,
  * from the tick like the APRS push (FFF54081 pops one stack level). */
 #ifdef APRS_UI_HOST_TEST
@@ -595,6 +615,8 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     v->link = i == LINK_COMP_FAST ? MODCHIP_153600 : i == LINK_COMP_SLOW ? MODCHIP_9600 : MODCHIP_QUIET;
     age = rd32(COMP_AT(peer_age));
     v->heard = age != LINK_COMP_NEVER;
+    if (!mc.shown) mc.since = now;               /* a fresh visit starts the search */
+    v->searching = now - mc.since < MODCHIP_SEARCH_MS;
     v->heard_s = age / LINK_COMP_PASSES_PER_S;
     left = rd32(COMP_AT(grant_left));
     v->grant_s = left ? (left + LINK_COMP_PASSES_PER_S - 1u) / LINK_COMP_PASSES_PER_S : 0u;
@@ -666,6 +688,7 @@ static void modchip_tick(void)
 }
 #endif
 
+static unsigned selected_station(void);
 uint32_t aprs_ui_action(uint32_t event)
 {
     /* The stock mapper resolves F4 through the current mode-filtered slot
@@ -801,7 +824,7 @@ uint32_t aprs_ui_action(uint32_t event)
                 action=aprs_editor_key(EDITOR,touch==0x0au?EDITOR_AUTO_BUTTON:touch?EDITOR_BEACON_BUTTON:
                     code==1?EDITOR_MENU:code==8?EDITOR_BACK:EDITOR_QUICK,&settings->draft);
                 if(from_main && EDITOR->page==EDITOR_HEARD_DETAIL) {
-                    unsigned k=EDITOR->selected-MAIN_STATIONS;
+                    unsigned k=selected_station();
                     if(k<HEARD->count) HEARD->detail=HEARD->entries[k];
                     else EDITOR->page=EDITOR_STATUS;
                 }
@@ -859,8 +882,15 @@ static void heard_tick(void)
                     side_state.event_until=now+SIDE_EVENT_MS+500u;
                 } else {
                     int added=aprs_heard_add(HEARD,frame,size,now);
-                    if (added) radio_packet(frame,size,&HEARD->entries[0]);
-                    if (added==1 && side_state.event!=ADL_EVENT_HEARD) {
+                    if (added) {
+                        radio_packet(frame,size,&HEARD->entries[0]);
+                        (void)aprs_heard_object(HEARD,frame,size,now);
+                    }
+                    if (added && message_packet(frame,size,HEARD->entries[0].call,now)) {
+                        side_state.event=ADL_EVENT_MESSAGE;
+                        side_state.event_until=now+SIDE_MESSAGE_MS;
+                    } else if (added==1 && ((side_state.event!=ADL_EVENT_HEARD && side_state.event!=ADL_EVENT_MESSAGE) ||
+                                            (int32_t)(now-side_state.event_until)>=0)) {
                         side_state.event=ADL_EVENT_STATION;
                         side_state.event_until=now+SIDE_EVENT_MS;
                     }
@@ -946,8 +976,9 @@ static void side_tick(void)
     if (side_state.shown && (uint32_t)(now - side_state.composed) < 250u) return;
     for (i = 0; i < sizeof model; ++i) ((uint8_t *)&model)[i] = 0;
     model.side = (uint8_t)band;
-    model.station_count = (uint8_t)monitor_model(&in, model.stations, 0, ADL_SIDE_STATIONS, &view);
+    model.station_count = (uint8_t)monitor_model(&in, model.stations, 0, 0, ADL_SIDE_STATIONS, &view);
     model.heard = (uint16_t)HEARD->count;
+    model.unread = (uint8_t)messages_unread();
     if (model.station_count) model.packets = HEARD->entries[0].packets;
     for (i = 0; i < APRS_VIEW_COLS; ++i) {
         model.status[i] = view.rows[0][i];
@@ -996,6 +1027,13 @@ static void side_tick(void)
         while (i && at < APRS_VIEW_COLS - 1u) model.warn_text[at++] = digits[--i];
         model.warn_text[at++] = (char)unit;
         model.warn_text[at] = 0;
+    }
+    if (model.event == ADL_EVENT_MESSAGE) {     /* outranks a held-beacon warning while it shows */
+        const struct inbox_message *m = &DRIVE->inbox.message[0];
+        model.warn = 0;
+        for (i = 0; i < APRS_VIEW_CALL; ++i) model.heard_by[i] = m->from[i];
+        for (i = 0; i < sizeof model.warn_text - 1u && m->text[i]; ++i) model.warn_text[i] = m->text[i];
+        model.warn_text[i] = 0;
     }
     if (failed) {
         model.station_count=model.heard=model.rx_running=0;
@@ -1160,7 +1198,7 @@ void aprs_ui_tick(void)
  * input plus Last Heard entries first..first+max-1 with range in the
  * operator's unit. Returns the number of stations filled. */
 static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_station *stations,
-                              unsigned first, unsigned max, struct aprs_view *view)
+                              const uint8_t *order, unsigned first, unsigned max, struct aprs_view *view)
 {
     struct aprs_input fix;
     struct aprs_coordinate from;
@@ -1170,12 +1208,12 @@ static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_stati
     in->tx_band = tune.active ? 'A'+tune.band : '-';
     n = first < HEARD->count ? HEARD->count - first : 0;
     if (n > max) n = max;
-    for (have_fix = 0, r = 0; r < n; ++r) have_fix |= HEARD->entries[first + r].has_position;
+    for (have_fix = 0, r = 0; r < n; ++r) have_fix |= HEARD->entries[order ? order[first + r] : first + r].has_position;
     /* One coherent live fix per paint, and only when a row can use it. */
     have_fix = have_fix && aprs_gps_snapshot(&fix, rd8);
     if (have_fix) aprs_geo_from_fix(&fix, &from);
     for (r = 0; r < n; ++r) {
-        const struct aprs_heard_entry *e = &HEARD->entries[first + r];
+        const struct aprs_heard_entry *e = &HEARD->entries[order ? order[first + r] : first + r];
         struct aprs_view_station *s = &stations[r];
         for (c = 0; c < APRS_VIEW_CALL; ++c) s->call[c] = c + 1u < APRS_VIEW_CALL ? e->call[c] : 0;
         s->age_s = (now - e->time_ms) / 1000u;
@@ -1193,6 +1231,48 @@ static unsigned monitor_model(struct aprs_view_input *in, struct aprs_view_stati
     aprs_view_monitor(in, stations, n < APRS_VIEW_STATIONS ? n : APRS_VIEW_STATIONS, view);
     return n;
 }
+/* Entry numbers in displayed order: newest first, or nearest first with the
+ * stations that have no position after them, still newest first. */
+static unsigned list_order(uint8_t order[APRS_HEARD_CAPACITY])
+{
+    struct aprs_input fix;
+    struct aprs_coordinate from;
+    uint32_t range[APRS_HEARD_CAPACITY];
+    unsigned count = HEARD->count, i, j, sort = LIST->nearest && aprs_gps_snapshot(&fix, rd8);
+    if (count > APRS_HEARD_CAPACITY) count = APRS_HEARD_CAPACITY;
+    if (sort) aprs_geo_from_fix(&fix, &from);
+    for (i = 0; i < count; ++i) {
+        unsigned km10 = 0, bearing;
+        uint32_t key = 0;
+        if (sort) {
+            key = 0xffffffffu;
+            if (HEARD->entries[i].has_position) {
+                aprs_geo_range(&from, &HEARD->entries[i].position, &km10, &bearing);
+                key = km10;
+            }
+        }
+        for (j = i; j && range[j-1] > key; --j) { range[j] = range[j-1]; order[j] = order[j-1]; }
+        range[j] = key;
+        order[j] = (uint8_t)i;
+    }
+    return count;
+}
+static int listed(const struct aprs_heard_entry *e)
+{
+    return LIST->call[0] && e->object == LIST->object && same_call(e->call, LIST->call);
+}
+/* The entry behind the highlight: the station that was drawn there, or the
+ * one at that row when the dial moved since. HEARD->count when gone. */
+static unsigned selected_station(void)
+{
+    uint8_t order[APRS_HEARD_CAPACITY];
+    unsigned count = list_order(order), i, row = EDITOR->selected - MAIN_STATIONS;
+    if (LIST->at == EDITOR->selected && LIST->call[0]) {
+        for (i = 0; i < count; ++i) if (listed(&HEARD->entries[i])) return i;
+        return HEARD->count;
+    }
+    return row < count ? order[row] : HEARD->count;
+}
 static unsigned armed_code(void)
 {
     return rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed))?1u:
@@ -1208,20 +1288,25 @@ static void main_rows(uint8_t *buf)
     struct aprs_view_station stations[EDITOR_LIST_ROWS];
     struct aprs_view view;
     char line[PAGE_COLS + 1];
-    unsigned count = HEARD->count, first, n, i, c, armed = armed_code();
+    uint8_t order[APRS_HEARD_CAPACITY];
+    unsigned count = list_order(order), first, n, i, c, armed = armed_code();
     uint32_t now = heard_now();
-    /* Keep the highlight on the same station as new ones arrive at the top. */
-    if (count != EDITOR->heard_count) {
-        if (EDITOR->selected >= MAIN_STATIONS) {
-            int moved = (int)EDITOR->selected + (int)count - (int)EDITOR->heard_count;
-            EDITOR->selected = (uint8_t)(moved < (int)MAIN_STATIONS ? (int)MAIN_STATIONS : moved);
-        }
-        EDITOR->heard_count = (uint8_t)count;
-    }
+    EDITOR->heard_count = (uint8_t)count;
+    /* Keep the highlight on the same station however the list moved. */
+    if (EDITOR->selected >= MAIN_STATIONS && LIST->at == EDITOR->selected && LIST->call[0])
+        for (i = 0; i < count; ++i)
+            if (listed(&HEARD->entries[order[i]])) { EDITOR->selected = (uint8_t)(MAIN_STATIONS + i); break; }
     if (EDITOR->selected >= MAIN_COUNT(EDITOR)) EDITOR->selected = MAIN_AUTO;
+    LIST->call[0] = 0;
+    if (EDITOR->selected >= MAIN_STATIONS) {
+        const struct aprs_heard_entry *e = &HEARD->entries[order[EDITOR->selected - MAIN_STATIONS]];
+        for (i = 0; i < sizeof LIST->call; ++i) LIST->call[i] = e->call[i];
+        LIST->object = e->object;
+    }
+    LIST->at = EDITOR->selected;
     first = EDITOR->selected >= MAIN_STATIONS ? EDITOR->selected - MAIN_STATIONS : 0;
     first -= first % EDITOR_LIST_ROWS;
-    n = monitor_model(&in, stations, first, EDITOR_LIST_ROWS, &view);
+    n = monitor_model(&in, stations, order, first, EDITOR_LIST_ROWS, &view);
     /* The title names the list; the buttons carry armed state and countdown.
      * Anything that needs the operator (a wait, fault, TX, notice) takes it. */
     if ((view.state == VIEW_OFF || view.state == VIEW_ARMED) && !in.pending) {
@@ -1331,7 +1416,7 @@ static void radar_page(uint8_t *buf)
     for (i=0; valid && i<HEARD->count; ++i) {
         const struct aprs_heard_entry *e = &HEARD->entries[i];
         unsigned range, bearing;
-        if (!e->has_position || now-e->time_ms >= 1800000u) continue;
+        if (!e->has_position || aprs_heard_position_age(e,now) >= APRS_HEARD_POSITION_MS) continue;
         aprs_geo_range(&from,&e->position,&range,&bearing);
         range = aprs_view_distance(range,km);
         ++positioned;
@@ -1366,7 +1451,7 @@ static void radar_page(uint8_t *buf)
     for (i=0; i<count; ++i) {
         const struct aprs_heard_entry *e = &HEARD->entries[points[i].index];
         unsigned x = points[i].x, y = points[i].y;
-        unsigned r = now-e->time_ms < 300000u ? 2u : 1u;
+        unsigned r = aprs_heard_position_age(e,now) < 300000u ? 2u : 1u;
         if (e->motion==255) adl_circle(&b,x,y,4);
         else if (e->repeated) adl_circle(&b,x,y,r);
         else adl_rect(&b,ADL_FILL,x-r,y-r,2*r+1,2*r+1);
@@ -1408,7 +1493,7 @@ static void radar_page(uint8_t *buf)
         aprs_editor_row(buf,2,HEARD->detail.call);
         aprs_editor_row(buf,3,line+10);
         {
-            const char *kind=HEARD->detail.motion==255?"Weather":HEARD->detail.repeated ? "Via digi" : "Direct";
+            const char *kind=HEARD->detail.motion==255?"Weather":HEARD->detail.object?"Object":HEARD->detail.repeated ? "Via digi" : "Direct";
             unsigned n=0;
             while (*kind) line[n++]=*kind++;
             line[n]=line[n+1]=' ';
@@ -1584,6 +1669,8 @@ static void ui_page_body(uint8_t *buf)
         else if(settings->status==SETTINGS_SAVED && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"Settings saved");
         else if(settings->status==SETTINGS_RAM && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"RAM only: resets at boot");
         EDITOR->heading_up=DRIVE->heading_up;
+        EDITOR->nearest=LIST->nearest;
+        EDITOR->unread=(uint8_t)messages_unread();
         aprs_editor_render(EDITOR,&settings->draft,armed_code(),
             settings->status | (aprs_preferences_equal(&settings->draft,&settings->active)?0u:0x80u),buf);
         if (EDITOR->page==EDITOR_CHANNEL)

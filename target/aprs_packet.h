@@ -34,6 +34,10 @@ void aprs_config_default(struct aprs_config *c);
  * authorizes use. Invalid containers/configs contain no frame. */
 int aprs_packet_build(const struct aprs_input *in, const struct aprs_config *c,
                       struct aprs_packet *out);
+/* The same with a course/speed extension ("088/036") after the symbol:
+ * course 1..360, knots 1..999. Anything else builds the plain frame. */
+int aprs_packet_build_moving(const struct aprs_input *in, const struct aprs_config *c,
+                             unsigned course, unsigned knots, struct aprs_packet *out);
 /* UI frame with the station's destination and path, `source` (validated by the
  * caller) and an arbitrary info field. Returns 1 with verdict APRS_ALLOWED. */
 int aprs_info_frame_build(const struct aprs_config *c, const struct aprs_call *source,

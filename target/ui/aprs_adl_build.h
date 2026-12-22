@@ -56,7 +56,7 @@ int adl_about(const struct adl_about *, uint8_t *record);
 
 /* Home APRS side. */
 #define ADL_SIDE_STATIONS 4u
-enum adl_side_event { ADL_EVENT_NONE, ADL_EVENT_STATION, ADL_EVENT_HEARD };
+enum adl_side_event { ADL_EVENT_NONE, ADL_EVENT_STATION, ADL_EVENT_HEARD, ADL_EVENT_MESSAGE };
 struct adl_side {
     uint8_t side;                 /* 0 = band A (left half), 1 = band B (right half) */
     uint8_t event;                /* adl_side_event; inverts the half */
@@ -64,11 +64,11 @@ struct adl_side {
     uint8_t station_count;        /* rows filled in stations[] */
     uint16_t heard;               /* distinct stations in Last Heard */
     char channel_name[17];
-    uint8_t rx_running;
+    uint8_t rx_running, unread;       /* messages not opened yet */
     char status[APRS_VIEW_COLS + 1];  /* Monitor title row */
     char detail[APRS_VIEW_COLS + 1];  /* Monitor GPS / last TX row */
-    char warn_text[APRS_VIEW_COLS + 1];
-    char heard_by[APRS_VIEW_CALL];    /* digipeater that repeated our beacon */
+    char warn_text[APRS_VIEW_COLS + 1]; /* or the start of a new message */
+    char heard_by[APRS_VIEW_CALL];    /* digipeater that repeated our beacon, or the sender */
     uint32_t heard_age_s;
     struct aprs_view_station stations[ADL_SIDE_STATIONS]; /* newest first */
     uint16_t packets;             /* packets from stations[0] */

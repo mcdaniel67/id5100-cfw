@@ -76,10 +76,10 @@ Keep this map current; build-specific receipts belong in their topic notes.
 | `1C3F0`, `1C3F4`, `1C3F8` | SVC1 cookie, clock start flag, explicit A/D command |
 | `1C400`, `1C440`, `1C450` | TX state, ignored legacy command, APIX record |
 | `1C480`, `1C500`, `1C600`, `1C680` | Staged metadata, packed NRZI, frame, build scratch |
-| `1C800..1C93F`, `1C940..1CBBF`, `1CBC0..1CBFF` | Settings, driving history/options, FCU context |
+| `1C800..1C93F`, `1C940..1CBBF`, `1CBC0..1CBFF` | Settings (list view state at `1C930`), driving history/options and message inbox, FCU context |
 | `0FD4..10D3` | Display-block tail: APRS draw list (ADL v1), home or panel |
 | `1CC00..1CC9F`, `1CCA0..1CCFF` | APRS editor, passive frequency watch table |
-| `1CD00..1CFFF` | Bounded Last Heard history and detail snapshot |
+| `1CD00..1CFFF` | Bounded Last Heard history and detail snapshot; own motion at `1CFE0` |
 | `1B700..1B76F`, `1B800` | RX control, DMA ring of 1024 u16 |
 | `1D000..1E7FF` | NI7O3/NI7O4 RAM module region, 6 KB |
 | `1E800..1F7FF` | Permanent RX/module writable state, 4 KB |

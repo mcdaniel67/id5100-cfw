@@ -60,8 +60,10 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
     row(page, at++, 0, "Link", &l);
 
     l.n = 0;
-    if (v->link == MODCHIP_NO_MODULE || !v->heard) {
-        put(&l, "Not heard");
+    if (v->link == MODCHIP_NO_MODULE) {
+        put(&l, "--");
+    } else if (!v->heard) {
+        put(&l, v->searching ? "Searching..." : "No device found");
     } else if (v->info && (v->ip[0] | v->ip[1] | v->ip[2] | v->ip[3])) {
         for (i = 0; i < 4; ++i) { if (i) put(&l, "."); num(&l, v->ip[i]); }
     } else if (v->info) {

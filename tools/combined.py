@@ -83,7 +83,7 @@ def main():
             cfg=dbg.peek(p,0x1c804,64)
             report["settings"]=dict(source=cfg[:7].split(b"\0")[0].decode("ascii","replace"),
                 ssid=cfg[7],comment=cfg[32:57].split(b"\0")[0].decode("ascii","replace"),
-                path_count=cfg[57],tx_band="B" if cfg[61]&1 else "A",rx_band="A",units="km" if cfg[61]&2 else "mi",
+                path_count=cfg[57],tx_band="B" if cfg[61]&1 else "A",rx_band="A",units="km" if cfg[61]&2 else "mi",smart_beacon=bool(cfg[61]&4),
                 interval_s=int.from_bytes(cfg[62:64],"big"))
         if channel:
             report["aprs"] = channel

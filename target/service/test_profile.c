@@ -443,10 +443,91 @@ static void fault_path_tests(void)
     aprs_run_step_at(t + 180000u, 1, SERVICE_TX_ALLOWED);
     assert(r->flags & BEACON_PENDING);
 }
+static void motion(uint32_t at, unsigned knots, unsigned course)
+{
+    volatile struct aprs_motion *m = MOTION;
+    m->at = at; m->speed_knots = (uint16_t)knots; m->course = (uint16_t)course; m->valid = 1;
+}
+/* From an idle armed runner whose slot is due at t: one whole beacon. */
+static uint32_t transmit(uint32_t t)
+{
+    volatile struct beacon_status *r = RUN_STATE_HOST;
+    unsigned i, frames = r->frames;
+    aprs_run_step_at(t, 1, SERVICE_TX_BLOCKED);
+    aprs_run_step_at(t += 1001, 1, SERVICE_TX_ALLOWED);
+    assert(r->phase == BEACON_PHASE_REQUEST);
+    become_keyed(); aprs_run_step_at(++t, 1, SERVICE_TX_ALLOWED);
+    become_routed(); aprs_run_step_at(++t, 1, SERVICE_TX_ALLOWED);
+    for (i = 0; i < PACKET_SLOT->symbols * 16u + 2u; ++i) aprs_tgi3a_entry();
+    aprs_run_step_at(++t, 1, SERVICE_TX_ALLOWED);
+    TX_PATH_STATE = 0; aprs_run_step_at(++t, 1, SERVICE_TX_ALLOWED);
+    TONE_ID = 0x30; MMIO8(0xe686) = 0; MMIO8(0xad09) = 0;
+    assert(r->phase == BEACON_PHASE_IDLE && r->frames == frames + 1u && !r->fault);
+    return t;
+}
+static int due(uint32_t t)
+{
+    aprs_run_step_at(t, 1, SERVICE_TX_BLOCKED);
+    return (RUN_STATE_HOST->flags & BEACON_PENDING) != 0;
+}
+static void smart_start(unsigned smart)
+{
+    reset(); counters_clear(); measured_fix(); beacon_run_host_busy = 0;
+    if (smart) aprs_settings_state()->active.band |= APRS_PREF_SMART;
+    MOTION->tx_course = APRS_NO_COURSE;
+    aprs_run_step_at(0, 1, SERVICE_TX_BLOCKED);
+}
+static void smart_test(void)
+{
+    volatile struct beacon_status *r = RUN_STATE_HOST;
+    uint32_t t, k;
+    static const char extension[] = "090/060";
+    /* Off (the default): motion changes neither the timing nor the frame. */
+    smart_start(0); motion(1, 60, 90); MMIO8(0x1c3f8) = 'A';
+    t = transmit(1); assert(r->interval == 180000u && r->next_slot == t + 180000u);
+    for (k = 0; k + 7u < SLOT->frame_len; ++k)
+        assert(memcmp((void *)&MMIO8(APRS_SLOT_FRAME + k), extension, 7));
+    motion(t + 40000u, 60, 200); assert(!due(t + 40000u) && r->next_slot == t + 180000u);
+    /* Motion alone never arms or transmits. */
+    smart_start(1); motion(1, 60, 90); counters_clear();
+    for (k = 1; k < 4000000u; k += 9000u) { motion(k, 60, k % 360u); aprs_run_step_at(k, 1, SERVICE_TX_ALLOWED); }
+    assert(!r->armed && !beacon_run_requests && !(r->flags & BEACON_PENDING));
+    /* On at 60 knots: 90 s, and the frame carries course and speed. */
+    smart_start(1); motion(1, 60, 90); MMIO8(0x1c3f8) = 'A';
+    t = transmit(1);
+    assert(r->interval == 90000u && r->next_slot == t + 90000u && MOTION->tx_course == 90);
+    for (k = 0; k + 7u < SLOT->frame_len && memcmp((void *)&MMIO8(APRS_SLOT_FRAME + k), extension, 7); ++k) {}
+    assert(k + 7u < SLOT->frame_len);
+    /* Half the speed, twice the interval; never slower than the saved one while moving. */
+    motion(t + 1000u, 26, 90); assert(!due(t + 1000u) && r->next_slot == t + 180000u);
+    motion(t + 2000u, 5, 90); assert(!due(t + 2000u) && r->next_slot == t + 180000u);
+    /* Stopped: 30 minutes. A stale estimate falls back to the fixed rate. */
+    motion(t + 3000u, 1, 90); assert(!due(t + 3000u) && r->next_slot == t + SMART_STOPPED_MS);
+    assert(!due(t + 23000u) && r->next_slot == t + 180000u);
+    /* A gentle bend waits for the timer; a turn does not, after 30 s. */
+    motion(t + 24000u, 60, 180); assert(!due(t + 24000u));
+    motion(t + 31000u, 60, 110); assert(!due(t + 31000u));
+    motion(t + 32000u, 60, 125); assert(due(t + 32000u));
+    /* The turn went through every normal gate: a busy channel still holds it. */
+    beacon_run_host_busy = 1; counters_clear();
+    aprs_run_step_at(t + 40000u, 1, SERVICE_TX_ALLOWED);
+    assert(r->reserved == WAIT_CHANNEL && !beacon_run_requests);
+    beacon_run_host_busy = 0; motion(t + 41000u, 60, 125);
+    t = transmit(t + 41000u); assert(MOTION->tx_course == 125);
+    assert(!due(t + 31000u)); /* same course: no second corner beacon */
+    /* North wraps: 350 to 010 is a 20 degree bend. */
+    MOTION->tx_course = 350; motion(t + 32000u, 60, 10); assert(!due(t + 32000u));
+    motion(t + 33000u, 60, 30); assert(due(t + 33000u));
+    /* Disarm cancels it, and motion cannot bring it back. */
+    MMIO8(0x1c3f8) = 'D'; assert(!due(t + 34000u));
+    motion(t + 200000u, 60, 200); assert(!due(t + 200000u) && !r->armed);
+}
+
 int main(void)
 {
     volatile struct beacon_status *r = RUN_STATE_HOST;
     unsigned i;
+    smart_test();
     reset(); counters_clear(); measured_fix();
     MMIO8(0x12046) = 1; MMIO8(0x12047) = 1;
     for (i = 0; i < 5000; ++i) aprs_run_step_at(i, 1, SERVICE_TX_ALLOWED);
