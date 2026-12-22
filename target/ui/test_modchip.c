@@ -98,10 +98,34 @@ int main(void)
     modchip_render(&s, &v, page);
     assert(row_is(5, 0, "XIAO", "No Wi-Fi"));
 
+    /* With the launcher: Apps on top, the build on the Link line. */
+    memset(&v, 0, sizeof v);
+    v.link = MODCHIP_153600; v.heard = v.info = v.messaging = 1;
+    v.ip[0] = 192; v.ip[1] = 168; v.ip[2] = 100; v.ip[3] = 200;
+    strcpy(v.build, "bce8a78");
+    v.apps = MODCHIP_APPS_READY;
+    s.selected = MODCHIP_APPS;
+    fresh();
+    modchip_render(&s, &v, page);
+    assert(row_is(2, 1, "Apps", "Open"));
+    assert(row_is(3, 0, "Remote control", "Off"));
+    assert(row_is(4, 0, "Phone messages", "Off"));
+    assert(row_is(5, 0, "Link", "153,600 bce8a78"));
+    assert(row_is(6, 0, "XIAO", "192.168.100.200"));
+    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_LAUNCH);
+    assert(!modchip_key(&s, &v, MODCHIP_DOWN) && s.selected == MODCHIP_REMOTE);
+    assert(!modchip_key(&s, &v, MODCHIP_DOWN) && s.selected == MODCHIP_MESSAGES);
+    assert(!modchip_key(&s, &v, MODCHIP_DOWN) && s.selected == MODCHIP_APPS);
+    assert(!modchip_key(&s, &v, MODCHIP_UP) && s.selected == MODCHIP_MESSAGES);
+    s.selected = MODCHIP_APPS; v.apps = MODCHIP_APPS_BUSY;
+    fresh();
+    modchip_render(&s, &v, page);
+    assert(row_is(2, 1, "Apps", "Busy") && modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_NONE);
+
     /* The head draws it as a list with OK, like the APRS settings list. */
     ui_panel_mark(page, PANEL_LIST);
     page[5] |= PANEL_SELECT;
     assert(ui_panel_kind(page) == PANEL_LIST && adl_panel(page, record));
-    printf("modchip passed: rows, cursor, grant/revoke, messaging, older XIAO, panel record\n");
+    printf("modchip passed: rows, cursor, grant/revoke, messaging, apps, older XIAO, panel record\n");
     return 0;
 }

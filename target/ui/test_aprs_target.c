@@ -912,6 +912,37 @@ static void test_modchip(void)
     test_stock_set_screen_below(ram, 2, 1);
     screen(MODCHIP_SCREEN, 2); ram[0xce9] = 0x1d;
     key(0x1d, 1); assert(!aprs_ui_action(0x21)); release(); assert(pops == 2);
+
+    /* Launcher module: a fresh visit starts on Apps, and QUICK opens it. */
+    ram[LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, authorized)] = 0;
+    w32(COMP(grant_left), 0); w32(COMP(request), 0); w32(COMP(passes), 5678); ram[0x1c3f8] = 0;
+    ram[COMP(apps)] = LINK_COMP_APPS_READY; ram[COMP(launch)] = 0;
+    test_stock_set_screen_below(ram, 2, 1);
+    screen(MODCHIP_SCREEN, 2); ram[0xce9] = 0x1d;
+    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
+    assert(page_row(2, "> Apps                Open") && page_row(3, "  Remote control       Off"));
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && ram[COMP(launch)] == 1 && !rd32(COMP(request))); release();
+    /* Running: the draw list and marker stay put, the page stops polling, and
+     * no key reaches the rows underneath, wherever the cursor was. */
+    ram[COMP(launch)] = 0; ram[COMP(apps)] = LINK_COMP_APPS_RUNNING; ram[COMP(watch)] = 0;
+    ram[0xc94 + 0x43f] = 0xfb;
+    {
+        uint8_t record[256];
+        static const uint8_t keys[] = {7, 4, 7, 4, 6, PANEL_CONFIRM_KEY};
+        memcpy(record, ram + ADL_RAM, sizeof record);
+        w32(COMP(peer_age), 90u * LINK_COMP_PASSES_PER_S);
+        page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
+        assert(!memcmp(record, ram + ADL_RAM, sizeof record) && !ram[COMP(watch)]);
+        for (i = 0; i < sizeof keys; ++i) {
+            key(0x1d, keys[i]); assert(!aprs_ui_action(0x21)); release();
+            assert(!ram[COMP(launch)] && !rd32(COMP(request)) && !ram[0x1c3f8]);
+        }
+    }
+    ram[COMP(apps)] = LINK_COMP_APPS_READY;
+    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
+    assert(page_row(2, "> Apps                Open"));       /* cursor never moved */
+    ram[COMP(apps)] = LINK_COMP_APPS_RUNNING;
+    key(0x1d, 8); assert(!aprs_ui_action(0x21)); release(); assert(pops == 3);
 #undef COMP
 }
 #endif

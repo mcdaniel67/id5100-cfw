@@ -29,8 +29,10 @@ typedef char app_state_offset[offsetof(__typeof__(app_panel), state) == 26 ? 1 :
 
 /* Keep the low RAM address opaque to GCC's null-page analysis. */
 static __attribute__((noipa)) uint8_t panel_read(unsigned addr) { return R(addr); }
+/* Version, or MENU > Modchip: both class 1D and drawn by our page hook. */
+#define MODCHIP_PAGE 0x24
 static int version_page(void) {
-    return R(0x13983) == 0 && R(0x13984) == 0x56 && panel_read(0xce9) == 0x1d &&
+    return R(0x13983) == 0 && (R(0x13984) == 0x56 || R(0x13984) == MODCHIP_PAGE) && panel_read(0xce9) == 0x1d &&
            L(APRS_UI_ADDR) == APRS_UI_MAGIC &&
            !R(APRS_UI_ADDR + offsetof(struct aprs_ui_state, owned)) &&
            !R(APRS_UI_ADDR + offsetof(struct aprs_ui_state, pending_open));
@@ -38,10 +40,10 @@ static int version_page(void) {
 
 static int panel_allowed(void) {
 #ifdef LINK_FAST
-    /* An ordinary link4 fast session excludes apps. One offered for an app
-     * may outlive it for up to IDLE_OFF, and a new launch reuses it. */
+    /* A session reuses a fast link whose XIAO sends unpaced replies. A paced
+     * one (an older XIAO) excludes apps. */
     if (((fast.on || fast.due || fast.offered) && !ring.burst) || link_mode != QUIET ||
-        remote_active() || remote_grant || comp.watched || msg_authorized())
+        remote_active() || remote_grant || msg_authorized())
         return 0;
 #endif
     return R(0x12038) == '1' && R(0x12039) == '3' && R(0x1203a) == '0' && R(0x1203b) == '0' &&
@@ -131,6 +133,10 @@ static int panel_rate(void) {
         return k.passes - ring.began < BURST_SETTLE ? 0 : -1;
     if (app_panel.offers > APP_OFFERS)
         return -1;
+    if (fast.offered && !app_panel.offers) { /* the page's own offer is in flight */
+        app_panel.offers = 1;
+        app_panel.offer_at = peer.last;
+    }
     if (fast.due || (app_panel.offers && k.passes - app_panel.offer_at < APP_OFFER_EVERY))
         return 0;
     if (app_panel.offers == APP_OFFERS || !dtc_free()) {
@@ -168,7 +174,37 @@ static unsigned panel_poll(void) {
     return encode_typed(WIRE, APP_LINK, h, sizeof h, 0, 0);
 }
 
+static void panel_start(void) {
+    app_panel.state = APP_RUNNING;
+    app_panel.started = app_panel.progress = k.passes;
+    app_panel.pos = app_panel.len = 0;
+    app_panel.event = APP_RESET;
+    app_panel.initial = app_panel.pressed = 1;
+#ifdef LINK_FAST
+    app_panel.offers = 0;
+#endif
+}
+
+static void panel_step(void);
 static void panel_tick(void) {
+#ifdef LINK_COMPANION
+    /* The Modchip page launches through its Apps row, never on a bare QUICK:
+     * that key also switches the page's other rows. */
+    int launch = COMP->launch == 1 && k.passes > 1;
+    COMP->launch = 0;
+    if (launch && app_panel.state != APP_RUNNING && R(0x13984) == MODCHIP_PAGE &&
+        version_page() && panel_allowed() && !APP_MARK)
+        panel_start();
+#endif
+    panel_step();
+#ifdef LINK_COMPANION
+    COMP->apps = app_panel.state == APP_RUNNING ? LINK_COMP_APPS_RUNNING
+                 : panel_allowed()              ? LINK_COMP_APPS_READY
+                                                : LINK_COMP_APPS_BUSY;
+#endif
+}
+
+static void panel_step(void) {
     unsigned cls = R(0x12046), key = R(0x12047), detail = R(0x12048);
     int released = !cls && !key && !detail;
     if (app_panel.state != APP_RUNNING) {
@@ -183,16 +219,10 @@ static void panel_tick(void) {
         }
         int ready = app_panel.state == APP_WAIT;
         app_panel.state = APP_STOPPED;
-        if (!k.passes || k.passes == 1 || !ready || cls != 0x1d || key != 4 || detail)
+        if (!k.passes || k.passes == 1 || !ready || cls != 0x1d || key != 4 || detail ||
+            R(0x13984) == MODCHIP_PAGE)
             return;
-        app_panel.state = APP_RUNNING;
-        app_panel.started = app_panel.progress = k.passes;
-        app_panel.pos = app_panel.len = 0;
-        app_panel.event = APP_RESET;
-        app_panel.initial = app_panel.pressed = 1;
-#ifdef LINK_FAST
-        app_panel.offers = 0;
-#endif
+        panel_start();
     }
     if (!version_page() || !panel_allowed() || k.passes - app_panel.started > 67800u ||
         k.passes - app_panel.progress > 2260u || APP_MARK != (app_panel.marked ? FBZ_MARK : 0)) {

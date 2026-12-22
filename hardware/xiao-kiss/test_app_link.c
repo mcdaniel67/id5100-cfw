@@ -49,6 +49,16 @@ void host_tx(uint8_t byte) {
         }
         return;
     }
+    if (rx.data[0] != APP_LINK && rx.data[0] != LINK_T_AX25) { /* the Modchip page's own polls */
+        const uint8_t *body;
+        unsigned count;
+        int ev = link_rx_body(&peer_rx, rx.data, len, &body, &count);
+        if (ev == LINK_EV_POLL) {
+            at = 0;
+            n = link_reply(wire, &peer_rx, 0);
+        }
+        return;
+    }
     app_polls += rx.data[0] == APP_LINK;
     assert(rx.data[0] != APP_LINK || lspeed_apps(&speed));
 #endif
@@ -385,6 +395,58 @@ int main(int argc, char **argv) {
     R(0x13984) = 0;
     step();
     assert(!fast.offered && !fast.due && !ring.burst && !fast.on);
+    /* MENU > Modchip: only the Apps row launches; a bare QUICK is the page's. */
+    setup();
+    modern = 1;
+    R(0x13984) = MODCHIP_PAGE;
+    COMP->launch = 1; /* left in RAM by an earlier module: dropped */
+    step();
+    step();
+    assert(app_panel.state != APP_RUNNING && !COMP->launch && COMP->apps == LINK_COMP_APPS_READY);
+    press(4);
+    assert(app_panel.state != APP_RUNNING);
+    /* The open page keeps the link polled and steps it up with a burst offer. */
+    for (unsigned i = 0; i < 6000 && !fast.on; i++) {
+        COMP->watch = 1;
+        step();
+    }
+    assert(fast.on && ring.burst && offers_seen == 1);
+    COMP->launch = 1;
+    step();
+    assert(app_panel.state == APP_RUNNING && COMP->apps == LINK_COMP_APPS_RUNNING && !COMP->launch);
+    unsigned from = k.passes;
+    expect((struct app_state){0});
+    assert(offers_seen == 1 && k.passes - from < 400); /* reuses the link */
+    press(7);
+    expect((struct app_state){.cursor = 1});
+    R(0x13984) = 1; /* Back popped the page */
+    step();
+    assert(!APP_MARK && APP_DIRTY && app_panel.state == APP_STOPPED && COMP->apps != LINK_COMP_APPS_RUNNING);
+    /* Launch while the page's own offer is still unanswered. */
+    setup();
+    R(0x13984) = MODCHIP_PAGE;
+    step();
+    step();
+    peer.accepted = 1;
+    fast.last_ok = k.passes;
+    k.passes += WATCH_POLL;
+    COMP->watch = 1;
+    step();
+    assert(fast.offered && !fast.on);
+    COMP->launch = 1;
+    expect((struct app_state){0});
+    assert(fast.on && offers_seen == 1);
+    /* Refused while remote control is granted. */
+    setup();
+    R(0x13984) = MODCHIP_PAGE;
+    remote_grant = 5000;
+    step();
+    step();
+    assert(COMP->apps == LINK_COMP_APPS_BUSY);
+    COMP->launch = 1;
+    step();
+    assert(app_panel.state != APP_RUNNING && !COMP->launch);
+    puts("Modchip launch: row only, link reuse, offer in flight, stale and busy requests passed");
     puts("app burst: step-up, 10 ms loop gaps, relaunch, release, old peer and lost frames passed");
 #endif
     puts(

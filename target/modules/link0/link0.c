@@ -160,7 +160,8 @@ static volatile struct dtc_rec rxrec __attribute__((aligned(4)));
 static struct {
     uint32_t began;
     uint16_t rd;
-    uint8_t burst;         /* this speed was offered for an app session */
+    uint8_t burst;         /* this speed was offered, or runs, with unpaced replies */
+    uint8_t plain;         /* the XIAO ignored that offer: try the paced one next */
 } ring;
 #ifndef MODULE_HOST_TEST
 __attribute__((section(".dtcv231"), used)) const uint32_t dtc_vector_rxi4 = (uint32_t)(uintptr_t)&rxrec;
@@ -920,6 +921,11 @@ static unsigned next_frame(void) {
         if (fast.offered) { /* unanswered: an older XIAO, or a lost frame */
             fast.offered = 0;
             fast.unanswered++;
+#ifdef LINK_APPS
+            ring.plain = ring.burst; /* paced offer next, then wait FAST_RETRY */
+            ring.burst = 0;
+            if (!ring.plain)
+#endif
             fast.fail_at = k.passes;
         } else if (!fast.on && !fast.due && peer.accepted && k.passes - fast.last_ok < 2 * STATS_TICKS &&
                    (!fast.fail_at || k.passes - fast.fail_at >= FAST_RETRY) && dtc_free()) {
@@ -928,6 +934,10 @@ static unsigned next_frame(void) {
             put32(peer.seq, k.passes);
             peer.pending = 1;
             fast.offered = 1;
+#ifdef LINK_APPS
+            ring.burst = !ring.plain;
+            if (ring.burst) o[5] = LINK_CAPS_BURST;
+#endif
             for (unsigned i = 0; i < 4; i++) o[1 + i] = peer.seq[i];
             return encode_typed(WIRE, LINK_T_CAPS, o, sizeof o, 0, 0);
         }

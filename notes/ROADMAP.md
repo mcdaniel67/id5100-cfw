@@ -19,10 +19,9 @@ same tree, for radios without a XIAO.
 
 [Companion apps](../docs/APPS.md) run in the XIAO build and host simulator.
 Prioritize [application mode latency](../docs/APPS.md#next-steps-for-application-mode).
-Buffered reception and 153,600-baud app sessions are built and host-tested
-([LINK](LINK.md#burst-app-sessions-launcher-profile)). Prove them on the
-radio with physical input-to-LCD timing before evaluating local rendering
-on MAIN.
+Buffered reception and 153,600-baud app sessions work on the bench
+([LINK](LINK.md#burst-app-sessions-launcher-profile)). Measure physical
+input-to-LCD timing before evaluating local rendering on MAIN.
 
 Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 [LINK](LINK.md).
@@ -30,6 +29,8 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
 - [x] Boot with the XIAO absent, then plug it in: the radio runs normally;
       MENU > Modchip opens but shows no linked device until the XIAO answers
       live traffic.
+- [ ] Launch apps from MENU > Modchip: built and host-tested. Check the Apps
+      row, keys, OK zone, Back and timeout on hardware.
 - [ ] MENU > Modchip with no peer yet: show that it is searching or that no
       device has answered, rather than an empty device line.
 - [ ] XIAO late and rebooting; simultaneous power-up from radio 12 V; warm

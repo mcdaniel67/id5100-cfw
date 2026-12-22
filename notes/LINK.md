@@ -450,7 +450,10 @@ repairs a sum collision.
 
 ## Burst app sessions (launcher profile)
 
-Built and host-tested. Not yet run on a radio. Plain link4 is unchanged.
+Plain link4 is unchanged. On the bench 14 launches in a row took 0.43 s from
+injected QUICK to the last fragment (3.6–5.3 s at 9600), and 712 replies
+arrived without a receive error, stall or fallback. LCD timing with physical
+keys and APRS reception during a session are still open.
 
 **Reception.** While fast, RXI4 (vector 231, `1D39C`) activates the DTC in
 repeat mode: byte, RDR4 to a 240-byte ring at `1E300–1E3EF`, DISEL 0. Repeat
@@ -461,13 +464,23 @@ recorded is 10 ms. A lapped ring fails the frame CRC. A receive error raises
 no RXI, so the tick still clears ORER/FER/PER as before. Every fast session in
 this profile uses the ring, including remote control and the mirror.
 
-**Negotiation.** On QUICK, MAIN offers BRR value `89` (`LINK_CAPS_BURST`: 9
+**Negotiation.** Unless the link is already fast, on launch MAIN offers BRR value `89` (`LINK_CAPS_BURST`: 9
 plus bit 7) before the first app poll, up to three times 200 passes apart.
 A XIAO without burst support refuses that value and stays silent, and the
 session continues at 9600. Offering plain `09` would switch an older XIAO to
 a speed at which it ignores app polls. After the switch MAIN waits 12 passes
 for the XIAO to change rate. The XIAO sends app replies unpaced only after
-accepting `89`.
+accepting `89`. This profile's ordinary step-up also offers `89` first and
+falls back to `09` at the next poll if that goes unanswered. An open Modchip
+page therefore leaves a link that a launch reuses at once. A link stepped up
+with `09` excludes apps.
+
+**Modchip page.** The module publishes `apps` (busy `A0`, ready `A1`, running
+`A2`) in the companion block and consumes `launch`. Only the page's Apps row
+sets it, and a request from before the module's first pass is dropped. While
+`apps` is running the page ignores every key but BACK and MENU, stops its
+`watch` polls and leaves the draw list alone, so app keys never switch remote
+control or messaging underneath.
 
 **End.** The rate stays up for SCI4's 1 s idle-off, so a quick relaunch
 reuses it. Then MAIN releases RXI4, TXI4 and the DTC, and the XIAO returns to

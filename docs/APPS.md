@@ -88,14 +88,16 @@ launcher, focus change, app open and chart selection.
 ## Experimental radio display
 
 With a matched FBZ head and app-capable XIAO, build the companion
-profile with `--launcher`. Open **MENU → Others → Information → Version**.
-Release the controls, then press **QUICK** to open the launcher. Use the
-arrows to change selection and QUICK to open an app. Stock Back leaves
-Version. After a timeout, release QUICK and press again to start over.
+profile with `--launcher`. Open **MENU → Modchip**. **Apps** is selected:
+press **QUICK** or OK to open the launcher. Use the arrows to change
+selection and QUICK to open an app. Back returns to MENU. The row shows
+**Busy** while remote control or phone messaging is on, the mirror runs,
+or APRS is armed or sending. After a timeout the Modchip page returns.
 
-The launcher needs a quiet link. Close the mirror and Modchip page, end
-remote grants and turn off phone messaging before launching. Allow
-several seconds for their fast mode to end. The session then asks the
+**MENU → Others → Information → Version** still works too: release the
+controls, then press QUICK.
+
+If the link is slow, the session asks the
 XIAO for 153,600 baud with unpaced replies
 ([burst sessions](../notes/LINK.md#burst-app-sessions-launcher-profile)).
 A XIAO without that support stays silent, and the session runs at 9600
@@ -164,12 +166,9 @@ Reducing the gap to 0.6 ms caused a receive error and session timeout.
    and Back through visible LCD completion. Compare first launch with
    reopening. Record fragment counts, UART errors and time waiting for
    the stock head sender to separate link delays from display delays.
-2. **Prove burst sessions on the radio.** The launcher profile now
-   receives through a DTC ring and negotiates 153,600 baud for apps. This
-   is built and host-tested only. The host model enters the launcher in
-   253 main-loop passes (about 0.22 s) against 4,850 at 9600, without
-   XIAO rendering or head transfer time. On hardware, check unpaced
-   XIAO-to-MAIN bursts, UART errors, APRS reception during a session,
+2. **Finish proving burst sessions.** Injected keys now open the launcher
+   in 0.43 s and Traffic in 0.24–0.29 s, with a focus move at 0.19 s, close
+   to the debug overhead. Still check APRS reception during a session,
    disconnects and an older XIAO.
 3. **Overlap fragments.** If launch is still over target, request the next
    fragment while the head sender is busy with the last one.
