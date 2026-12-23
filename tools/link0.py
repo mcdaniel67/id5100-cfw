@@ -131,7 +131,7 @@ SERVICE_COOKIE = 0x1C3F0   # "SVC1" once the integrated service has started
 
 
 def integrated_layout(ver: bytes) -> bool:
-    """CFW1, or MAIN 1.82-E00 or later: the RAM layout this tool assumes."""
+    """Our static name, or MAIN 1.82-E00 or later: the RAM layout this tool assumes."""
     if ver == cfw_build.FAMILY.encode("ascii"):
         return True
     try:

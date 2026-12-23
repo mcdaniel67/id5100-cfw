@@ -100,12 +100,15 @@ M, F, S, D order; the updater writes it, re-reads identity and continues until
 all four match. Direction is not a gate: the stock updater selects MAIN for a
 radio reporting a newer MAIN, which is our downgrade and restore path.
 
-**Letters in the MAIN version are safe.** MAIN's own copy (`FFF00480`) is only
-sent out (`FFF03DB7`). The boot block parses the version the host sends
-(`FFFFC3E2`): digits become hex, `-`, `.`, `A`, `E` and `J` are skipped, and any
-other character makes the result 0. `FFFFC423` compares that with `1.20-000` or
-`1.22-000`. `1.99-E00` (`19900`) and `CFW1-E00` (`0`) are both below `122000`, so
-they take the same accepted path. Static reading; byte 5 must stay `E`.
+**The MAIN version must read as 1.22 or higher.** MAIN's own copy (`FFF00480`) is
+only sent out (`FFF03DB7`). The boot block parses the version the host sends
+(`FFFFC3E2`): each character is one hex nibble, `-`, `.`, `A`, `E` and `J` count
+as 0, and any other character makes the whole result 0. `FFFFC423` compares that
+with the stock minimum, `1.20-000` or `1.22-000`; a lower value gets `FF` instead
+of `AA` unless the variant is `0x63`. `1.99-E00` was accepted and `CFW1-E00`
+refused on hardware. The refusal comes before the loader and any erase, but the
+boot block then waits in the handshake: send nothing more and restart the radio.
+`patcher.check_boot_version()` applies the rule before a write starts.
 
 The variant byte comes from 10 bytes at `+0x20`: `CTCSS AGC` → `0x1e`
 (all E8 images), `P-SCAN ON` → `0x63`, `MSK TRAIN` → `0x28`, anything else

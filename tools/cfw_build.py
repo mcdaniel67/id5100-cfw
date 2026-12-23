@@ -1,12 +1,12 @@
 """Build identity of our MAIN images: target/build_id.h.
 
-The updater version at FFF00480 stays CFW1-E00. This record says which build
+The updater version at FFF00480 stays 5100-E00. This record says which build
 it is. Builds up to 1.99-E00 have no record and are named by that version."""
 import subprocess
 from pathlib import Path
 
 VERSION_AT, RECORD_AT, SIZE = 0xFFF00480, 0xFFFCDD18, 32
-FAMILY = "CFW1-E00"
+FAMILY = "5100-E00"
 RELEASE = "2026.12"
 ROOT = Path(__file__).resolve().parents[1]
 

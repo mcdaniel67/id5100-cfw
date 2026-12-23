@@ -97,7 +97,7 @@ python3 tools/update_head.py "$head_candidate" --expect-sha256 "$head_expected" 
 Without `--write` it traces the handshake and stops after the loader length
 echo. The official Icom updater can still install a patched artifact under Wine,
 but that path is no longer recommended for normal installs. **Never use it to go
-from one `CFW1-E00` build to another:** it sees equal MAIN versions, skips MAIN
+from one `5100-E00` build to another:** it sees equal MAIN versions, skips MAIN
 and picks the head instead, replacing a custom head with the stock one inside
 the artifact. Restoring stock with the official E8 updater still selects MAIN.
 

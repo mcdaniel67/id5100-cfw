@@ -67,6 +67,7 @@ def prepare(candidate: Path, stock: Path, expected_sha256: str | None = None, *,
         raise ValueError("MAIN boot handshake version strings changed")
     versions = patcher.installed_versions(image, allow_version_drift=not official)
     patcher.check_identity_record("MAIN", versions["MAIN"])
+    patcher.check_boot_version(versions["MAIN"])
     if versions["MAIN"][5:] != b"E00":
         raise ValueError("expected MAIN E00 variant")
     if from_head is not None:
@@ -183,6 +184,8 @@ def read_exact(fd, length, timeout):
 
 def transfer(image, loader, version, seed, send, receive):
     """Run a one-shot MAIN session. The caller owns identity and transport."""
+    erasable = False  # the boot block erases only after the whole loader
+
     def expect(label, outgoing, expected, wait):
         try:
             send(outgoing, wait)
@@ -191,7 +194,8 @@ def transfer(image, loader, version, seed, send, receive):
             raise OSError(f"{label}: {exc}") from exc
         if actual != expected:
             reply = actual.hex(" ") if actual else "timeout"
-            raise ValueError(f"{label}: expected {expected.hex(' ')}, received {reply}")
+            hint = "" if erasable else "; nothing was erased, restart the radio before retrying"
+            raise ValueError(f"{label}: expected {expected.hex(' ')}, received {reply}{hint}")
 
     expect("MAIN select", wire.model_frame(1), b"\xaa", 8)
     expect("model", b"ICOM3484M", b"\x55", 8)
@@ -205,6 +209,7 @@ def transfer(image, loader, version, seed, send, receive):
     chain = wire.Session.from_handshake(VARIANT, seed)
     # FFFFC56C..FFFFC590 decodes and stores each loader byte without
     # transmitting. The next reply follows stock erase at FFFFC5DE.
+    erasable = True
     expect("loader preprocessing", chain.encode(loader), b"\xaa", 30)
 
     for index, frame in enumerate(main_frames(image), 1):

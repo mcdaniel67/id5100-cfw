@@ -28,7 +28,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
   slot `FFF0047C` (stock `FFF024D3`); mismatch enters boot server.
 - QUICK+power: `FFF631E3` -> update listener `FFF62EC3`, SCI5 38400 baud,
   `34 84 04` -> 32-byte identity, before operating loop.
-- MAIN version `FFF00480` (8 bytes) is always `CFW1-E00`; the build record at
+- MAIN version `FFF00480` (8 bytes) is always `5100-E00`; the build record at
   `FFFCDD18` (`target/build_id.h`) names the build. Icom's updater selects by
   version difference; ours always writes MAIN. Heads need distinct 1.xx triggers.
 - MAIN stock restore and physical/host-triggered QUICK identity have hardware evidence. Failed P86 reset guard is not a recovery mechanism.

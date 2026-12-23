@@ -1746,6 +1746,28 @@ def check_identity_record(cpu: str, record: bytes) -> None:
             )
 
 
+def boot_version_value(record: bytes) -> int:
+    """The number FFFFC3E2 makes of a version: one hex nibble per character.
+
+    `-`, `.`, `A`, `E` and `J` count as 0. Any other letter makes it all 0.
+    """
+    value = 0
+    for char in record.decode("ascii"):
+        if char not in "0123456789-.AEJ":
+            return 0
+        value = value << 4 | (int(char) if char.isdigit() else 0)
+    return value
+
+
+def check_boot_version(record: bytes) -> None:
+    """Reject a MAIN version the boot block answers with FF (FFFFC423).
+
+    It accepts the sent version only if it is not below stock 1.22-000.
+    """
+    if boot_version_value(record) < boot_version_value(b"1.22-000"):
+        raise IdentityError(f"MAIN version {record!r} is below the boot block's 1.22 minimum")
+
+
 def check_identity_block(block: bytes) -> dict[str, bytes]:
     """Validate a full identity block the way the updater's parser does."""
     identity = parse_identity_block(block)

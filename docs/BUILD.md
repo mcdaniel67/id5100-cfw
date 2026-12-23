@@ -83,7 +83,7 @@ The explicit manifest path keeps the generated manifest under `work/`.
 
 ### Names
 
-Every MAIN build reports the same updater version, `CFW1-E00`. The build record
+Every MAIN build reports the same updater version, `5100-E00`. The build record
 ([build_id.h](../target/build_id.h)) says which build it is: a release name
 such as `2026.12 test` and the commit, with `+` for uncommitted changes. About
 and `combined.py status` show it, and the artifact is named after the commit.
