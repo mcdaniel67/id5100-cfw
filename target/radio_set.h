@@ -13,9 +13,9 @@ enum { RADIO_MODE_VFO = 0, RADIO_MODE_MEMORY = 1 };
 enum { RADIO_SET_APPLIED = 0, RADIO_SET_UNAUTHORIZED = 1, RADIO_SET_BUSY = 2, RADIO_SET_REFUSED = 3 };
 
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value);
-/* LINK_T_MEMORIES: from u16, next u16 (RADIO_LIST_END after the last), then per
- * programmed memory: number u16, bank (0 = A, 26+ = none), channel, Hz u32, name 16 B. */
-enum { RADIO_LIST_END = 0xffff, RADIO_LIST_HEAD = 4, RADIO_LIST_ENTRY = 24, RADIO_LIST_MAX = 8 };
+/* LINK_T_MEMORIES: from u16, next u16 (RADIO_LIST_END after the last), then the
+ * programmed memory in between, if any: number u16, bank (0 = A, 26+ = none), channel, Hz u32, name 16 B. */
+enum { RADIO_LIST_END = 0xffff, RADIO_LIST_HEAD = 4, RADIO_LIST_ENTRY = 24 };
 /* Foreground: runs the request the link module left in link_companion.h. */
 void radio_set_tick(void);
 #endif

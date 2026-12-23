@@ -202,9 +202,9 @@ int main(void) {
     /* A body the resident left goes out once, whole. */
     {
         volatile struct link_companion *c = COMP;
-        for (unsigned i = 0; i < 100; i++) registers[0x1a000 + i] = (uint8_t)(i * 7 + (i % 5 ? 0 : 0xc0));
-        c->out_len = 100; c->out = 0x1a000; ticks(600);
-        assert(listed == 1 && listed_len == 100 && !c->out && !memcmp(listed_body, &registers[0x1a000], 100));
+        for (unsigned i = 0; i < 28; i++) registers[LINK_LIST_ADDR + i] = (uint8_t)(i * 7 + (i % 5 ? 0 : 0xc0));
+        c->list_len = 28; ticks(600);
+        assert(listed == 1 && listed_len == 28 && !c->list_len && !memcmp(listed_body, &registers[LINK_LIST_ADDR], 28));
         ticks(600); assert(listed == 1);
     }
 

@@ -487,7 +487,7 @@ COMP_CODE static void comp_tick(void) {
     if (!comp.started) { /* whatever an earlier module left grants nothing */
         comp.started = 1;
         req = c->info = c->watch = c->set_state = 0;
-        c->out = 0;
+        c->list_len = 0;
     }
     c->request = 0;
     if (rin.set_wait && c->set_state == LINK_SET_DONE) {
@@ -526,11 +526,12 @@ COMP_CODE static unsigned comp_poll_type(void) {
     }
     return LINK_T_HELLO;
 }
-/* A body the resident prepared (target/radio_set.c). */
-static unsigned comp_out_frame(void) {
-    uint32_t at = COMP->out;
-    COMP->out = 0;
-    return encode_typed(WIRE, LINK_T_MEMORIES, 0, 0, &R(at), COMP->out_len);
+/* A stored memory the resident read (target/radio_set.c). */
+typedef char wire_below_list[WIRE_ADDR + MAX_WIRE <= LINK_LIST_ADDR ? 1 : -1];
+static unsigned list_frame(void) {
+    unsigned n = COMP->list_len;
+    COMP->list_len = 0;
+    return encode_typed(WIRE, LINK_T_MEMORIES, 0, 0, &R(LINK_LIST_ADDR), n);
 }
 static void receive_byte(uint8_t);
 static void receive(void) {
@@ -751,7 +752,7 @@ static unsigned next_frame(void) {
     if (rin.stats_due) return stats_frame();
     if (mode != MIRROR && !remote_active()) return 0; /* remote control needs the live screen */
     if (remote_active() && k.passes - last_state >= STATE_TICKS) return state_frame();
-    if (COMP->out) return comp_out_frame();
+    if (COMP->list_len) return list_frame();
     if (k.passes - k.last_stats >= STATS_TICKS)
         return stats_frame();
     return display();

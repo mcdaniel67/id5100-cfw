@@ -16,6 +16,7 @@
 #define LINK_COMP_ADDR 0x0001e7c0u
 #define LINK_COMP_MAGIC 0x4c434231u   /* "LCB1" */
 #define LINK_COMP_REVOKE 0xffffffffu  /* request: end the remote-control grant */
+#define LINK_LIST_ADDR 0x0001e6e0u    /* 32 B between the TX buffer and the message box */
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
@@ -42,11 +43,10 @@ struct link_companion {
     uint8_t set_what, set_side;
     uint8_t set_state;    /* enum link_set_state */
     uint8_t set_result;   /* LINK_IN_* */
-    /* A ready LINK_T_MEMORIES body in resident RAM. The module sends it and
-     * zeroes `out`; the resident then fills the next one. */
-    uint32_t out;
-    uint16_t out_len;
-    uint8_t reserved2[10];
+    /* Nonzero: a LINK_T_MEMORIES body of this length is ready at LINK_LIST_ADDR.
+     * The module sends it and zeroes this; the resident then fills the next. */
+    uint8_t list_len;
+    uint8_t reserved2[15];
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];

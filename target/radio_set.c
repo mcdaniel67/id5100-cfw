@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include "link_companion.h"
+#include "link_msg.h"
 #include "radio_set.h"
 
 /* Every stock routine takes (value..., side) and returns in r1. They run from
@@ -122,19 +123,15 @@ static uint32_t rd32(uint32_t a)
 {
     return (uint32_t)RD8(a) << 24 | (uint32_t)RD8(a + 1u) << 16 | (uint32_t)RD8(a + 2u) << 8 | RD8(a + 3u);
 }
-static void wr32(uint32_t a, uint32_t v)
-{
-    WR8(a, (uint8_t)(v >> 24)); WR8(a + 1u, (uint8_t)(v >> 16)); WR8(a + 2u, (uint8_t)(v >> 8)); WR8(a + 3u, (uint8_t)v);
-}
-
 /* The stored record: 49 bytes per memory from EEPROM address 0. Bytes 0-2 hold
  * the step kind (top 3 bits) and an 18-bit step count, 11-26 the name. Stock's
  * own unpacker (FFF283E3) also starts a stock follow-up action, so not that. */
 #define RECORD 49u
 #define RECORD_USED 27u
-static struct { uint16_t next; uint8_t on, fill, body[RADIO_LIST_HEAD + RADIO_LIST_MAX * RADIO_LIST_ENTRY]; } list;
-static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
-static void list_entry(uint8_t *p, unsigned n)
+static struct { uint16_t next; uint8_t on; } list;
+typedef char list_fits[LINK_LIST_ADDR + RADIO_LIST_HEAD + RADIO_LIST_ENTRY <= LINK_MSG_BOX_ADDR ? 1 : -1];
+static void put16(uint32_t a, uint32_t v) { WR8(a, (uint8_t)(v >> 8)); WR8(a + 1u, (uint8_t)v); }
+static void list_entry(uint32_t p, unsigned n)
 {
     uint8_t rec[RECORD_USED];
     uint32_t hz;
@@ -148,38 +145,36 @@ static void list_entry(uint8_t *p, unsigned n)
     default: hz = 0; break;
     }
     put16(p, n);
-    p[2] = RD8(BANK_TABLE + 2u * n) & 0x1fu;
-    p[3] = RD8(BANK_TABLE + 2u * n + 1u);
-    put16(p + 4, hz >> 16);
-    put16(p + 6, hz);
-    for (i = 0; i < 16u; ++i) p[8 + i] = rec[11u + i];
+    WR8(p + 2u, RD8(BANK_TABLE + 2u * n) & 0x1fu);
+    WR8(p + 3u, RD8(BANK_TABLE + 2u * n + 1u));
+    put16(p + 4u, hz >> 16);
+    put16(p + 6u, hz);
+    for (i = 0; i < 16u; ++i) WR8(p + 8u + i, rec[11u + i]);
 }
 /* One stored record per pass at most: ~1.1 ms on the EEPROM bus, short enough
  * that the module's receive poll (one byte per pass) keeps up. */
 static void list_step(void)
 {
-    if (!list.on || rd32(COMP(out))) return;                 /* the last body is still waiting */
+    unsigned n = list.next;
+    uint8_t len = RADIO_LIST_HEAD;
+    if (!list.on || RD8(COMP(list_len))) return;             /* the last body is still waiting */
     if (!rd32(COMP(grant_left))) { list.on = 0; return; }
     if ((RD8(0x12422u) & 0x80u) || RD8(0x11fddu)) return;    /* not while transmitting */
-    if (!list.fill) put16(list.body, list.next);
-    while (list.next < MEMORIES && list.fill < RADIO_LIST_MAX) {
-        unsigned n = list.next++;
-        if (RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u) continue;
-        list_entry(list.body + RADIO_LIST_HEAD + RADIO_LIST_ENTRY * list.fill++, n);
-        return;
+    put16(LINK_LIST_ADDR, n);
+    while (n < MEMORIES && (RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u)) ++n;
+    if (n < MEMORIES) {
+        list_entry(LINK_LIST_ADDR + RADIO_LIST_HEAD, n++);
+        len += RADIO_LIST_ENTRY;
     }
-    list.on = list.next < MEMORIES;
-    put16(list.body + 2, list.on ? list.next : RADIO_LIST_END);
-    WR8(COMP(out_len), 0);
-    WR8(COMP(out_len) + 1u, (uint8_t)(RADIO_LIST_HEAD + RADIO_LIST_ENTRY * list.fill));
-    list.fill = 0;
-    wr32(COMP(out), (uint32_t)(uintptr_t)list.body);
+    list.on = n < MEMORIES;
+    list.next = (uint16_t)n;
+    put16(LINK_LIST_ADDR + 2u, list.on ? n : RADIO_LIST_END);
+    WR8(COMP(list_len), len);
 }
 static uint8_t list_start(uint32_t from)
 {
     if (from >= MEMORIES) return RADIO_SET_REFUSED;
     list.next = (uint16_t)from;
-    list.fill = 0;
     list.on = 1;
     return RADIO_SET_APPLIED;
 }

@@ -98,30 +98,32 @@ int main(void)
     m[COMP(grant_left) + 3] = 1; m[COMP(set_state)] = LINK_SET_REQUESTED;
     radio_set_tick(); assert(hz[0] == 144390000 && m[COMP(set_state)] == LINK_SET_DONE && !m[COMP(set_result)]);
     calls = 0; radio_set_tick(); assert(!calls);
-    /* The list: one stored record per pass, up to 8 a body, and it waits for the module. */
+    /* The list: one stored record per pass and body, and it waits for the module. */
     {
-        const uint8_t *b = list.body;
-        unsigned passes = 0;
-        for (unsigned n = 300; n < 308; n++) bank(n, 25, (uint8_t)(n - 300));
+        const uint8_t *b = m + LINK_LIST_ADDR;
+        static const unsigned want[] = {89, 200, 300, 301, 500};
+        unsigned i, from = 0;
+        bank(300, 25, 0); bank(301, 25, 1);
         m[COMP(set_what)] = RADIO_SET_LIST; memset(m + COMP(set_value), 0, 4); m[COMP(set_state)] = LINK_SET_REQUESTED;
         eeprom_reads = 0; radio_set_tick(); assert(m[COMP(set_state)] == LINK_SET_DONE && !m[COMP(set_result)] && !eeprom_reads);
-        while (!rd32(COMP(out))) { unsigned was = eeprom_reads; radio_set_tick(); assert(eeprom_reads <= was + 1 && ++passes < 50); }
-        assert(eeprom_reads == 8 && m[COMP(out_len) + 1] == 4 + 8 * 24 && b[0] == 0 && b[1] == 0);
-        assert(b[2] == (306 >> 8) && b[3] == (306 & 255));
-        assert(b[5] == 89 && b[6] == 0 && b[7] == 73 && (b[8] << 24 | b[9] << 16 | b[10] << 8 | b[11]) == 442625000 && !memcmp(b + 12, "WB7DOB  ", 8));
-        assert(b[29] == 200 && b[30] == 3 && (b[32] << 24 | b[33] << 16 | b[34] << 8 | b[35]) == 446006250);
-        assert(b[54] == 25);
-        for (int i = 0; i < 5; i++) radio_set_tick();
-        assert(eeprom_reads == 8);                               /* not sent yet: nothing overwritten */
-        wr32(COMP(out), 0); m[0x12422] = 0x80;
-        for (int i = 0; i < 5; i++) radio_set_tick();
-        assert(eeprom_reads == 8); m[0x12422] = 0;               /* paused while transmitting */
-        for (passes = 0; !rd32(COMP(out)); passes++) { radio_set_tick(); assert(passes < 50); }
-        assert(eeprom_reads == 11 && m[COMP(out_len) + 1] == 4 + 3 * 24 && b[1] == (306 & 255) && b[2] == 0xff && b[3] == 0xff);
-        assert(b[54] == 0x1f);                                   /* 500: in no bank */
-        wr32(COMP(out), 0); radio_set_tick(); assert(!rd32(COMP(out)) && !list.on);
-        m[COMP(set_state)] = LINK_SET_REQUESTED; radio_set_tick(); assert(list.on);
-        wr32(COMP(grant_left), 0); radio_set_tick(); assert(!list.on && eeprom_reads == 11);      /* grant ended */
+        for (i = 0; i < 5; i++) {
+            if (i == 2) { m[0x12422] = 0x80; radio_set_tick(); assert(eeprom_reads == i && !m[COMP(list_len)]); m[0x12422] = 0; }
+            radio_set_tick(); radio_set_tick(); radio_set_tick();         /* not sent yet: nothing overwritten */
+            assert(eeprom_reads == i + 1 && m[COMP(list_len)] == 28);
+            assert((unsigned)(b[0] << 8 | b[1]) == from && (unsigned)(b[4] << 8 | b[5]) == want[i]);
+            from = want[i] + 1; assert((unsigned)(b[2] << 8 | b[3]) == from);
+            uint32_t f = (uint32_t)b[8] << 24 | (uint32_t)b[9] << 16 | (uint32_t)b[10] << 8 | b[11];
+            assert(f == (i == 1 ? 446006250u : 442625000u) && !memcmp(b + 12, "WB7DOB          ", 16));
+            if (i == 0) assert(b[6] == 0 && b[7] == 73);
+            if (i == 1) assert(b[6] == 3 && b[7] == 0);                   /* flag bits dropped */
+            if (i == 4) assert(b[6] == 0x1f);                             /* in no bank */
+            m[COMP(list_len)] = 0;
+        }
+        radio_set_tick(); assert(m[COMP(list_len)] == 4 && b[2] == 0xff && b[3] == 0xff && eeprom_reads == 5 && !list.on);
+        m[COMP(list_len)] = 0; radio_set_tick(); assert(!m[COMP(list_len)]);
+        bank(999, 0, 99); assert(list_start(999) == 0); radio_set_tick();
+        assert(m[COMP(list_len)] == 28 && b[2] == 0xff && b[3] == 0xff && !list.on); m[COMP(list_len)] = 0;
+        list_start(0); m[COMP(grant_left) + 3] = 0; radio_set_tick(); assert(!list.on && !m[COMP(list_len)]);   /* grant ended */
         assert(list_start(1000) == RADIO_SET_REFUSED);
     }
     puts("radio set: ok");

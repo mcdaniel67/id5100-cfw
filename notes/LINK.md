@@ -22,7 +22,7 @@ The body type is its first byte.
 | `02` | RUN | `gen`, offset u16 big-endian, 1–48 bytes of the display block |
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
-| `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then up to 8 records: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
+| `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then that memory, if any: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
 | `05` STATE | version 2, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. About 5 a second while remote control is on ([Radio API](#radio-api)) |
 
 ## Display mirror
@@ -419,8 +419,8 @@ text. `signal_raw` is an uncalibrated 10-bit ADC reading, not an S-meter.
 Ask again from `next` until it is null. An empty page with a `next` means the
 radio is still sending: wait about 150 ms. The first request makes the
 resident read the stored records with the stock EEPROM read routine
-(`FFF1F08C`, reads only, one record per main-loop pass) and send them eight at
-a time in `0E` frames through the companion block. The XIAO keeps them until
+(`FFF1F08C`, reads only, one record per main-loop pass) and send each in a
+`0E` frame, handed to the module at `1E6E0`. The XIAO keeps them until
 `reload` or its next restart, so memories edited on the radio need a `reload`.
 `truncated` 1 means the XIAO ran out of room.
 
@@ -521,6 +521,7 @@ of `test_fast.c`.
 | `1D3A0–1D3A3` | TXI4 DTC vector (DTCVBR = `1D000`; RXI4 at `1D39C` unused) |
 | `1D3A4–1E447` | code; the limit is `1E448` |
 | `1E448–1E6DF` | transmit buffer (DTC source) |
+| `1E6E0–1E6FF` | stored memory on its way out (`target/radio_set.c`) |
 | `1E700–1E789` | phone frame mailbox (resident ABI) |
 | `1E7C0–1E7FF` | companion block (rx7, `link_companion.h`) |
 
