@@ -40,7 +40,7 @@ class DuplexLoader(unittest.TestCase):
         syms = getattr(self, "syms", {})
         with patch.object(link, "symbol",
                           side_effect=lambda e, n: syms.get(n, self.tick if n == "_tick" else
-                                                         (None if n == "_rin" else 0x1d100))), \
+                                                         (None if n in ("_rin", "_tick_ram") else 0x1d100))), \
                 patch.object(link.dbg, "peek", side_effect=lambda p, a, n: self.ram[a]), \
                 patch.object(link.dbg, "write_pool", side_effect=self.write), \
                 patch.object(link.time, "sleep"):
@@ -219,6 +219,23 @@ class InstalledImage(unittest.TestCase):
         self.assertEqual(self.writes, [])
         link.release_remote_press(self.port, self.images["rx4"])
         self.assertEqual(self.writes, [link.HEAD_EVT])
+
+    def test_flash_code_is_matched_by_the_ram_part_alone(self):
+        """link4flash: the ELF also has code in MAIN flash, outside the .bin."""
+        flash = (0xFFFCDD40, 0xFFFCEF24)
+        with patch.object(link, "constant_ranges", return_value=[(link.BASE, link.BASE + 16), self.CODE, flash]):
+            self.assertTrue(link.installed_is(self.port, self.images["rx4"]))
+            self.assertFalse(link.installed_is(self.port, self.images["rx5"]))
+
+    def test_load_refuses_a_ram_part_whose_flash_code_is_not_installed(self):
+        image, tag = self.images["rx5"], 0xFFFCDD40
+        image.with_suffix(".code").write_bytes(b"\x11\x22\x33\x44" + bytes(8))
+        self.ram[tag] = b"\x11\x22\x33\x45"
+        with patch.object(link, "symbol", side_effect=lambda e, n: {"_tick": self.tick, "_link_tag": tag}.get(n)), \
+                patch.object(link, "image_limit", return_value=link.LINK4_LIMIT), \
+                self.assertRaisesRegex(SystemExit, "another build"):
+            link.load(self.port, image)
+        self.assertEqual(self.writes, [])
 
     def test_a_missing_elf_or_foreign_header_never_matches(self):
         with patch.object(link, "constant_ranges", return_value=[]):
