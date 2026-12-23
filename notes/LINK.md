@@ -394,6 +394,10 @@ against one works on the other.
 | `scan <a\|b> <on\|off>` | Start a scan of the kind last chosen on that side, or stop it |
 | `back` | Leave a pop-up or another screen without choosing |
 | `monitor <a\|b> <on\|off>` | Open or close the squelch |
+| `volume <a/b> <0-32>`, `squelch <a/b> <0-32>` | Set the side’s knob level |
+| `oper <a/b> <fm/fm-n/am/am-n>` | Select an operating mode supported at the tuned frequency |
+| `tonevalue <a/b> <tone/tsql> <Hz>`, `tonevalue <a/b> dtcs <code>` | Select a CTCSS frequency or DTCS code |
+| `settings reload`, `settings <n>` | Refresh the read-only menu snapshot, then read pages from index n through the final null cursor |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,

@@ -224,16 +224,20 @@ use QUICK. After the update, the new image's boot path decides what runs.
 
 ## Radio tab
 
-The web page opens on the Radio tab. It works from a phone without the
+Open `http://id5100.local/` on a LAN with multicast DNS, or use the XIAO’s DHCP address. The web page opens on the Radio tab. It works from a phone without the
 renderer and without internet, while remote control is on (MENU > Modchip >
 Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
 
 - **Sides A and B:** frequency, memory, signal and busy. **Make main** picks
   the MAIN side. Below: knob steps, a box for a frequency or memory, and
   VFO/Memory.
-- **Settings:** power, duplex, tone, skip (memory mode), scan, monitor, volume
-  and squelch. Each appears only if the radio reports it, so older firmware
-  shows fewer.
+- **Side controls:** power, duplex, tone mode, CTCSS frequency or DTCS code,
+  skip (memory mode), scan and monitor. Volume and squelch use steps 0–32.
+  Operating mode offers FM/FM-N or air-band AM/AM-N where supported.
+  Each control appears when MAIN reports the corresponding capability.
+- **Radio settings:** open the list to read stored menu values, search by
+  setting or group, and tap Reload to read them again. Edit these values
+  on the radio.
 - **F bar:** the radio's own F key and soft keys, at the bottom of the screen.
   They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
   If a key opens another screen on the radio, the page offers **Back to Home**.
