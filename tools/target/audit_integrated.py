@@ -150,7 +150,7 @@ def main():
     assert build and image[0xcdd18:0xcdd38] == payload[0x18:0x38], "missing build record"
     report.update(build)
     if "_link_image" in svc:
-        built = ROOT / "work/integrated-build/autoload/link4.bin"
+        built = ROOT / "work/integrated-build/autoload/link4flash.bin"
         module = built.read_bytes()
         offset = svc["_link_image"] - base
         assert 16 < len(module) <= 0x1448 and module[:8] == b"RMOD" + (1).to_bytes(4, "big")
@@ -158,7 +158,13 @@ def main():
         assert image[offset:offset + len(module)] == module, "embedded link4 differs from loader image"
         nm = subprocess.check_output([str(OBJDUMP.with_name("rx-elf-nm")), str(built.with_suffix(".elf"))], text=True)
         msym = {p[2]: int(p[0], 16) for line in nm.splitlines() if len(p := line.split()) == 3}
-        assert int.from_bytes(module[12:16], "big") == msym["_tick"]
+        assert int.from_bytes(module[12:16], "big") == msym["_tick_ram"]
+        code = built.with_suffix(".code").read_bytes()
+        offset = svc["_link_code"] - base
+        assert svc["_link_code"] == msym["_link_tag"] == 0xfffcdd40, "link code moved"
+        assert image[offset:offset + len(code)] == code, "embedded link code differs"
+        assert msym["_link_tag"] < msym["_tick"] < msym["_link_tag"] + len(code)
+        report["link4_code_bytes"] = len(code)
         assert int.from_bytes(module[8:12], "big") == 0
         for name, size in (("_remote_grant", 4), ("_rin", 36), ("_link_mode", 1)):
             at = msym[name] - 0x1d000

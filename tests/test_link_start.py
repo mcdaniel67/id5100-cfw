@@ -22,6 +22,13 @@ class LinkStart(unittest.TestCase):
         with self.assertRaises(SystemExit):
             generate(IMAGE + bytes(0x1448), SYMS)
 
+    def test_flash_code_goes_with_its_ram_image(self):
+        code, syms = bytes(range(8)), SYMS | {"_tick": 0xFFFCDD44, "_tick_ram": TICK, "_link_tag": 0xFFFCDD40}
+        self.assertIn('section(".linkcode")', generate(IMAGE, syms, code))
+        for changes in ({"_link_tag": 0xFFFCDD44}, {"_tick": TICK}, {"_tick_ram": TICK + 1}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                generate(IMAGE, syms | changes, code)
+
     def test_accepts_remote_input_that_starts_off(self):
         """link4 carries remote input; the image must hold it off (zero)."""
         image = IMAGE + bytes(64)

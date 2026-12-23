@@ -507,8 +507,14 @@ The module and the page share a companion block at
   request. The service shows the module's data only while `passes` is
   still moving.
 
-The image has 456 bytes spare (4,736 of 5,192). Companion code and the constant
-section sit in `LOWTEXT` below the DTC vector. Host model: the rx7 section
+**Two forms of link4, one source.** Companion builds ship `link4flash`
+(`link4flash.ld`): the code runs from MAIN flash at `FFFCDD40` (`.linkcode` in
+`integrated.ld`), and RAM holds only the header, state, a 24-byte entry and
+the DTC vector, up to `1D3A4`. The entry compares a tag built from the sources
+and flags with the one in flash and does nothing on a mismatch, so a RAM image
+from another build cannot run foreign code. `link4.bin` (`link4.ld`) is the
+all-RAM form for bench loading without a flash; it must fit below `1E448` and
+is nearly full, with companion code in `LOWTEXT` below the DTC vector. Host model: the rx7 section
 of `test_fast.c`.
 
 **RAM map while link4 is loaded** (link-time asserts in `link4.ld`, `link0.c`):
@@ -516,10 +522,10 @@ of `test_fast.c`.
 | Range | Owner |
 |---|---|
 | `1D000–1D00F` | RMOD header |
-| `1D010–1D227` | state, DTC record `txrec`, chunk sums |
-| `1D228–1D353` | rx7 `LOWTEXT`: companion code and constants (76 bytes spare) |
+| `1D010–1D23B` | state, DTC record `txrec`, chunk sums |
+| `1D23C–1D39F` | `link4flash`: its RAM entry. All-RAM form: `LOWTEXT` companion code |
 | `1D3A0–1D3A3` | TXI4 DTC vector (DTCVBR = `1D000`; RXI4 at `1D39C` unused) |
-| `1D3A4–1E447` | code; the limit is `1E448` |
+| `1D3A4–1E447` | free with `link4flash`; code in the all-RAM form |
 | `1E448–1E6DF` | transmit buffer (DTC source) |
 | `1E6E0–1E6FF` | stored memory on its way out (`target/radio_set.c`) |
 | `1E700–1E789` | phone frame mailbox (resident ABI) |

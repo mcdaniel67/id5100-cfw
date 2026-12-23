@@ -122,7 +122,7 @@ upload them.
 
 ## 3. The link module
 
-`--companion` builds link4 and embeds it; nothing needs loading. For link
+`--companion` builds link4flash and embeds it; nothing needs loading. For link
 development, build it on its own and load it into RAM over the debug cable:
 
 ```sh
@@ -135,7 +135,9 @@ python3 tools/link0.py load   --image "$img"   # disables the running module, wr
 Keep `link4.elf` beside `link4.bin`: every `link0.py` command reads its
 symbols, and `remote-auth`/`remote-revoke` refuse unless the radio holds that
 exact build. For the embedded link, pass the build's
-`work/integrated-build/autoload/link4.bin`. One process owns the RTS05 port at
+`work/integrated-build/autoload/link4flash.bin`: that form runs its code from
+MAIN flash and only works on the MAIN build it was made with. `link4.bin` is
+the all-RAM form for the bench, limited to the 5 KB module window. One process owns the RTS05 port at
 a time: stop debug clients, watches and updaters first. Radio at Home and
 disarmed.
 

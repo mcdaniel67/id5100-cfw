@@ -5,6 +5,7 @@ SECTIONS {
  .api 0xfffcdd00 : { KEEP(*(.text.api)) . = ALIGN(4); }
  .build_id 0xfffcdd18 : { KEEP(*(.build_id)) }   /* data only: a mixed section would be word-swapped as code */
  ASSERT(SIZEOF(.api) == 0x18 && SIZEOF(.build_id) == 32, "API or build record moved")
+ .linkcode 0xfffcdd40 : { KEEP(*(.linkcode)) }   /* link4flash.ld is linked for this address; empty without COMPANION */
  .text : ALIGN(4) {
   KEEP(*(.text.isr)) *(.text .text.*) . = ALIGN(4);
  }

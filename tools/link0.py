@@ -2,7 +2,7 @@
 """Manage the XIAO link module over RTS05 (notes/LINK.md).
 
     python3 tools/link0.py status
-    python3 tools/link0.py status --image target/modules/build/link4.bin
+    python3 tools/link0.py status --image work/integrated-build/autoload/link4flash.bin
 
 For link4, keep the matching .bin and .elf together. Pass the installed
 build to status, remote-auth, remote-revoke and unload. Before switching
@@ -89,6 +89,11 @@ def constant_ranges(elf: Path) -> list[tuple[int, int]]:
     return sorted(out)
 
 
+def tick_hook(elf: Path) -> int | None:
+    """The header's tick hook: link4flash.elf keeps its code in flash behind _tick_ram."""
+    return symbol(elf, "_tick_ram") or symbol(elf, "_tick")
+
+
 def installed_is(p: dbg.Port, image: Path | None) -> bool:
     """The module at BASE is exactly this image: header and every read-only
     section read back from MAIN. The 32-byte tick signature alone cannot tell
@@ -97,6 +102,9 @@ def installed_is(p: dbg.Port, image: Path | None) -> bool:
         return False
     data = image.read_bytes()
     ranges = constant_ranges(image.with_suffix(".elf"))
+    # Flash code is covered by its tag: the RAM entry runs nothing without it.
+    flash = [r for r in ranges if r[0] >= 0xFFF00000]
+    ranges = [r for r in ranges if r not in flash]
     _, tick = dbg.check_module(data, BASE, p.layout)
     if not ranges or ranges[0] != (BASE, BASE + 16) or \
             not any(lo <= tick < hi for lo, hi in ranges):
@@ -116,7 +124,7 @@ def matches_link1(p: dbg.Port, image: Path | None) -> bool:
     if not symbol(elf, "_peer"):
         return False
     _, tick = dbg.check_module(image.read_bytes(), BASE, p.layout)
-    if not tick or tick != symbol(elf, "_tick"):
+    if not tick or tick != tick_hook(elf):
         return False
     return installed_is(p, image)
 
@@ -274,6 +282,10 @@ def load(p: dbg.Port, path: Path) -> None:
     limit = image_limit(path)
     if BASE + len(image) > limit:
         raise SystemExit(f"image ends at 0x{BASE + len(image):x}, past 0x{limit:x}")
+    tag = symbol(path.with_suffix(".elf"), "_link_tag")
+    if tag and dbg.peek(p, tag, 4) != path.with_suffix(".code").read_bytes()[:4]:
+        raise SystemExit("this image runs its code from MAIN flash, and the radio's MAIN is another build; "
+                         "load the all-RAM link4.bin instead")
     idle_checks(p, image=path)
     unload(p, path)
     idle_checks(p, want_ptr=False)
@@ -311,7 +323,7 @@ def status(p: dbg.Port, elf: Path) -> None:
     print(f"module pointer 0x{ptr:x}  SCI4 {'on' if on else 'stopped'} (SCR {scr:02x})")
     if ptr != BASE:
         return
-    tick = symbol(elf, "_tick")
+    tick = tick_hook(elf)
     if not tick or int.from_bytes(dbg.peek(p, BASE + 12, 4), "big") != tick:
         print("different module loaded; supply its --image to decode counters")
         return

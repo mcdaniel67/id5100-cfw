@@ -93,6 +93,15 @@ LINK4_SMALLER := -fno-reorder-blocks -fno-caller-saves -fno-tree-ch -fno-move-lo
 $(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
 	$(CC) $(CFLAGS) $(LINK4_SMALLER) -DPARSER_MAX=140 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4.map $< -o $@
 
+# The shipped form: code in flash, about 1 KB of RAM (link4flash.ld). The tag
+# ties the RAM image to the flash code of the same sources and flags.
+LINK4_SOURCES := link0/link0.c link4flash.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h
+$(BUILD)/link4flash.elf: $(LINK4_SOURCES) Makefile | $(BUILD)
+	$(CC) $(CFLAGS) $(LINK4_SMALLER) -DPARSER_MAX=140 -DLINK_TAG=0x$$(cat $(LINK4_SOURCES) Makefile | sha256sum | cut -c1-8)u $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4flash.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4flash.map $< -o $@
+$(BUILD)/link4flash.bin: $(BUILD)/link4flash.elf
+	$(OBJCOPY) -I elf32-rx-be-ns -O binary -R .linktag -R .text -R .rodata $< $@
+	$(OBJCOPY) -I elf32-rx-be-ns -O binary -j .linktag -j .text -j .rodata $< $(BUILD)/link4flash.code
+
 # Head framebuffer-mode bench test (needs head 1.29): streams a moving frame ~30 s.
 $(BUILD)/fbtest.elf: fbtest/fbtest.c fbtest/fbtest.h ../ui/fbz.c ../ui/fbz.h ../platform/plat.h module.ld | $(BUILD)
 	$(CC) $(CFLAGS) $(LDFLAGS) -Wl,-Map,$(BUILD)/fbtest.map fbtest/fbtest.c ../ui/fbz.c -o $@

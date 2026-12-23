@@ -582,7 +582,19 @@ static void receive_byte(uint8_t byte) {
     peer.last_ok = k.passes;
 }
 void tick(void);
+#ifdef LINK_TAG
+/* The code is in flash (link4flash.ld). RAM keeps this entry, which does
+ * nothing unless the flash holds the code this RAM image was built with. */
+__attribute__((section(".linktag"), used)) const uint32_t link_tag = LINK_TAG;
+__attribute__((section(".ramtext"), used, noinline)) void tick_ram(void) {
+    void (*run)(void) = tick;
+    __asm__("" : "+r"(run));   /* RAM to flash: an indirect call, not a relative one */
+    if (*(const volatile uint32_t *)&link_tag == LINK_TAG) run();
+}
+MODULE_HEADER_HOOKS(1, 0, tick_ram);
+#else
 MODULE_HEADER_HOOKS(1, 0, tick);
+#endif
 
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = v >> 24; p[1] = v >> 16; p[2] = v >> 8; p[3] = v;

@@ -13,8 +13,8 @@ $(BUILD)/integrated.o: FLAGS += -I$(BUILD)
 $(BUILD)/integrated.o: $(BUILD)/link_image.inc
 .PHONY: force_link
 $(BUILD)/link_image.inc: force_link | $(BUILD)
-	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/link4.bin
-	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/link4.bin $@
+	$(MAKE) -C ../modules BUILD=$(LINK_DIR) $(LINK_DIR)/link4flash.bin
+	python3 ../../tools/target/embed_link.py $(NM) $(LINK_DIR)/link4flash.bin $@
 endif
 -include $(OBJS:%=$(BUILD)/%.d)
 $(OBJS:%=$(BUILD)/%.o): firmware.mk

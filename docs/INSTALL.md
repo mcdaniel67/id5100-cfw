@@ -62,7 +62,8 @@ python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected"
 **Upgrading a radio already running this firmware:** leave it at Home,
 disarmed, with no RAM module loaded. A `--companion` build
 starts a link module at boot: remove it with
-`python3 tools/link0.py unload --image <that build's autoload/link4.bin>`
+`python3 tools/link0.py unload --image <that build's autoload/link4flash.bin>`
+(`autoload/link4.bin` for builds before the link code moved to flash)
 (for 1.93 to 1.99, whose link ran from MAIN flash, enter with physical QUICK
 instead). This also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
 The staged RAM entry utility (`target/modules/build/update-entry.bin`, the

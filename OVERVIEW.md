@@ -157,9 +157,9 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   from hooks. APRS persistence uses a private data-flash journal outside stock EEPROM (`SETTINGS-STORAGE`).
 - MAIN/head SCI1 (`MAIN-LINK`); UT-133 SCI6, sibling project not a dependency.
 - XIAO link on SCI4 (`LINK`, `docs/COMPANION.md`): standalone builds leave
-  SCI4 alone; `--companion` copies link4 into `1D000` at boot, quiet with
+  SCI4 alone; `--companion` runs link4 from flash (`FFFCDD40`) with its state at `1D000`, quiet with
   remote input off. One fixed rate on both ends (`LINK_BAUD`), so MAIN and the
-  XIAO update together. RAM: image from `1D000`, `1E448..1E6DF` TX buffer, DTC
+  XIAO update together. RAM: state from `1D000`, `1E448..1E6DF` TX buffer, DTC
   vector at `1D3A0`. It overlaps the wired update-entry utility at `1E400`:
   unload before update. Remote input needs a debug-cable grant; the mirror
   needs the PC renderer and a private head image. With
