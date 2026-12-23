@@ -4,13 +4,12 @@ ESP-IDF application for a Seeed XIAO ESP32-C5 wired to the
 [MAIN debug pads](../../notes/HARDWARE.md#xiao-esp32-c5-wired-test). It is a
 BLE KISS TNC for APRSdroid, a Wi-Fi map and heard list, the relay for the
 head-screen mirror and web input, and it updates itself over Wi-Fi.
-**Setup, the three MAIN link paths and acceptance checks:
+**Setup, the MAIN link paths and acceptance checks:
 [Companion setup](../../docs/COMPANION.md).** This page covers the XIAO itself.
 
 | MAIN side | Link | What this app does with it |
 |---|---|---|
-| link4 rx6 (v0.1: in RAM on 1.85, or at boot from a `4f44deb`+ autoload build) | 9600, steps up to 153,600 | Frames, display block, status, grant flag, web input, step-up |
-| link2 (boot-loaded in 1.85) | 9600 | Frames, status, phone-message offers. No display, no input |
+| link4 (`--link-autoload` build) | 153,600 (`LINK_BAUD`) | Frames, display block, status, grant flag, web input, phone-message offers |
 | Standalone build | none | Nothing; leave the XIAO unwired |
 
 ## Data path
@@ -50,7 +49,7 @@ passphrase and `OTA_TOKEN`, and every built image contains them.
 | `GET /` | Leaflet map, heard list and raw log. AX.25/APRS decoding runs in the browser: uncompressed, compressed and Mic-E positions, objects, items and third-party frames. History is kept in that browser's `localStorage`. Map tiles and Leaflet load from the internet. |
 | `GET /apps`, `GET /api/apps` | [Companion apps](../../docs/APPS.md) and their read-only 320 × 128 display |
 | `GET /api/frames?since=N` | Raw frames as hex from a 128-entry ring, with XIAO uptime timestamps |
-| `GET /api/status` | Uptime, frame count, BLE subscriber, RSSI, Wi-Fi power-save mode (`ps`, 0 = off), heap, slot, build, return-path receipts and age, link speed (`speed`), remote input counters (`remote`) |
+| `GET /api/status` | Uptime, frame count, BLE subscriber, RSSI, Wi-Fi power-save mode (`ps`, 0 = off), heap, slot, build, return-path receipts and age, link rate (`baud`), remote input counters (`remote`) |
 | `POST /api/ota` | Raw app image with `X-Token`. Rejects non-`xiao_kiss` images before writing. |
 | `GET /api/head?since=SEQ` | Last committed 0x444-byte head display block, as hex. Omitted when unchanged. |
 | `POST /api/head/fb` | 5,120-byte head framebuffer from `tools/headsim/live.py`, with `X-Token` and `X-Seq` |

@@ -119,13 +119,6 @@ unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now) {
     xSemaphoreGive(lock);
     return n;
 }
-static atomic_uint speed_baud = 9600, speed_switches, speed_fallbacks, speed_refused;
-void web_link_speed(unsigned baud, unsigned switches, unsigned fallbacks, unsigned refused) {
-    atomic_store(&speed_baud, baud);
-    atomic_store(&speed_switches, switches);
-    atomic_store(&speed_fallbacks, fallbacks);
-    atomic_store(&speed_refused, refused);
-}
 void web_rin_result(uint16_t id, uint8_t result) {
     if (!lock) return;
     xSemaphoreTake(lock, portMAX_DELAY);
@@ -225,7 +218,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              "\"complete\":%d,\"radio\":{\"seen\":%lu,\"age_ms\":%lu,\"ax_sent\":%lu,\"ax_lost\":%lu,"
              "\"runs\":%lu,\"commits\":%lu,\"refreshes\":%lu,\"wire_lost\":%lu}},"
              "\"return_path\":{\"polls\":%u,\"receipts\":%u,\"age_ms\":%lu},"
-             "\"speed\":{\"baud\":%lu,\"switches\":%lu,\"fallbacks\":%lu,\"refused\":%lu},"
+             "\"baud\":%u,"
              "\"fb\":{\"count\":%lu,\"age_ms\":%lu},"
              "\"phone_msg\":{\"enabled\":%d,\"queued\":%lu,\"offered\":%lu,\"accepted\":%lu,"
              "\"sent\":%lu,\"failed\":%lu,\"rejected\":%lu,\"expired\":%lu,\"dropped\":%u,"
@@ -245,8 +238,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              (unsigned long)link_be32(link_view.stats.refreshes), (unsigned long)link_be32(link_view.stats.wire_lost),
              atomic_load(&polls), atomic_load(&receipts),
              (unsigned long)(confirmed ? now_ms() - confirmed : 0),
-             (unsigned long)atomic_load(&speed_baud), (unsigned long)atomic_load(&speed_switches),
-             (unsigned long)atomic_load(&speed_fallbacks), (unsigned long)atomic_load(&speed_refused),
+             LINK_BAUD,
              (unsigned long)fb_count, (unsigned long)(fb_valid ? now_ms() - fb_at_ms : 0),
              phone_enabled_view, (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
              (unsigned long)phone_view.accepted, (unsigned long)phone_view.sent,
@@ -374,7 +366,7 @@ void web_app_snapshot(struct app_feed *feed) {
     }
     xSemaphoreGive(lock);
     feed->total = atomic_load(&frames_total);
-    feed->baud = atomic_load(&speed_baud);
+    feed->baud = LINK_BAUD;
     feed->ble = bridge_subscribed();
 }
 

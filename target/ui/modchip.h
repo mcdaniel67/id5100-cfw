@@ -9,7 +9,7 @@
 #define MODCHIP_SCREEN 0x24u      /* free stock screen 36, a copy of Version's record */
 #define MODCHIP_GRANT_MIN 30u     /* front-panel remote-control grant */
 
-enum modchip_link { MODCHIP_NO_MODULE, MODCHIP_QUIET, MODCHIP_9600, MODCHIP_153600 };
+enum modchip_link { MODCHIP_NO_MODULE, MODCHIP_QUIET, MODCHIP_ACTIVE };
 enum modchip_row { MODCHIP_REMOTE, MODCHIP_MESSAGES };
 enum modchip_key { MODCHIP_UP = 1, MODCHIP_DOWN, MODCHIP_OK };
 enum modchip_action { MODCHIP_NONE, MODCHIP_GRANT, MODCHIP_REVOKE, MODCHIP_MSG_ON, MODCHIP_MSG_OFF };

@@ -41,7 +41,7 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
       after MAIN applies the press before changing poll or reply timing.
 - [ ] Unverified inputs: HOME off Home, QUICK outside `1D`, long press, dials.
 - [ ] MENU > Modchip on hardware: grant/revoke and messages from the page,
-      IP/build shown, 153,600 held while the page is open.
+      IP/build shown, link held while the page is open.
 - [ ] XIAO power, longer term (after the chip proves its use): interim is
       5 V from a buck on radio 12 V. Then identify any off-state current path
       (radio switched off with DC still live), choose isolation or switched

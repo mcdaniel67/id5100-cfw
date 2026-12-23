@@ -20,4 +20,5 @@ host-check:
 	$(CC) $(CFLAGS) test_remote_in.c -o $(BUILD)/remote
 	$(CC) $(CFLAGS) $(LINK3) test_remote.c -o $(BUILD)/input
 	$(CC) $(CFLAGS) $(LINK3) -DLINK_FAST -DLINK_COMPANION -DPARSER_MAX=128 test_fast.c -o $(BUILD)/link4
-	set -e; for t in frame link0 link1 msg peer0 peer1 peer2 peer3 remote input link4; do $(BUILD)/$$t; done
+	$(CC) $(CFLAGS) $(LINK3) -DLINK_FAST -DLINK_COMPANION -DPARSER_MAX=128 -DLINK_BAUD=9600u test_fast.c -o $(BUILD)/link4-slow
+	set -e; for t in frame link0 link1 msg peer0 peer1 peer2 peer3 remote input link4 link4-slow; do $(BUILD)/$$t; done

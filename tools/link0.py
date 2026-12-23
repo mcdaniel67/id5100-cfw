@@ -264,13 +264,6 @@ def symbol_size(elf: Path, name: str) -> int | None:
     return None
 
 
-# struct fast in link0.c: u32 counters, then on/due/offered/... bytes. Keyed by
-# (size, has the _stall snapshot): f35e1e3 is 32 bytes (on +28); f094c7e is
-# 40 bytes with nudges +28 (on +32); later builds add _stall, stalls +28 (on +32).
-FAST_LAYOUTS = {(32, False): (None, None, 28), (40, False): ("nudges", 28, 32),
-                (40, True): ("stalls", 28, 32)}
-
-
 def symbol(elf: Path, name: str) -> int | None:
     nm = Path.home() / "opt/rx/bin/rx-elf-nm"
     try:
@@ -352,24 +345,18 @@ def status(p: dbg.Port, elf: Path) -> None:
               f"fragments {int.from_bytes(raw[16:20], 'big')}  pos {int.from_bytes(raw[20:22], 'big')}  "
               f"marker {raw[28]}  pending {raw[29]}  queued bytes {raw[32]}")
 
-    fast = symbol(elf, "_fast")
-    if ptr == BASE and fast:
-        size = symbol_size(elf, "_fast")
-        layout = (size, symbol(elf, "_stall") is not None)
-        if layout not in FAST_LAYOUTS:
-            print(f"link4 state: unknown layout {layout} in this --image; not decoding")
+    dtc = symbol(elf, "_dtc")
+    if ptr == BASE and dtc:
+        if symbol_size(elf, "_dtc") != 20:
+            print("link4 state: unknown layout in this --image; not decoding")
         else:
-            extra, extra_at, on_at = FAST_LAYOUTS[layout]
-            raw = dbg.peek(p, fast, size)
+            raw = dbg.peek(p, dtc, 20)
             u = lambda o: int.from_bytes(raw[o:o + 4], "big")  # noqa: E731
             brr = dbg.peek(p, SCI4_BRR, 1)[0]
-            speed = {9: "153600", 159: "9600"}.get(brr, f"BRR {brr}")
-            more = f"  {extra} {u(extra_at)}" if extra else ""
-            print(f"link4 {'fast' if raw[on_at] else 'slow'} ({speed} baud)  switches {u(8)}  "
-                  f"fallbacks {u(12)}  DTC frames {u(16)}{more}  refused {u(20)}  "
-                  f"unanswered offers {u(24)}  DTC {'ours' if link4_owns_dtc(p) else 'off'}")
+            print(f"link4 {1536000 // (brr + 1)} baud, sent by {'DTC' if raw[16] else 'CPU'}  "
+                  f"DTC frames {u(4)}  stalls {u(12)}  refused {u(8)}")
             snap = symbol(elf, "_stall")
-            if extra == "stalls" and u(28) and snap and symbol_size(elf, "_stall") == 24:
+            if u(12) and snap and symbol_size(elf, "_stall") == 24:
                 s = dbg.peek(p, snap, 24)
                 v = lambda o, n: int.from_bytes(s[o:o + n], "big")  # noqa: E731
                 print(f"last stall: pass {v(0, 4)}  frame {v(14, 2)} B  SAR 0x{v(4, 4):x}  CRA {v(12, 2)}  "

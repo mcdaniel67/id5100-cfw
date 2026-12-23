@@ -7,7 +7,8 @@ The proposed resident transport is separate. See [ROADMAP](ROADMAP.md) E.6.
 
 ## Framing (v0)
 
-SCI4 TxD4 (CP322) to XIAO D7, 9600 8N1. Frames are SLIP-delimited
+SCI4 TxD4 (CP322) to XIAO D7, 8N1 at `LINK_BAUD` (153,600). Both
+ends take that one constant from `frames.h`; lower it for long wiring. Frames are SLIP-delimited
 (`C0` end, `DB DC`/`DB DD` escapes). Each body is followed by a CRC-16/X-25
 over the body, low byte first. Code: `hardware/xiao-kiss/main/frames.h`.
 
@@ -427,26 +428,25 @@ request never reaches the CPU.
 **Stalls are abandoned, never repaired.** If TEND shows an idle transmitter
 for 4 passes while CRA is non-zero, or a frame exceeds 256 passes, the tick
 records `stall` (pass, frame length, SAR, CRA, kick count, SSR, SCR, IER1D,
-ISELR232, IR232, DTCST), quiesces TXI4 and the DTC and falls back to 9600.
-It never edits a descriptor the DTC may still own. XIAO → MAIN
-stays foreground-polled: SCI4 has one BRR, so it also runs at 153,600, and
-the XIAO keeps its 2.5 ms byte gap.
+ISELR232, IR232, DTCST), and quiesces TXI4 and the DTC. The CPU then sends
+one byte per pass (~1.1 KB/s) at the same rate, and MAIN tries the DTC again
+after ~60 s. The same happens while the DTC runs for anyone else.
+It never edits a descriptor the DTC may still own. XIAO → MAIN stays
+foreground-polled, so the XIAO keeps its 2.5 ms byte gap.
 
-**Step-up and recovery.** Everything starts at 9600. After an answered poll,
-MAIN sends `0C 01 seq BRR 9` in place of a poll; the XIAO answers `0C 02 seq 9`
-at 9600 and switches once it has left; MAIN switches when its current frame
-has. MAIN returns to 9600 after ~6 s without an accepted reply, then waits
-~60 s before offering again; an unanswered offer counts as a failure. The
-XIAO returns to 9600 after 1.5 s without a valid frame. A reset or reboot on
-either side therefore converges on 9600. MAIN never offers while the DTC
-runs for anyone else. Each switch resends the whole screen.
+**One rate, no negotiation.** Earlier link4 builds started at 9600 and offered
+153,600; the offers sometimes went unanswered and left the link slow. Both
+ends now open at `LINK_BAUD`, so MAIN and the XIAO must be updated together:
+mixed old and new builds do not hear each other. MAIN resends the whole screen
+each time SCI4 starts; an XIAO that restarts mid-session is filled in by the
+background refresh (~2.5 s). Type `0C` carried the offer and stays reserved.
 
 **Remote grant (rx6).** Stats `flags` bit1 is set while remote control is
 granted; when the grant ends (expiry or `remote-revoke`) MAIN sends one more
 stats frame with it clear, then quiet mode stops. The XIAO reports
 `remote.granted` and the page says "remote control expired" only after it
 saw a grant, so older modules (never bit1) show nothing. Remote polls run
-every 57 passes (~50 ms) at 153,600 and never while a reply is arriving;
+every 57 passes (~50 ms) with the DTC and never while a reply is arriving;
 25 ms would replace the challenge before the XIAO's ~31 ms modelled
 turnaround (`test_fast.c`). `remote-auth --minutes N` (1..240) sets the
 length in passes (~1130/s), so it is approximate.
@@ -463,7 +463,7 @@ for the XIAO. Its page lists:
 - **Remote control**: OK or QUICK grants 30 minutes, or revokes.
 - **Phone messages**: `M`/`m` through the service command byte; beacon_run
   still checks TX ownership.
-- **Link**: No module, Quiet, 9600 or 153,600.
+- **Link**: No module, Quiet or Active (SCI4 running).
 - **XIAO**: the station IP, "No Wi-Fi", or when the XIAO was last heard.
 - **XIAO build**.
 
@@ -475,14 +475,14 @@ rx7 is link4 built with `-DLINK_COMPANION`. Its companion block sits at
   (≤ 240 min) or `FFFFFFFF` to revoke. It then zeroes the word.
 - A request left from before the module started is dropped.
 - While the page is open (`watch`), the module polls every ~0.5 s, which
-  is under SCI4's 1 s idle-off, so 153,600 holds.
+  is under SCI4's 1 s idle-off, so the link stays up.
 - Every ~30 s the module sends `LINK_T_INFO` request (kind 1, seq) in place
   of a poll. The XIAO answers with kind 2, seq, IP and an 8-byte build.
   rx7 accepts the answer on its HELLO path, and an older XIAO ignores the
   request. The service shows the module's data only while `passes` is
   still moving.
 
-The image has 36 bytes spare (5,156 of 5,192). Companion code and the constant
+The image has 456 bytes spare (4,736 of 5,192). Companion code and the constant
 section sit in `LOWTEXT` below the DTC vector. Host model: the rx7 section
 of `test_fast.c`.
 
@@ -491,8 +491,8 @@ of `test_fast.c`.
 | Range | Owner |
 |---|---|
 | `1D000–1D00F` | RMOD header |
-| `1D010–1D237` | state, DTC record `txrec`, chunk sums |
-| `1D238–1D397` | rx7 `LOWTEXT`: companion code and constants (8 bytes spare) |
+| `1D010–1D227` | state, DTC record `txrec`, chunk sums |
+| `1D228–1D353` | rx7 `LOWTEXT`: companion code and constants (76 bytes spare) |
 | `1D3A0–1D3A3` | TXI4 DTC vector (DTCVBR = `1D000`; RXI4 at `1D39C` unused) |
 | `1D3A4–1E447` | code; the limit is `1E448` |
 | `1E448–1E6DF` | transmit buffer (DTC source) |
@@ -501,9 +501,8 @@ of `test_fast.c`.
 
 `tools/link0.py unload` clears the module pointer first, then stops the DTC
 (TXI4 routing, ISELR232, DTCST, DTC back in module stop) before SCI4. `status`
-prints speed, switches, fallbacks, DTC frames, stalls and the last stall
-snapshot, decoding `fast` by the image's layout (size and `_stall` symbol) and
-refusing layouts it does not know. The idle checks accept ISELR232/IER1D only
+prints the baud rate, who is sending (DTC or CPU), DTC frames, stalls and the
+last stall snapshot. It does not decode link4 builds that still negotiated. The idle checks accept ISELR232/IER1D only
 while link4's own vector table is live.
 
 `remote-auth`, `remote-revoke`, the held-press release and P05 release
@@ -521,7 +520,7 @@ mid-frame or stop with one byte left; the test checks the exact wire bytes,
 that the CPU never writes TDR while the DTC owns a frame, and that nothing
 moves after an abort.
 
-Live so far: three loads stepped up, sent 10, 254 and 38 DTC
+Live so far, all on builds that still stepped up from 9600: three loads stepped up, sent 10, 254 and 38 DTC
 frames, and stalled on the lost TXI edge above (the third with the masked
 TDR-then-TIE kick); fallback recovered every time. rx5 (TIE first) sent
 1,579 frames with no stall or fallback, and the XIAO → MAIN return path ran

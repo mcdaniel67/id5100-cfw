@@ -1,6 +1,6 @@
 /* NI7O4 tick module: SCI4 link v0 (notes/LINK.md), the RAM prototype of the
  * resident MAIN<->XIAO link. LINK_DUPLEX adds polled BLE status on P05.
- * Default build: Outbound only (CP322 TxD4 -> XIAO D7, 9600 8N1).
+ * Default build: Outbound only (CP322 TxD4 -> XIAO D7, LINK_BAUD 8N1).
  *
  * Streams, in priority order:
  *   LINK_T_AX25    committed ARX1 receiver slots (as kissrx did)
@@ -97,12 +97,12 @@ typedef char wire_below_box[WIRE_ADDR + MAX_WIRE <= 0x1e700u ? 1 : -1];
 #ifndef LINK_INPUT
 #error "link4 (LINK_FAST) extends link3"
 #endif
-/* link4: MAIN -> XIAO through the DTC at 153,600 baud (notes/LINK.md "link4").
+/* link4: MAIN -> XIAO through the DTC (notes/LINK.md "link4"). When the DTC
+ * is busy or stalled the CPU sends one byte per pass at the same baud rate.
  * No CPU interrupt: TXI4 (vector 232) activates the DTC, whose vector table
  * base is this image (DTCVBR must be 4 KB aligned; link4.ld puts the TXI4 word
  * at +3A0h). IPR stays 0, so the completion request never reaches the CPU.
- * SCI4 has one BRR for both directions, so XIAO -> MAIN also runs at 153,600;
- * the XIAO still paces its bytes for this foreground reader. Stop the DTC
+ * The XIAO paces its bytes for this foreground reader. Stop the DTC
  * before unloading: tools/link0.py unload does. */
 #define ISELR232 0x871e8u
 #define IR232 0x870e8u
@@ -115,9 +115,8 @@ typedef char wire_below_box[WIRE_ADDR + MAX_WIRE <= 0x1e700u ? 1 : -1];
 #define MSTPA27 (1u << 27)
 #define VEC_BASE 0x1d000u
 #define TDR_ADDR 0x88263u
-#define FAST_TIMEOUT 6780u /* ~6 s without an accepted reply: back to 9600 */
-#define FAST_RETRY 67800u  /* ~60 s before offering again after a failure */
-#define FAST_WAIT 256u     /* passes one DTC frame may take (664 B is ~49) */
+#define DTC_RETRY 67800u   /* ~60 s before trying the DTC again after a failure */
+#define DTC_WAIT (256u * (153600u / LINK_BAUD)) /* passes one DTC frame may take (664 B is ~49 at 153,600) */
 #define STALL_IDLE 4u      /* passes of an idle transmitter with bytes left: stalled */
 struct dtc_rec { uint8_t mra, mrb; uint16_t reserved; uint32_t sar, dar; uint16_t cra, crb; };
 /* Written back by the DTC after every transfer: every access must be a real
@@ -130,10 +129,10 @@ static void host_dtc_kick(void);
 #define DEV(p) ((uint32_t)(p))
 __attribute__((section(".dtcv232"), used)) const uint32_t dtc_vector_txi4 = (uint32_t)(uintptr_t)&txrec;
 #endif
-static struct { /* tools/link0.py decodes this by its size (40 bytes) */
-    uint32_t last_ok, fail_at, switches, fallbacks, kicks, refused, unanswered, stalls;
-    uint8_t on, due, offered, dtc_was_stopped, idle;
-} fast;
+static struct { /* tools/link0.py decodes this (20 bytes) */
+    uint32_t fail_at, kicks, refused, stalls;
+    uint8_t on, was_stopped, idle;
+} dtc;
 /* What the hardware looked like when the last DTC frame stalled (24 bytes).
  * Only the debug cable reads it: volatile + used, or -Os drops the stores. */
 static volatile struct {
@@ -165,31 +164,28 @@ static void force_resend(void) { /* every chunk differs: the next sweep sends al
         sums[c] = ~chunk_sum(c);
     k.cursor = 0;
 }
-static void set_brr(uint8_t v) { /* TE/RE must be off; the tick turns them back on */
-    SCR = 0;
-    BRR = v;
-}
 static __attribute__((noinline)) void txi_off(void) { /* end of a frame: TIE, then TXI4's IER bit, then routing */
     SCR &= (uint8_t)~0x80u;
     R(IER1D) &= (uint8_t)~1u;
     R(ISELR232) = 0;
     R(IR232) = 0;
 }
-static void fast_stop(void) { /* TXI4 and the DTC back to the stock state */
+static void dtc_stop(void) { /* TXI4 and the DTC back to the stock state */
     txi_off();
     if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) {
         R(DTC_ST) = 0;
-        if (fast.dtc_was_stopped) MSTPA |= MSTPA27;
+        if (dtc.was_stopped) MSTPA |= MSTPA27;
     }
     txrec.cra = 0;
-    fast.on = 0;
+    dtc.on = 0;
 }
-static int fast_begin(void) {
+static void dtc_start(void) { /* between frames, SCI4 running */
     if (!dtc_free()) { /* someone else owns the DTC */
-        fast.refused++;
-        return 0;
+        dtc.refused++;
+        dtc.fail_at = k.passes;
+        return;
     }
-    fast.dtc_was_stopped = (MSTPA & MSTPA27) != 0;
+    dtc.was_stopped = (MSTPA & MSTPA27) != 0;
     MSTPA &= ~MSTPA27;
     R(DTC_ADMOD) = 0; /* full-address records */
     L(DTC_VBR) = VEC_BASE;
@@ -197,28 +193,15 @@ static int fast_begin(void) {
     R(IR232) = 0;
     txrec.cra = 0;
     R(DTC_ST) = 1;
-    set_brr(LINK_BRR_FAST);
-    fast.on = 1;
-    fast.last_ok = k.passes;
-    fast.switches++;
-    force_resend();
-    return 1;
-}
-static void fast_end(void) { /* back to 9600; offer again after FAST_RETRY */
-    fast_stop();
-    set_brr(LINK_BRR_SLOW);
-    fast.fail_at = k.passes;
-    fast.fallbacks++;
-    k.n = 0;
-    force_resend();
+    dtc.on = 1;
 }
 /* A frame that does not finish is abandoned, never repaired: record what the
- * hardware looked like, quiesce TXI4 and the DTC, and fall back to 9600. */
+ * hardware looked like, quiesce TXI4 and the DTC, and send by CPU for a while. */
 static void dtc_stall(void) {
     stall.passes = k.passes;
     stall.sar = txrec.sar;
     stall.cra = txrec.cra;
-    stall.kicks = fast.kicks;
+    stall.kicks = dtc.kicks;
     stall.n = (uint16_t)k.n;
     stall.ssr = SSR;
     stall.scr = SCR;
@@ -226,9 +209,12 @@ static void dtc_stall(void) {
     stall.iselr = R(ISELR232);
     stall.ir = R(IR232);
     stall.dtcst = R(DTC_ST);
-    fast.stalls++;
+    dtc.stalls++;
+    dtc.fail_at = k.passes;
     k.wire_lost++;
-    fast_end();
+    k.n = 0;
+    dtc_stop();
+    force_resend();
 }
 /* TXI fires only on TDRE's rising edge with TIE already set (live: six stalls,
  * all with TIE, IEN0 and ISELR set, IR 0 and the DTC at byte 1). At 153,600
@@ -264,7 +250,7 @@ static void dtc_kick(unsigned n) { /* n >= 2, routing is off and TDRE is set */
     R(IER1D) &= (uint8_t)~1u;
     R(IR232) = 0;
     R(ISELR232) = 1;
-    fast.idle = 0;
+    dtc.idle = 0;
     /* TIE first, TDR last: the TDRE edge from byte 0 then always finds TIE
      * set. rx4 wrote TDR first and still lost the edge after 38 frames with
      * interrupts masked (the SCR access landed after TDRE rose). Setting TIE
@@ -277,7 +263,7 @@ static void dtc_kick(unsigned n) { /* n >= 2, routing is off and TDRE is set */
     R(IER1D) |= 1u;
     TDR_WRITE(WIRE[0]);
     irq_unlock(psw);
-    fast.kicks++;
+    dtc.kicks++;
 #ifdef MODULE_HOST_TEST
     host_dtc_kick();
 #endif
@@ -294,6 +280,7 @@ static struct parser input;
 static struct {
     uint32_t last, accepted, errors, invalid;
     uint8_t seq[4], pending, receipt, phone;
+    uint32_t last_ok; /* last accepted poll reply */
 } peer;
 /* A reply to our outstanding poll: same sequence, within `window` passes. */
 __attribute__((noinline)) static int reply_ok(const uint8_t *b, uint32_t window) {
@@ -397,7 +384,7 @@ static unsigned result_frame(void) {
  * (tools/link0.py remote-auth); expires after the granted passes. */
 #define HEAD_EVT 0x12046u
 #define REMOTE_POLL 113u                 /* ~0.1 s polls while remote control is on */
-#define REMOTE_POLL_FAST 57u             /* ~50 ms at 153,600: above the XIAO turnaround (~31 ms
+#define REMOTE_POLL_FAST 57u             /* ~50 ms with the DTC: above the XIAO turnaround (~31 ms
                                           * in test_fast.c); never over a reply in flight */
 #define HOLD_MIN_MS 80u
 #define HOLD_MAX_MS 300u
@@ -413,7 +400,7 @@ static int remote_active(void) {
 }
 static unsigned remote_poll(void) {
 #ifdef LINK_FAST
-    if (fast.on) return REMOTE_POLL_FAST;
+    if (dtc.on) return REMOTE_POLL_FAST;
 #endif
     return REMOTE_POLL;
 }
@@ -498,7 +485,7 @@ typedef char comp_after_box[LINK_COMP_ADDR >= LINK_MSG_BOX_ADDR + sizeof(struct 
 #define COMP_CODE __attribute__((section("LOWTEXT"), noinline))
 #define COMP_GRANT_MAX (240u * 60u * LINK_COMP_PASSES_PER_S) /* link0.py's limit */
 #define WATCH_HOLD 3390u    /* ~3 s after the page last asked */
-#define WATCH_POLL 565u     /* ~0.5 s: under IDLE_OFF, so SCI4 (and 153,600) stays up */
+#define WATCH_POLL 565u     /* ~0.5 s: under IDLE_OFF, so SCI4 stays up */
 #define INFO_EVERY 33900u   /* ~30 s between identity requests while watched */
 static struct {
     uint32_t watched_at, info_at;
@@ -526,8 +513,8 @@ COMP_CODE static void comp_tick(void) {
     c->passes = k.passes;
     c->grant_left = remote_active() ? rin.until - k.passes : 0;
     /* last_ok moves on every accepted reply that proves the XIAO is there */
-    c->peer_age = peer.accepted ? k.passes - fast.last_ok : LINK_COMP_NEVER;
-    c->link = !k.on ? LINK_COMP_IDLE : fast.on ? LINK_COMP_FAST : LINK_COMP_SLOW;
+    c->peer_age = peer.accepted ? k.passes - peer.last_ok : LINK_COMP_NEVER;
+    c->link = k.on ? LINK_COMP_ACTIVE : LINK_COMP_IDLE;
     c->phone = peer.phone;
     c->magic = LINK_COMP_MAGIC;
 }
@@ -588,21 +575,6 @@ static void receive_byte(uint8_t byte) {
         len = 7;
     }
 #endif
-#ifdef LINK_FAST
-    if (b[0] == LINK_T_CAPS) {
-        uint8_t want = LINK_BRR_FAST;
-        if (len == LINK_CAPS_LEN && b[1] == LINK_CAPS_ACCEPT && fast.offered && b[6] == want &&
-            reply_ok(b, 1000)) {
-            peer.pending = 0;
-            peer.accepted++;
-            fast.offered = 0;
-            fast.due = 1; /* switch once the current frame has left */
-        } else {
-            peer.invalid++;
-        }
-        return;
-    }
-#endif
     if (len != 7 || b[0] != LINK_T_HELLO || b[1] != LINK_REPLY || b[6] > 1 || !reply_ok(b, 1000)) {
         peer.invalid++;
         return;
@@ -611,9 +583,7 @@ static void receive_byte(uint8_t byte) {
     peer.pending = 0;
     peer.receipt = 1;
     peer.accepted++;
-#ifdef LINK_FAST
-    fast.last_ok = k.passes;
-#endif
+    peer.last_ok = k.passes;
 }
 #endif
 #define TICK_BODY tick
@@ -805,22 +775,6 @@ static unsigned next_frame(void) {
     unsigned mode = link_mode;
     if (mode == PROBE || msg_poll || (mode == MIRROR && k.passes - peer.last >= STATS_TICKS)) {
         if (mode == PROBE) link_mode = QUIET;
-#ifdef LINK_FAST
-        if (fast.offered) { /* unanswered: an older XIAO, or a lost frame */
-            fast.offered = 0;
-            fast.unanswered++;
-            fast.fail_at = k.passes;
-        } else if (!fast.on && !fast.due && peer.accepted && k.passes - fast.last_ok < 2 * STATS_TICKS &&
-                   (!fast.fail_at || k.passes - fast.fail_at >= FAST_RETRY) && dtc_free()) {
-            uint8_t o[6] = {LINK_CAPS_OFFER, 0, 0, 0, 0, LINK_BRR_FAST};
-            peer.last = k.passes;
-            put32(peer.seq, k.passes);
-            peer.pending = 1;
-            fast.offered = 1;
-            for (unsigned i = 0; i < 4; i++) o[1 + i] = peer.seq[i];
-            return encode_typed(WIRE, LINK_T_CAPS, o, sizeof o, 0, 0);
-        }
-#endif
         uint8_t kind = LINK_POLL, type = LINK_T_HELLO;
 #ifdef LINK_COMPANION
         type = (uint8_t)comp_poll_type();
@@ -846,8 +800,7 @@ static unsigned next_frame(void) {
 static void sci_off(void) {
     SCR = 0;
 #ifdef LINK_FAST
-    fast_stop();
-    fast.due = fast.offered = 0;
+    dtc_stop();
 #endif
 #ifdef LINK_DUPLEX
     R(0x8c060) &= ~0x20u;
@@ -865,7 +818,7 @@ static void sci_off(void) {
 static int sci_on(void) {
     if (!(MSTP & STOP) || (R(0x8c000) & 0x30))
         return 0; /* someone else owns SCI4 or its pins */
-#ifdef LINK_FAST /* registers only: fast_stop() would drop an offer in flight */
+#ifdef LINK_FAST
     txi_off();
     if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) R(DTC_ST) = 0;
 #endif
@@ -883,8 +836,11 @@ static int sci_on(void) {
         return 0;
     }
     k.saved = BRR;
-    BRR = 159; /* 9600 at PCLK 49.152 MHz */
+    BRR = LINK_BRR;
     k.on = 1;
+#ifdef LINK_FAST
+    force_resend(); /* the XIAO may have restarted while the link slept */
+#endif
     return 1;
 }
 
@@ -903,21 +859,10 @@ void TICK_BODY(void) {
         k.n = k.on = input.active = peer.pending = 0;
         k.wire_lost++;
 #ifdef LINK_FAST
-        fast_stop();
-        fast.due = fast.offered = 0;
+        dtc_stop();
 #endif
     }
     if (k.on && (SCR & 0x10)) receive();
-#endif
-#ifdef LINK_FAST
-    if (k.on) {
-        if (fast.due && !k.n && (SSR & 4)) {
-            fast.due = 0;
-            if (!fast_begin()) fast.fail_at = k.passes;
-        }
-        if (fast.on && k.passes - fast.last_ok > FAST_TIMEOUT && !(k.n && txrec.cra))
-            fast_end();
-    }
 #endif
     if (!k.n) {
         unsigned n = next_frame();
@@ -952,12 +897,12 @@ void TICK_BODY(void) {
         SCR = 0x20; /* TE */
 #endif
 #ifdef LINK_FAST
-    if (fast.on && k.pos == k.n) {
+    if (dtc.on && k.pos == k.n) {
         if (txrec.cra) { /* the DTC is still moving bytes */
             /* TEND with bytes left means no transfer is running: the DTC
              * answers a TXI in well under a microsecond, a pass is ~0.9 ms. */
-            fast.idle = (SSR & 4) ? (uint8_t)(fast.idle + 1) : 0;
-            if (fast.idle >= STALL_IDLE || ++k.wait >= FAST_WAIT) dtc_stall();
+            dtc.idle = (SSR & 4) ? (uint8_t)(dtc.idle + 1) : 0;
+            if (dtc.idle >= STALL_IDLE || ++k.wait >= DTC_WAIT) dtc_stall();
             return;
         }
         if (SSR & 4) { /* last byte shifted out */
@@ -966,11 +911,14 @@ void TICK_BODY(void) {
             return;
         }
     }
-    if (fast.on && k.pos == 0 && (SSR & 128)) {
-        dtc_kick(k.n);
-        k.pos = k.n;
-        k.wait = 0;
-        return;
+    if (k.pos == 0 && (SSR & 128)) {
+        if (!dtc.on && (!dtc.fail_at || k.passes - dtc.fail_at >= DTC_RETRY)) dtc_start();
+        if (dtc.on) {
+            dtc_kick(k.n);
+            k.pos = k.n;
+            k.wait = 0;
+            return;
+        }
     }
 #endif
     if (k.pos < k.n && (SSR & 128)) {

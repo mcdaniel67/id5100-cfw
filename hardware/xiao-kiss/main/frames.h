@@ -1,6 +1,13 @@
 #pragma once
 #include <stdint.h>
 
+/* One fixed rate, set the same on both ends. Exact at PCLK 49.152 MHz for
+ * 9600, 19200, 38400, 76800 and 153600; use a lower one for long wiring. */
+#ifndef LINK_BAUD
+#define LINK_BAUD 153600u
+#endif
+#define LINK_BRR (49152000u / 32u / LINK_BAUD - 1u)
+
 /* SCI4 link v0 (notes/LINK.md). Each SLIP frame carries a body and a fresh
  * CRC-16/X-25 over the body, low byte first. A body whose first byte is below
  * 0x10 is typed: [type][payload]. Anything else is a bare AX.25 frame (an
@@ -31,14 +38,7 @@ enum {
     LINK_INPUT_OFFER = 1, LINK_INPUT_RESULT = 2,
     LINK_INPUT_OFFER_LEN = 12, LINK_INPUT_RESULT_LEN = 5,
     LINK_IN_APPLIED = 0, LINK_IN_UNAUTHORIZED = 1, LINK_IN_BUSY = 2, LINK_IN_REFUSED = 3,
-    /* Baud step-up (link4, notes/LINK.md "link4"), always offered at 9600:
-     * OFFER M->X: kind, seq u32, BRR (7 B incl. type), in place of a poll.
-     * ACCEPT X->M: kind, the same seq, the same BRR. The XIAO switches after its
-     * ACCEPT has left; MAIN after it parsed it. Either side falls back to 9600
-     * on its own when it stops hearing valid traffic. */
-    LINK_T_CAPS = 0x0C,
-    LINK_CAPS_OFFER = 1, LINK_CAPS_ACCEPT = 2, LINK_CAPS_LEN = 7,
-    LINK_BRR_SLOW = 159, LINK_BRR_FAST = 9, /* 9600 / 153,600 at PCLK 49.152 MHz */
+    /* 0x0C was the retired baud step-up offer. */
     /* XIAO identity for MENU > Modchip (rx7, notes/LINK.md "Modchip menu"):
      * REQUEST M->X: kind, seq u32 (6 B incl. type), in place of a poll.
      * REPLY X->M: kind, the same seq, IPv4 address (0.0.0.0 = not joined),

@@ -20,12 +20,10 @@ struct link_rx {
     uint32_t msg_results;
     uint16_t in_id;            /* last LINK_T_INPUT RESULT */
     uint8_t in_result;
-    uint8_t caps_seq[4], caps_brr; /* last LINK_T_CAPS OFFER */
-    uint32_t caps_offers;
 };
 
 enum { LINK_EV_NONE, LINK_EV_AX25, LINK_EV_COMMIT, LINK_EV_STATS, LINK_EV_POLL, LINK_EV_RECEIPT,
-       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_CAPS_OFFER, LINK_EV_INFO_REQUEST };
+       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST };
 
 static inline unsigned link_covered_all(const struct link_rx *r) {
     for (unsigned i = 0; i < LINK_BLOCK; i++)
@@ -93,12 +91,6 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
         r->waiting = 1;
         r->polls++;
         return LINK_EV_INFO_REQUEST;
-    case LINK_T_CAPS:
-        if (len != LINK_CAPS_LEN || body[1] != LINK_CAPS_OFFER) break;
-        memcpy(r->caps_seq, body + 2, 4);
-        r->caps_brr = body[6];
-        r->caps_offers++;
-        return LINK_EV_CAPS_OFFER;
     case LINK_T_INPUT:
         if (len != LINK_INPUT_RESULT_LEN || body[1] != LINK_INPUT_RESULT) break;
         r->in_id = (uint16_t)(body[2] << 8 | body[3]);
@@ -124,12 +116,6 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
 
 static inline uint32_t link_be32(const uint8_t *p) {
     return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
-}
-
-/* Accept a baud step-up offer: echo its sequence and BRR. */
-static inline unsigned link_caps_accept(uint8_t *wire, const struct link_rx *r) {
-    uint8_t b[6] = {LINK_CAPS_ACCEPT, r->caps_seq[0], r->caps_seq[1], r->caps_seq[2], r->caps_seq[3], r->caps_brr};
-    return encode_typed(wire, LINK_T_CAPS, b, sizeof b, 0, 0);
 }
 
 /* Answer an identity request: station IPv4 (0.0.0.0 = not joined) and build id. */

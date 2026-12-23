@@ -12,7 +12,6 @@
 void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF bleprph */
 #include "frames.h"
 #include "link_rx.h"
-#include "link_speed.h"
 #include "web.h"
 #include "esp_timer.h"
 #include "esp_rom_gpio.h"
@@ -219,7 +218,7 @@ void app_main(void) {
     if (PHONE_MSG_TX) phone_rx = xStreamBufferCreate(2048, 1);
     ESP_ERROR_CHECK(gpio_set_direction(11, GPIO_MODE_DISABLE));
     ESP_ERROR_CHECK(gpio_set_pull_mode(11, GPIO_FLOATING));
-    uart_config_t cfg = {.baud_rate = 9600,
+    uart_config_t cfg = {.baud_rate = LINK_BAUD,
                          .data_bits = UART_DATA_8_BITS,
                          .parity = UART_PARITY_DISABLE,
                          .stop_bits = UART_STOP_BITS_1,
@@ -228,8 +227,9 @@ void app_main(void) {
     ESP_ERROR_CHECK(uart_param_config(UART_NUM_1, &cfg));
     /* Hand every byte up at once. The display streams continuously, so the
      * default FIFO-full threshold (~120 bytes) held a poll for >100 ms and
-     * replies missed the 0.1 s challenge. ~1k interrupts/s at 9600. */
-    ESP_ERROR_CHECK(uart_set_rx_full_threshold(UART_NUM_1, 1));
+     * replies missed the 0.1 s challenge. At full speed 16 bytes is ~1 ms and
+     * the RX timeout flushes the tail. */
+    ESP_ERROR_CHECK(uart_set_rx_full_threshold(UART_NUM_1, LINK_BAUD > 38400 ? 16 : 1));
     ESP_ERROR_CHECK(uart_set_rx_timeout(UART_NUM_1, 1));
     ESP_ERROR_CHECK(uart_set_pin(UART_NUM_1, -1, 12, -1, -1));
     ESP_ERROR_CHECK(gpio_set_pull_mode(12, GPIO_FLOATING));
@@ -256,9 +256,6 @@ void app_main(void) {
     web_start();
     static struct parser p;
     static struct link_rx link;
-    static struct lspeed speed;
-    lspeed_init(&speed);
-    web_link_speed(lspeed_baud(&speed), 0, 0, 0);
     static uint8_t kiss[MAX_WIRE];
     unsigned prev = atomic_load(&session);
     for (;;) {
@@ -275,13 +272,6 @@ void app_main(void) {
         }
         unsigned id = atomic_load(&session);
         if (PHONE_MSG_TX) phone_bytes();
-        if (lspeed_expired(&speed, ms_now())) { /* MAIN went quiet or back to 9600 */
-            uart_set_baudrate(UART_NUM_1, lspeed_baud(&speed));
-            uart_set_rx_full_threshold(UART_NUM_1, 1);
-            p.active = 0;
-            printf("link: back to %u baud\n", lspeed_baud(&speed));
-            web_link_speed(lspeed_baud(&speed), speed.switches, speed.fallbacks, speed.refused);
-        }
         if (prev != id) {
             p.active = 0;
             phone_reset();
@@ -293,7 +283,6 @@ void app_main(void) {
             unsigned len = feed(&p, bytes[i]);
             if (!len)
                 continue;
-            lspeed_valid(&speed, ms_now());
             const uint8_t *ax;
             unsigned ax_len;
             switch (link_rx_body(&link, p.data, len, &ax, &ax_len)) {
@@ -317,19 +306,6 @@ void app_main(void) {
                 send_to_main(wire, link_info_reply(wire, &link, ip, build), 2500);
                 break;
             }
-            case LINK_EV_CAPS_OFFER: /* link4 step-up: accept at 9600, then switch */
-                if (lspeed_offer_ok(&speed, link.caps_brr)) {
-                    uint8_t wire[16];
-                    send_to_main(wire, link_caps_accept(wire, &link), 2500);
-                    uart_set_baudrate(UART_NUM_1, 153600);
-                    uart_set_rx_full_threshold(UART_NUM_1, 16); /* ~15 KB/s; RX timeout flushes the tail */
-                    lspeed_switch(&speed, ms_now());
-                    p.active = 0;
-                    i = n; /* the rest of this read was 9600 bytes */
-                    printf("link: 153600 baud\n");
-                }
-                web_link_speed(lspeed_baud(&speed), speed.switches, speed.fallbacks, speed.refused);
-                break;
             case LINK_EV_INPUT_RESULT:
                 web_rin_result(link.in_id, link.in_result);
                 printf("remote input %u -> %u\n", link.in_id, link.in_result);

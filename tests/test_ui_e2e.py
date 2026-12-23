@@ -842,7 +842,7 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.release()
         self.assertEqual(ui.modchip_request(), 0)
 
-        # Linked XIAO at 153,600 with identity: distinguish from no peer.
+        # Linked XIAO with identity: distinguish from no peer.
         ui.modchip_peer(now_ms=10000)
         ui.set_clock(10000, 0, 0, 0)
         ui.tick()
@@ -850,7 +850,7 @@ class SimulatedE2ETests(unittest.TestCase):
         panel = self.screen().panel()
         self.assertIn("Remote control", panel.rows[0].text)
         self.assertIn("Off", panel.rows[0].text)
-        self.assertIn("153,600", panel.rows[2].text)
+        self.assertIn("Active", panel.rows[2].text)
         self.assertIn("192.168.1.40", panel.rows[3].text)
         self.assertIn("bce8a78", panel.rows[4].text)
         eq_text(self, panel.button, "OK")

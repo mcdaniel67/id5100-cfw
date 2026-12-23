@@ -49,8 +49,7 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
     row(page, at++, s->selected == MODCHIP_MESSAGES, "Phone messages", &l);
 
     l.n = 0;
-    put(&l, v->link == MODCHIP_NO_MODULE ? "No module" : v->link == MODCHIP_153600 ? "153,600" :
-        v->link == MODCHIP_9600 ? "9,600" : "Quiet");
+    put(&l, v->link == MODCHIP_NO_MODULE ? "No module" : v->link == MODCHIP_ACTIVE ? "Active" : "Quiet");
     row(page, at++, 0, "Link", &l);
 
     l.n = 0;

@@ -54,7 +54,7 @@ BEACON_PHASE_FAULT = 5
 BEACON_PENDING = 0x10
 BEACON_MANUAL = 0x80
 WAIT_CHANNEL, WAIT_GPS, WAIT_FREQUENCY, WAIT_VOICE, WAIT_CLEAR, WAIT_RESOURCE, WAIT_BAND = range(1, 8)
-LINK_COMP_FAST, LINK_COMP_SLOW = 2, 1
+LINK_COMP_ACTIVE = 1
 PANEL_CONFIRM_KEY = 0x0C
 EDITOR_STATUS, EDITOR_SETTINGS, EDITOR_VALUE, EDITOR_RADAR, EDITOR_HEARD_DETAIL = 0, 2, 3, 7, 5
 A_WORK, B_WORK = 0x122A1, 0x122A1 + 0x39
@@ -197,7 +197,7 @@ class MainUI:
     def modchip_clear(self) -> None:
         self.lib.eui_modchip_clear()
 
-    def modchip_peer(self, *, link: int = LINK_COMP_FAST, heard: bool = True,
+    def modchip_peer(self, *, link: int = LINK_COMP_ACTIVE, heard: bool = True,
                      info: bool = True, ip: Iterable[int] = (192, 168, 1, 40),
                      build: str = "bce8a78", heard_s: int = 1, grant_s: int = 0,
                      msg_s: int = 0, now_ms: int = 10000) -> None:

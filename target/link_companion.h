@@ -18,7 +18,7 @@
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
-enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_SLOW = 1, LINK_COMP_FAST = 2 };
+enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_ACTIVE = 1 };
 
 struct link_companion {
     uint32_t magic;       /* module, written every pass */
@@ -26,7 +26,7 @@ struct link_companion {
     uint32_t grant_left;  /* passes left in the remote-control grant, 0 = off */
     uint32_t peer_age;    /* passes since the XIAO last answered, or NEVER */
     uint8_t version;      /* 0 in rx7; the magic names the layout */
-    uint8_t link;         /* enum link_comp_link: SCI4 running, and at what rate */
+    uint8_t link;         /* enum link_comp_link: is SCI4 running */
     uint8_t phone;        /* a phone is subscribed (last reply) */
     uint8_t info;         /* 1: ip and xver came from the XIAO */
     uint8_t ip[4];        /* XIAO station address, 0.0.0.0 = not joined */

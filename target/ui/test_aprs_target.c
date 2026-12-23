@@ -1011,14 +1011,14 @@ static void test_modchip(void)
     assert(ram[ADL_RAM] == ADL_MAGIC0 && ram[ADL_RAM + 3] == ADL_SCREEN_PANEL && !ram[COMP(watch)]);
     key(0x1d, PANEL_CONFIRM_KEY); assert(!aprs_ui_action(0x21) && !rd32(COMP(request))); release();
 
-    /* rx7 running at 153,600 with its identity. */
+    /* rx7 running with its identity. */
     w32(0x1c00c, 0x1d000); w32(LINK_COMP_ADDR, LINK_COMP_MAGIC); w32(COMP(passes), 1234);
-    ram[COMP(link)] = LINK_COMP_FAST; w32(COMP(peer_age), 2u * LINK_COMP_PASSES_PER_S);
+    ram[COMP(link)] = LINK_COMP_ACTIVE; w32(COMP(peer_age), 2u * LINK_COMP_PASSES_PER_S);
     ram[COMP(info)] = 1; ram[COMP(ip)] = 10; ram[COMP(ip) + 3] = 7; memcpy(ram + COMP(xver), "abc1234", 8);
     w32(now, 10000);
     page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0;
     aprs_ui_page(page);
-    assert(page_row(4, "  Link             153,600") && page_row(5, "  XIAO            10.0.0.7"));
+    assert(page_row(4, "  Link              Active") && page_row(5, "  XIAO            10.0.0.7"));
     assert(page_row(6, "  XIAO build       abc1234") && ram[COMP(watch)] == 1);
     /* OK grants 30 minutes through the module's request word; holding repeats nothing. */
     key(0x1d, PANEL_CONFIRM_KEY);

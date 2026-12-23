@@ -51,15 +51,15 @@ int main(void)
     assert(row_is(5, 0, "XIAO", "--"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_NONE);
 
-    /* Linked at 153,600, identity known, nothing granted. */
-    v.link = MODCHIP_153600; v.heard = 1; v.heard_s = 1; v.info = 1;
+    /* Linked, identity known, nothing granted. */
+    v.link = MODCHIP_ACTIVE; v.heard = 1; v.heard_s = 1; v.info = 1;
     v.ip[0] = 192; v.ip[1] = 168; v.ip[2] = 1; v.ip[3] = 40;
     strcpy(v.build, "bce8a78");
     fresh();
     modchip_render(&s, &v, page);
     assert(row_is(2, 1, "Remote control", "Off"));
     assert(row_is(3, 0, "Phone messages", "Off"));
-    assert(row_is(4, 0, "Link", "153,600"));
+    assert(row_is(4, 0, "Link", "Active"));
     assert(row_is(5, 0, "XIAO", "192.168.1.40"));
     assert(row_is(6, 0, "XIAO build", "bce8a78"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_GRANT);

@@ -3,7 +3,7 @@
 The companion profile links MAIN to a Seeed XIAO ESP32-C5 wired to the MAIN
 debug pads. MAIN embeds the link module (link4) and starts it quiet at boot.
 Received APRS reaches APRSdroid over BLE KISS and the XIAO's Wi-Fi page.
-During a timed grant the link steps up to 153,600 baud and carries a live
+The link runs at 153,600 baud. During a timed grant it carries a live
 head-screen mirror plus web touch and key control; a PC renderer draws the
 screen. MENU > Modchip on the radio shows the link and grants or revokes
 remote control.
@@ -168,8 +168,8 @@ python3 tools/link0.py remote-auth --image "$img"                # ~30 minutes
 ```
 
 `--minutes N` (1..240) sets another length. It counts main-loop passes,
-so the length is approximate. While granted, MAIN streams the screen,
-steps up to 153,600 and polls for input every ~50 ms. Run the checks in
+so the length is approximate. While granted, MAIN streams the screen
+and polls for input every ~50 ms. Run the checks in
 step 6 now, while the grant is live.
 
 **A granted tap is a real head touch.** It can do anything the head can
@@ -186,8 +186,8 @@ python3 tools/link0.py remote-revoke --image "$img"
 ```
 
 When the grant ends by expiry or revoke, MAIN sends one last status frame.
-The page then says "remote control expired", MAIN goes quiet, and both
-sides fall back to 9600. Run `remote-auth` again to resume; it steps up again.
+The page then says "remote control expired", and MAIN goes
+quiet. Run `remote-auth` again to resume.
 MAIN also streams in `mirror` mode without a grant (inputs stay refused).
 `tools/link0.py mirror`/`quiet` have not been exercised with a link4 image,
 so use the grant.
@@ -196,14 +196,16 @@ so use the grant.
 
 ```sh
 python3 tools/link0.py status --image "$img"
-#  link4 fast (153600 baud) … DTC frames N  stalls 0 … fallbacks 0
+#  link4 153600 baud, sent by DTC  DTC frames N  stalls 0  refused 0
 #  return accepted/errors/invalid A 0 0
-curl -s "http://$xiao/api/status" | jq '{speed, granted: .remote.granted, bad: .link.bad, ota_state}'
+curl -s "http://$xiao/api/status" | jq '{baud, granted: .remote.granted, bad: .link.bad, ota_state}'
 python3 tools/tap_latency.py --xiao "$xiao" --n 10   # MENU open/close, needs the renderer
 ```
 
 Expect `stalls 0`, `invalid 0`, `bad 0`, `granted 1` while authorized and
-`speed.baud` 153600.
+`baud` 153600. **MAIN and the XIAO must be built with the same `LINK_BAUD`**
+(`hardware/xiao-kiss/main/frames.h`) and updated together: builds from before
+the fixed rate started at 9600 and do not hear newer ones.
 
 ## 7. Before any MAIN update
 
@@ -241,7 +243,7 @@ trusted home LAN only.
 
 - Transport: ~82 min, 251,231 DTC frames, 0 stalls, 0 fallbacks, return path
   3,588 accepted / 0 invalid, through one XIAO OTA reboot.
-- A 1-minute grant cleared `remote.granted` after 64 s and fell back to 9600.
+- A 1-minute grant cleared `remote.granted` after 64 s.
   19 polls/s measured while granted.
 - Web key to change (MENU open/close, n=20): applied median 241 ms, screen
   259 ms, renderer paint 375 ms.

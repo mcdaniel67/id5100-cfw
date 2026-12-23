@@ -12,7 +12,7 @@ void web_head(const struct link_rx *r);       /* display commit: snapshot the pu
 void web_link_stats(const struct link_rx *r); /* radio-side link counters */
 unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now); /* 0 = nothing to offer */
 void web_rin_result(uint16_t id, uint8_t result);
-void web_link_speed(unsigned baud, unsigned switches, unsigned fallbacks, unsigned refused); /* link4 */
+
 /* bridge.c */
 int bridge_subscribed(void);
 

@@ -613,7 +613,7 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
 #endif
     if (!comp_live(now)) return;                 /* MODCHIP_NO_MODULE */
     i = rd8(COMP_AT(link));
-    v->link = i == LINK_COMP_FAST ? MODCHIP_153600 : i == LINK_COMP_SLOW ? MODCHIP_9600 : MODCHIP_QUIET;
+    v->link = i == LINK_COMP_ACTIVE ? MODCHIP_ACTIVE : MODCHIP_QUIET;
     age = rd32(COMP_AT(peer_age));
     v->heard = age != LINK_COMP_NEVER;
     if (!mc.shown) mc.since = now;               /* a fresh visit starts the search */
