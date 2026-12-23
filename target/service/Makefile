@@ -22,7 +22,7 @@ $(BUILD)/test_msgtx: test_msgtx.c $(MSG_DEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) $< $(MSG_SOURCES) -o $@
 $(BUILD)/test_message_lifecycle: ../../tests/test_message_lifecycle.c $(MSG_DEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) $< $(MSG_SOURCES) -o $@
-$(BUILD)/test_aprsrx_paths: test_aprsrx_paths.c ../modules/aprsrx/aprsrx.c ../modules/aprsrx/afsk.c ../modules/aprsrx/afsk.h ../aprs_channel.h | $(BUILD)
+$(BUILD)/test_aprsrx_paths: test_aprsrx_paths.c ../rx_sampler.h ../modules/aprsrx/aprsrx.c ../modules/aprsrx/afsk.c ../modules/aprsrx/afsk.h ../aprs_channel.h | $(BUILD)
 	$(CC) $(CFLAGS) test_aprsrx_paths.c ../modules/aprsrx/afsk.c -o $@
 $(BUILD)/test_gps: ../test_aprs_gps.c ../aprs_gps.c ../aprs_gps.h ../aprs_packet.c | $(BUILD)
 	$(CC) $(CFLAGS) ../test_aprs_gps.c ../aprs_gps.c ../aprs_packet.c -o $@

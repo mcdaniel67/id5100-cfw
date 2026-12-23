@@ -222,3 +222,20 @@ and ISELR100 read zero. The service reported 01/03 (off, mode) while
 the runner still showed 05/08. The normal DISARM acknowledgement then
 returned phase and fault to zero. This tests the stop against real stale
 hardware. Startup and off-state power behavior are separate checks.
+
+## Shared discriminator sampler
+
+The [RX610 sampler](../target/rx_sampler.h) owns CMT2, the ADC routes,
+DMAC2/3, the ring geometry and the stopped-timer recovery signature. Compile
+it once in the receiver binding. A future decoder should share that binding
+and its single coordinator. Instantiating the driver in another translation
+unit would duplicate its ownership state for the same hardware.
+
+The binding selects the side and either 9,600 or 38,400 samples/s, then
+consumes a bounded window from the ring. Use the conversion write address
+for available samples and elapsed timer triggers plus pending samples for
+loss detection. On loss APRS skips to the writer and drops the partial
+frame. Squelch pre-roll, level statistics, capture, demodulation and ARX1
+status are APRS consumer behavior. The command byte at ARX1 +6 remains the
+DMA source on both sides. Stop acknowledgement still gates the beacon and
+phone TX paths.

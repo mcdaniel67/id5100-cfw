@@ -9,6 +9,30 @@
 _Alignas(4) uint8_t aprsrx_test_mmio[0x90000];
 uint8_t aprs_owner, aprs_channel;
 
+/* Exercise the same producer snapshot and budgeted drain used by the
+ * integrated coordinator. DMA counters and samples are supplied by MMIO. */
+static void test_ring(void)
+{
+    volatile struct rxblk *b = BLK;
+    REG32(D2 + 4) = RING_ADDR + 8u;
+    REG32(D3 + 8) -= 4;
+    RING[0] = 0xffff;
+    assert(sampler_sample(0) == 1023);
+    aprsrx_rx_step(1);
+    assert(b->elapsed == 4 && b->ridx == 1 && b->widx == 4 && b->delivered == 1);
+    aprsrx_rx_step(3);
+    assert(b->ridx == 4 && b->delivered == 4 && b->max_backlog == 4);
+
+    REG32(D3 + 8) -= RING_N - 6u;
+    REG32(D2 + 4) = RING_ADDR + 2u * (RING_N - 2u);
+    aprsrx_rx_step(4);
+    assert(b->overruns == 1 && b->delivered == 4);
+    REG32(D3 + 8) -= 4;
+    REG32(D2 + 4) = RING_ADDR + 4u;
+    aprsrx_rx_step(4);
+    assert(b->ridx == 2 && b->widx == 2 && b->delivered == 8);
+}
+
 int main(void)
 {
     aprsrx_init();
@@ -23,6 +47,8 @@ int main(void)
     assert(REG32(D2C) == 0x70bu && BLK->adcsr == 0xe3u);
     assert(REG8(ISELR100) == 2 && REG8(IER0C) == 0x10u);
     assert(REG16(CMCOR2) == 639u);
+
+    test_ring();
 
     /* Changing owner before stopping must still release the old ADC route. */
     aprs_owner = 1;
