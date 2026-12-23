@@ -13,10 +13,13 @@ void radio_test_eeprom(uint32_t at, uint8_t *to, uint32_t n);
 #define RD8(a) radio_test_ram[a]
 #define WR8(a, v) (radio_test_ram[a] = (v))
 #define CALL(fn, a, b, c) radio_test_call(fn, a, b, c)
+uint8_t radio_test_rom(uint32_t a);
+#define ROM8(a) radio_test_rom(a)
 #else
 static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t *)a; }
 #define RD8(a) rd(a)
 #define WR8(a, v) (*(volatile uint8_t *)(a) = (v))
+#define ROM8(a) rd(a)
 #define EEPROM_READ ((uint32_t (*)(uint32_t, uint8_t *, uint32_t))0xfff1f08cu)
 #define CALL(fn, a, b, c) (((uint32_t (*)(uint32_t, uint32_t, uint32_t))(fn))(a, b, c))
 #endif
@@ -47,6 +50,16 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define SCAN_STOP     0xfff4f1b2u /* (side) */
 #define MONITOR_ON    0xfff39f24u /* (0, side) */
 #define MONITOR_OFF   0xfff3a0c7u /* (side) */
+#define VOLUME_STEP   0xfff3dff0u /* (0 down | 1 up, side): stock's mic key */
+#define VOLUME_LEVEL  0xfff25a7au /* (step 0-32): the raw level */
+#define SQUELCH_STEP  0xfff3e936u /* (0 down | 1 up, side) */
+#define OPER_SET      0xfff3c85du /* (mode, side) */
+#define OPER_NOT       0xfff3c91cu /* (mode, hz): 0 = allowed there */
+#define VOLUME        0x13d79u    /* raw level per side */
+#define SQUELCH       0x13d7bu    /* raw level per side */
+#define SQUELCH_TABLE 0xfffc9c91u /* 33 raw levels */
+#define SETTINGS      0xfffa5968u /* 40 B per menu setting: +0 address, +4 bytes */
+#define SETTING_BUFFER 0x9f4u     /* the address when stock computes the value instead */
 #define WORK          0x122a1u    /* working record, 57 bytes per side */
 #define SKIP_MAP      0x103e2u    /* bit set: memory skipped */
 #define PSKIP_MAP     0x1045fu
@@ -140,6 +153,53 @@ static uint8_t set_record(unsigned what, unsigned side, uint32_t value)
     return RADIO_SET_APPLIED;
 }
 
+/* Tone frequency or DTCS code, whether or not that tone type is on now. */
+static uint8_t set_tone_value(unsigned side, uint32_t value)
+{
+    uint32_t rec = WORK + 57u * side, mode = CALL(MODE_OF, side, 0, 0), index = value & 0xffu;
+    if ((mode != 1u && mode != 2u && mode != 4u) || CALL(OPER_MODE, side, 0, 0) > 1u) return RADIO_SET_REFUSED;
+    if (value >> 8 == RADIO_TONE_TONE && index < 50u) {
+        WR8(rec + 13u, (uint8_t)((RD8(rec + 13u) & 3u) | index << 2));
+    } else if (value >> 8 == RADIO_TONE_TSQL && index < 50u) {
+        WR8(rec + 13u, (uint8_t)((RD8(rec + 13u) & 0xfcu) | index >> 4));
+        WR8(rec + 14u, (uint8_t)((RD8(rec + 14u) & 0x0fu) | index << 4));
+    } else if (value >> 8 == RADIO_TONE_DTCS && index < 104u) {
+        WR8(rec + 15u, (uint8_t)index);
+    } else return RADIO_SET_REFUSED;
+    CALL(VFO_SAVE, side, 0, 0);
+    CALL(TONE_CHANGED, side, 0, 0);
+    CALL(REDRAW, 0, 0, 0);
+    return RADIO_SET_APPLIED;
+}
+
+/* Stock only steps, and everything that applies a level hangs off that step. So
+ * go one short of the wanted level and let stock take the last step. */
+static uint32_t raw_level(unsigned what, uint32_t step)
+{
+    return what == RADIO_SET_VOLUME ? CALL(VOLUME_LEVEL, step, 0, 0) & 0xffu : ROM8(SQUELCH_TABLE + step);
+}
+static uint8_t set_level(unsigned what, unsigned side, uint32_t value)
+{
+    uint32_t at = (what == RADIO_SET_VOLUME ? VOLUME : SQUELCH) + side;
+    if (value > RADIO_LEVEL_MAX) return RADIO_SET_REFUSED;
+    if (RD8(at) != raw_level(what, value)) {
+        WR8(at, (uint8_t)raw_level(what, value ? value - 1u : 1u));
+        CALL(what == RADIO_SET_VOLUME ? VOLUME_STEP : SQUELCH_STEP, !!value, side, 0);
+    }
+    return RD8(at) == raw_level(what, value) ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+}
+
+static uint8_t set_oper(unsigned side, uint32_t value)
+{
+    uint32_t mode = CALL(MODE_OF, side, 0, 0), rec = WORK + 57u * side, hz;
+    hz = (uint32_t)RD8(rec) << 24 | (uint32_t)RD8(rec + 1u) << 16 | (uint32_t)RD8(rec + 2u) << 8 | RD8(rec + 3u);
+    if (value > RADIO_OPER_AMN || value == 2u || (mode != 1u && mode != 2u)) return RADIO_SET_REFUSED;
+    if (CALL(OPER_MODE, side, 0, 0) == value) return RADIO_SET_APPLIED;
+    if (CALL(OPER_NOT, value, hz, 0)) return RADIO_SET_REFUSED;
+    CALL(OPER_SET, value, side, 0);
+    return CALL(OPER_MODE, side, 0, 0) == value ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+}
+
 static uint8_t set_skip(unsigned side, uint32_t value)
 {
     uint32_t n, at, bit, now;
@@ -198,6 +258,9 @@ uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
     }
     if (what == RADIO_SET_SKIP) return set_skip(side, value);
     if (what == RADIO_SET_DUPLEX || what == RADIO_SET_TONE) return set_record(what, side, value);
+    if (what == RADIO_SET_VOLUME || what == RADIO_SET_SQUELCH) return set_level(what, side, value);
+    if (what == RADIO_SET_OPER) return set_oper(side, value);
+    if (what == RADIO_SET_TONE_VALUE) return set_tone_value(side, value);
     if (what == RADIO_SET_HZ) return set_hz(side, value);
     if (what == RADIO_SET_MEMORY) return set_memory(side, value);
     if (what == RADIO_SET_BANK) return set_bank(side, value);
@@ -216,7 +279,8 @@ static uint32_t rd32(uint32_t a)
  * own unpacker (FFF283E3) also starts a stock follow-up action, so not that. */
 #define RECORD 49u
 #define RECORD_USED 27u
-static struct { uint16_t next; uint8_t on; } list;
+static struct { uint16_t next; uint8_t on, settings; } list;
+typedef char settings_fit[RADIO_SETTINGS_PAGE * 2 <= RADIO_LIST_ENTRY ? 1 : -1];
 typedef char list_fits[LINK_LIST_ADDR + RADIO_LIST_HEAD + RADIO_LIST_ENTRY <= LINK_MSG_BOX_ADDR ? 1 : -1];
 static void put16(uint32_t a, uint32_t v) { WR8(a, (uint8_t)(v >> 8)); WR8(a + 1u, (uint8_t)v); }
 static void list_entry(uint32_t p, unsigned n)
@@ -239,6 +303,25 @@ static void list_entry(uint32_t p, unsigned n)
     put16(p + 6u, hz);
     for (i = 0; i < 16u; ++i) WR8(p + 8u + i, rec[11u + i]);
 }
+static uint32_t setting(unsigned id)
+{
+    uint32_t d = SETTINGS + 40u * id, at = (uint32_t)ROM8(d) << 24 | (uint32_t)ROM8(d + 1u) << 16 | (uint32_t)ROM8(d + 2u) << 8 | ROM8(d + 3u);
+    unsigned size = ROM8(d + 4u);
+    if (at == SETTING_BUFFER || at < 0x800u || at >= 0x14000u || size - 1u > 1u) return 0;
+    return size == 1u ? RD8(at) : (uint32_t)RD8(at) << 8 | RD8(at + 1u);
+}
+static void settings_step(void)
+{
+    unsigned n = list.next, i;
+    put16(LINK_LIST_ADDR, n);
+    for (i = 0; i < RADIO_SETTINGS_PAGE && n < RADIO_SETTINGS; ++i, ++n)
+        put16(LINK_LIST_ADDR + RADIO_LIST_HEAD + 2u * i, setting(n));
+    list.on = n < RADIO_SETTINGS;
+    list.next = (uint16_t)n;
+    put16(LINK_LIST_ADDR + 2u, list.on ? n : RADIO_LIST_END);
+    WR8(COMP(list_type), LINK_LIST_SETTINGS);
+    WR8(COMP(list_len), (uint8_t)(RADIO_LIST_HEAD + 2u * i));
+}
 /* One stored record per pass at most: ~1.1 ms on the EEPROM bus, short enough
  * that the module's receive poll (one byte per pass) keeps up. */
 static void list_step(void)
@@ -248,6 +331,7 @@ static void list_step(void)
     if (!list.on || RD8(COMP(list_len))) return;             /* the last body is still waiting */
     if (!rd32(COMP(grant_left))) { list.on = 0; return; }
     if ((RD8(0x12422u) & 0x80u) || RD8(0x11fddu)) return;    /* not while transmitting */
+    if (list.settings) { settings_step(); return; }
     put16(LINK_LIST_ADDR, n);
     while (n < MEMORIES && (RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u)) ++n;
     if (n < MEMORIES) {
@@ -257,11 +341,13 @@ static void list_step(void)
     list.on = n < MEMORIES;
     list.next = (uint16_t)n;
     put16(LINK_LIST_ADDR + 2u, list.on ? n : RADIO_LIST_END);
+    WR8(COMP(list_type), LINK_LIST_MEMORIES);
     WR8(COMP(list_len), len);
 }
-static uint8_t list_start(uint32_t from)
+static uint8_t list_start(uint32_t from, uint8_t settings)
 {
-    if (from >= MEMORIES) return RADIO_SET_REFUSED;
+    if (from >= (settings ? RADIO_SETTINGS : MEMORIES)) return RADIO_SET_REFUSED;
+    list.settings = settings;
     list.next = (uint16_t)from;
     list.on = 1;
     return RADIO_SET_APPLIED;
@@ -274,7 +360,8 @@ void radio_set_tick(void)
     if (!rd32(0x1c00cu) || rd32(LINK_COMP_ADDR) != LINK_COMP_MAGIC) { list.on = 0; return; }
     if (RD8(COMP(set_state)) != LINK_SET_REQUESTED) { list_step(); return; }
     if (rd32(COMP(grant_left)))          /* the module checked; check again where it matters */
-        result = what == RADIO_SET_LIST ? list_start(rd32(COMP(set_value))) :
+        result = what == RADIO_SET_LIST || what == RADIO_SET_SETTINGS ?
+                 list_start(rd32(COMP(set_value)), what == RADIO_SET_SETTINGS) :
                  radio_set(what, RD8(COMP(set_side)), rd32(COMP(set_value)));
     WR8(COMP(set_result), result);
     WR8(COMP(set_state), LINK_SET_DONE);

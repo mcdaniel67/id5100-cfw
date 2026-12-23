@@ -19,6 +19,7 @@
 #include "esp_app_desc.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
+#include "mdns.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_system.h"
@@ -130,6 +131,12 @@ void web_memories(const uint8_t *body, unsigned len) {
     radio_memories(&book, body, len, now_ms());
     xSemaphoreGive(lock);
 }
+void web_settings(const uint8_t *body, unsigned len) {
+    if (!lock) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    radio_settings(&radio, body, len, now_ms());
+    xSemaphoreGive(lock);
+}
 unsigned web_radio(const uint8_t *req, unsigned len, char *out, unsigned size) {
     if (!lock) return radio_error(out, size, "starting");
     xSemaphoreTake(lock, portMAX_DELAY);
@@ -175,6 +182,11 @@ void web_phone(const struct pout *o, unsigned dropped) {
 }
 
 /* ---- HTTP ---- */
+extern const char settings_json_start[] asm("_binary_settings_json_start"); /* names for `settings` */
+static esp_err_t get_settings(httpd_req_t *r) {
+    httpd_resp_set_type(r, "application/json; charset=utf-8");
+    return httpd_resp_sendstr(r, settings_json_start);
+}
 extern const char index_html_start[] asm("_binary_index_html_start");
 extern const char index_html_end[] asm("_binary_index_html_end");
 
@@ -596,6 +608,7 @@ static void start_http(void) {
         {.uri = "/api/radio", .method = HTTP_GET, .handler = get_radio},
         {.uri = "/api/radio", .method = HTTP_POST, .handler = post_radio},
         {.uri = "/api/key", .method = HTTP_POST, .handler = post_key},
+        {.uri = "/settings.json", .method = HTTP_GET, .handler = get_settings},
     };
     for (unsigned i = 0; i < sizeof uris / sizeof *uris; i++)
         httpd_register_uri_handler(srv, &uris[i]);
@@ -639,6 +652,8 @@ void web_start(void) {
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     sta = esp_netif_create_default_wifi_sta();
     esp_netif_set_hostname(sta, "id5100");
+    if (mdns_init() == ESP_OK && mdns_hostname_set("id5100") == ESP_OK) /* http://id5100.local, whatever the address */
+        mdns_service_add("ID-5100", "_http", "_tcp", 80, NULL, 0);
     wifi_init_config_t ic = WIFI_INIT_CONFIG_DEFAULT();
     ESP_ERROR_CHECK(esp_wifi_init(&ic));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL));

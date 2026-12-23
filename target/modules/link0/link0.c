@@ -570,12 +570,13 @@ COMP_CODE static unsigned comp_poll_type(void) {
     }
     return LINK_T_HELLO;
 }
-/* A stored memory the resident read (target/radio_set.c). */
+/* Memories or settings the resident read (target/radio_set.c). */
 typedef char wire_below_list[WIRE_ADDR + MAX_WIRE <= LINK_LIST_ADDR ? 1 : -1];
+typedef char list_types[(int)LINK_LIST_MEMORIES == (int)LINK_T_MEMORIES && (int)LINK_LIST_SETTINGS == (int)LINK_T_SETTINGS ? 1 : -1];
 static unsigned list_frame(void) {
     unsigned n = COMP->list_len;
     COMP->list_len = 0;
-    return encode_typed(WIRE, LINK_T_MEMORIES, 0, 0, &R(LINK_LIST_ADDR), n);
+    return encode_typed(WIRE, COMP->list_type, 0, 0, &R(LINK_LIST_ADDR), n);
 }
 static void receive_byte(uint8_t);
 static void receive(void) {
@@ -746,8 +747,19 @@ static unsigned stats_frame(void) {
 #define STATE_TICKS 226u /* ~0.2 s */
 static uint32_t last_state;
 #ifdef LINK_FULL
-/* What STATE version 3 adds (frames.h): raw working record bytes, the XIAO
- * decodes them. */
+#ifdef MODULE_HOST_TEST
+#define ROM8(a) registers[0x8f100u + ((a) & 0xffu)] /* the two tables do not overlap there */
+#else
+#define ROM8(a) R(a)
+#endif
+/* Stock's step for a raw volume or squelch level: the first entry not below it. */
+static uint8_t level_step(uint32_t table, uint8_t raw) {
+    uint8_t i = 0;
+    while (i < 32u && ROM8(table + i) < raw) i++;
+    return i;
+}
+/* What STATE versions 3 and 4 add (frames.h): raw working record bytes, the
+ * XIAO decodes them. */
 static uint8_t *state_extra(uint8_t *p) {
     for (unsigned side = 0; side < 2; side++) {
         p = copy_ram(p, 0x122a5u + 57u * side, 11);
@@ -760,10 +772,16 @@ static uint8_t *state_extra(uint8_t *p) {
     *p++ = R(0x1397du) >> 7 | (R(0x1397eu) >> 7) << 1; /* scanning: bit 0 A, bit 1 B */
     copy_ram(p, 0xb44u, 1);
     *p = *p ? 1 : R(0x13ed6u) ? 2 : 0;             /* pop-up, or entry screen */
-    return p + 1;
+    p++;
+    for (unsigned side = 0; side < 2; side++) {
+        *p++ = R(0x122b0u + 57u * side);
+        *p++ = level_step(0xfffbdcc9u, R(0x13d79u + side));
+        *p++ = level_step(0xfffc9c91u, R(0x13d7bu + side));
+    }
+    return p;
 }
-#define STATE_BODY_LEN LINK_STATE3_LEN
-#define STATE_VERSION LINK_STATE_V3
+#define STATE_BODY_LEN LINK_STATE4_LEN
+#define STATE_VERSION LINK_STATE_V4
 #else
 #define STATE_BODY_LEN LINK_STATE_LEN
 #define STATE_VERSION LINK_STATE_V

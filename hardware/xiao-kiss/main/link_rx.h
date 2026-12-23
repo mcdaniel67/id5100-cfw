@@ -20,11 +20,11 @@ struct link_rx {
     uint32_t msg_results;
     uint16_t in_id;            /* last LINK_T_INPUT RESULT */
     uint8_t in_result;
-    uint8_t state[LINK_STATE3_LEN]; /* last LINK_T_STATE body; version 2 leaves the rest zero */
+    uint8_t state[LINK_STATE4_LEN]; /* last LINK_T_STATE body; older versions leave the rest zero */
 };
 
 enum { LINK_EV_NONE, LINK_EV_AX25, LINK_EV_COMMIT, LINK_EV_STATS, LINK_EV_POLL, LINK_EV_RECEIPT,
-       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST, LINK_EV_STATE, LINK_EV_MEMORIES };
+       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST, LINK_EV_STATE, LINK_EV_MEMORIES, LINK_EV_SETTINGS };
 
 static inline unsigned link_covered_all(const struct link_rx *r) {
     for (unsigned i = 0; i < LINK_BLOCK; i++)
@@ -100,7 +100,8 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
         return LINK_EV_MSG_RESULT;
     case LINK_T_STATE:
         if (!(len == LINK_STATE_LEN && body[1] == LINK_STATE_V) &&
-            !(len == LINK_STATE3_LEN && body[1] == LINK_STATE_V3)) break;
+            !(len == LINK_STATE3_LEN && body[1] == LINK_STATE_V3) &&
+            !(len == LINK_STATE4_LEN && body[1] == LINK_STATE_V4)) break;
         memset(r->state, 0, sizeof r->state);
         memcpy(r->state, body, len);
         return LINK_EV_STATE;
@@ -108,6 +109,10 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
         *ax = body + 1;
         *ax_len = len - 1;
         return LINK_EV_MEMORIES;
+    case LINK_T_SETTINGS: /* the same */
+        *ax = body + 1;
+        *ax_len = len - 1;
+        return LINK_EV_SETTINGS;
     case LINK_T_STATS:
         if (len != 1 + sizeof(struct link_stats))
             break;

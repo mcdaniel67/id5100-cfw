@@ -33,6 +33,10 @@ enum {
     LINK_STATE_POWER = LINK_STATE_LEN + 2 * LINK_STATE_EXT_SIDE_LEN,
     LINK_STATE_SCAN = LINK_STATE_POWER + 2, LINK_STATE_OVERLAY = LINK_STATE_SCAN + 1,
     LINK_STATE3_LEN = LINK_STATE_OVERLAY + 1,
+    /* Version 4 appends to version 3, for A and B: DTCS code index, volume and
+     * squelch in stock's steps, 0-32. */
+    LINK_STATE_V4 = 4, LINK_STATE_LEVELS = LINK_STATE3_LEN, LINK_STATE_LEVELS_SIDE_LEN = 3,
+    LINK_STATE4_LEN = LINK_STATE_LEVELS + 2 * LINK_STATE_LEVELS_SIDE_LEN,
     LINK_T_HELLO = 0x09, /* kind, sequence u32 BE, optional BLE subscription */
     LINK_POLL = 1, LINK_REPLY = 2, LINK_RECEIPT = 3,
     /* Phone KISS TNC (notes/LINK.md "Phone KISS TNC"):
@@ -65,6 +69,7 @@ enum {
     LINK_INFO_REQUEST = 1, LINK_INFO_REPLY = 2,
     LINK_INFO_REQUEST_LEN = 6, LINK_INFO_REPLY_LEN = 18,
     LINK_T_MEMORIES = 0x0E, /* M->X: one programmed memory (target/radio_set.h) */
+    LINK_T_SETTINGS = 0x0F, /* M->X: 12 menu settings (target/radio_set.h) */
     LINK_RUN_MAX = 48,
     LINK_BLOCK = 0x444, /* MAIN display block mirrored at RAM 0xC94 */
 };

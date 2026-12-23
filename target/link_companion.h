@@ -20,6 +20,7 @@
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
+enum { LINK_LIST_MEMORIES = 0x0e, LINK_LIST_SETTINGS = 0x0f }; /* LINK_T_* (frames.h) */
 enum link_set_state { LINK_SET_IDLE = 0, LINK_SET_REQUESTED = 1, LINK_SET_DONE = 2 };
 enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_ACTIVE = 1 };
 
@@ -43,10 +44,11 @@ struct link_companion {
     uint8_t set_what, set_side;
     uint8_t set_state;    /* enum link_set_state */
     uint8_t set_result;   /* LINK_IN_* */
-    /* Nonzero: a LINK_T_MEMORIES body of this length is ready at LINK_LIST_ADDR.
+    /* Nonzero: a memory or settings body of this length is ready at LINK_LIST_ADDR.
      * The module sends it and zeroes this; the resident then fills the next. */
     uint8_t list_len;
-    uint8_t reserved2[15];
+    uint8_t list_type;    /* LINK_LIST_*; set before list_len */
+    uint8_t reserved2[14];
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];

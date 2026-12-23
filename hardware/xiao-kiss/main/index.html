@@ -65,6 +65,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .mem button{min-width:44px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}.mem button:disabled{opacity:.4}.mem button.on{border-color:var(--acc);color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side .go button{font-size:14px}
+#cfg{margin-bottom:12px}#cfgList h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b{flex:none;max-width:55%;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
 #favs button{min-width:0;min-height:48px;padding:2px 6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px/1.25 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}#favs button small{margin:0;font-weight:400}#favs button.on{border-color:var(--acc);color:var(--acc)}#favs button:disabled{opacity:.4}
@@ -110,6 +111,9 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
   </div>
   <div id="dock"><div class="note" id="toast" role="status" hidden></div>
     <div id="fbar" hidden><div class="fkeys" id="fkeys"></div><small id="fnote"></small></div></div>
+  <details class="mem" id="cfg"><summary>Radio settings</summary>
+    <div class="find"><input id="cfgQ" type="search" aria-label="Find a setting" placeholder="beep, GPS, units…" autocomplete="off" spellcheck="false"><button id="cfgNew" title="Read them from the radio again">Reload</button></div>
+    <p id="cfgNote"></p><div id="cfgList"></div></details>
   <details class="mem" id="mem"><summary>Memories</summary>
     <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><button id="memNew" title="Read them from the radio again">Reload</button></div>
     <p id="memNote"></p><div id="memList"></div></details>
@@ -152,11 +156,14 @@ const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip ›
   refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
   aprs_side:"APRS is using that side",not_shown:"That key is no longer on the radio's bar",tx_key:"That key can transmit, so this page will not press it",
   writes_memory:"That key overwrites a memory, so this page will not press it",
-  blocked:"This page will not press that key",bad_request:"The radio's firmware does not know that request",no_answer:"No answer from the radio",offline:"XIAO unreachable"};
+  blocked:"This page will not press that key",old_firmware:"The radio needs a newer firmware for this",bad_request:"The radio's firmware does not know that request",no_answer:"No answer from the radio",offline:"XIAO unreachable"};
 /* Settings under each side. A tile shows only when status carries its key, and only ever shows what status says. */
 const CTL=[["power","Power",{low:"Low",mid:"Mid",high:"High"}],["duplex","Duplex",{off:"Off",minus:"Minus",plus:"Plus"}],
   ["tone","Tone",{off:"Off",tone:"Tone",tsql:"TSQL",dtcs:"DTCS"}],["skip","Skip",{off:"Off",skip:"Skip",pskip:"P-skip"}],
+  ["oper","Mode",{fm:"FM","fm-n":"FM-N",am:"AM","am-n":"AM-N"}],["tonevalue","Tone freq",{}],
   ["scan","Scan"],["monitor","Monitor"],["volume","Volume",0],["squelch","Squelch",0]];
+const CTCSS="67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1".split(" ");
+const DTCS="023 025 026 031 032 036 043 047 051 053 054 065 071 072 073 074 114 115 116 122 125 131 132 134 143 145 152 155 156 162 165 172 174 205 212 223 225 226 243 244 245 246 251 252 255 261 263 265 266 271 274 306 311 315 325 331 332 343 346 351 356 364 365 371 411 412 413 423 431 432 445 446 452 454 455 462 464 465 466 503 506 516 523 526 532 546 565 606 612 624 627 631 632 654 662 664 703 712 723 731 732 734 743 754".split(" ");
 const make=(tag,cls,text)=>{const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;};
 for(const c of "ab"){
   const row=make("div","ctl");
@@ -166,7 +173,7 @@ for(const c of "ab"){
     const label=`${name}, side ${c.toUpperCase()}`;
     if(opt){ const sel=make("select"); sel.setAttribute("aria-label",label); for(const [v,l] of Object.entries(opt)) sel.add(new Option(l,v)); t.append(sel); }
     else if(opt===0){
-      const r=make("input"); r.type="range"; r.max=100; r.setAttribute("aria-label",label); t.append(r);
+      const r=make("input"); r.type="range"; r.max=32; r.setAttribute("aria-label",label); t.append(r);
       r.addEventListener("input",()=>{t.drag=true; t.querySelector("b").textContent=r.value;});
       for(const e of ["pointerup","pointercancel","blur"]) r.addEventListener(e,()=>setTimeout(()=>{t.drag=false; paint();},0));
     }
@@ -176,11 +183,16 @@ for(const c of "ab"){
 }
 const scanning=c=>[1,true,"on",c].includes(state.scan);
 function paintTile(t,c,s){
-  const k=t.dataset.c, has=!!s&&(k==="scan"?"scan" in state:k in s)&&(k!=="skip"||s.mode==="memory");
+  const k=t.dataset.c, has=!!s&&(k==="scan"?"scan" in state:k==="tonevalue"?"oper" in s&&(s.tone==="dtcs"?!!s.dtcs:s.tone!=="off"&&!!s.tone_hz):k in s)&&(k!=="skip"||s.mode==="memory");
   t.hidden=!has; if(!has) return;
-  const v=k==="scan"?scanning(c):s[k], opt=CTL.find(x=>x[0]===k)[2], sel=t.querySelector("select"), r=t.querySelector("input");
+  const v=k==="scan"?scanning(c):k!=="tonevalue"?s[k]:s.tone==="dtcs"?s.dtcs:Number(s.tone_hz).toFixed(1), opt=CTL.find(x=>x[0]===k)[2], sel=t.querySelector("select"), r=t.querySelector("input");
   let text=opt?opt[v]||String(v):opt===0?String(v):v?"On":"Off";
   if(k==="duplex"&&v!=="off"&&s.offset_hz) text=(v==="minus"?"−":"+")+(Math.abs(s.offset_hz)/1e6).toFixed(3);
+  if(k==="oper"){ text=opt[v]||(v==="dv"?"DV":"Other"); const air=s.hz<137e6; for(const o of sel.options) o.disabled=o.value.startsWith("am")!==air; }
+  if(k==="tonevalue"){
+    if(sel.kind!==s.tone){ sel.kind=s.tone; sel.textContent=""; for(const x of s.tone==="dtcs"?DTCS:CTCSS) sel.add(new Option(x)); }
+    t.querySelector("small").textContent=s.tone==="dtcs"?"DTCS code":"Tone freq";
+  }
   if(k==="tone"&&(v==="tone"||v==="tsql")&&s.tone_hz) text+=" "+Number(s.tone_hz).toFixed(1);
   if(!t.drag) t.querySelector("b").textContent=t.waits?`→ ${t.want}…`:text;
   t.classList.toggle("on",opt===undefined&&!!v);
@@ -372,7 +384,8 @@ $("sides").addEventListener("click",e=>{
 /* paint puts the changed control back to what status says until the radio confirms. */
 $("sides").addEventListener("change",e=>{
   const x=e.target, t=x.closest(".tile"); if(!t) return;
-  t.drag=false; push(`${t.dataset.c} ${t.closest(".side").dataset.s} ${x.value}`,t,x.options?x.options[x.selectedIndex].text:x.value);
+  const c=t.closest(".side").dataset.s, k=t.dataset.c;
+  t.drag=false; push(k==="tonevalue"?`${k} ${c} ${x.kind} ${x.value}`:`${k} ${c} ${x.value}`,t,x.options?x.options[x.selectedIndex].text:x.value);
 });
 /* "146.52" is a frequency in MHz, "A73" a bank channel, "89" a memory number. */
 function entry(c,t){
@@ -422,6 +435,40 @@ $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories()
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
 $("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
+/* ---- the radio's menu settings: values from the radio, names from settings.json. Read only. ---- */
+let cfg=null, cfgNames=null, cfgBusy=false;
+const two=n=>String(n).padStart(2,"0");
+const CFG={n:v=>v,n1:v=>v+1,off:v=>v?v:"OFF",hex:v=>two(v.toString(16).toUpperCase())+"h",mmin:v=>(v/1000).toFixed(2)+"'",
+  utc:v=>{ if(v>32767) v-=65536; const a=Math.abs(v); return (v<0?"−":"+")+(a/60|0)+":"+two(a%60); }, hm:(v,i)=>v+":"+two(cfg[i+1])};
+const cfgText=([i,,o])=>Array.isArray(o)?o[cfg[i]]??`? (${cfg[i]})`:String(CFG[o](cfg[i],i));
+async function loadCfg(){
+  if(cfgBusy) return; cfgBusy=true; cfg=null; $("cfgList").textContent=""; $("cfgNote").textContent="reading…";
+  let why="", got=[];
+  try{
+    cfgNames||=await getJson("/settings.json",{cache:"no-store"});
+    let from=0, idle=0, j=await api("settings reload");
+    while(j.ok&&from!==null&&idle<40){
+      j=await api(`settings ${from}`); if(!j.ok) break;
+      if(j.settings.length){ idle=0; got.push(...j.settings); } else if(j.next!==null){ idle++; await new Promise(r=>setTimeout(r,150)); }
+      from=j.next;
+    }
+    why=!j.ok?WHY[j.error]||j.error:from!==null?WHY.no_answer:"";
+  }catch(e){ why=WHY.offline; }
+  cfgBusy=false; if(why){ $("cfgNote").textContent=why; return; }
+  cfg=got; drawCfg();
+}
+function drawCfg(){
+  const t=$("cfgQ").value.trim().toLowerCase(), box=$("cfgList"); box.textContent="";
+  for(const [group,list] of cfgNames){
+    const hit=list.filter(x=>!t||group.toLowerCase().includes(t)||x[1].toLowerCase().includes(t));
+    if(hit.length) box.append(make("h3","",group));
+    for(const x of hit){ const row=make("div","row"); row.append(make("div","",x[1]),make("b","",cfgText(x))); box.append(row); }
+  }
+  $("cfgNote").textContent=box.children.length?"As stored in the radio. Change them on the radio for now.":"Nothing matches";
+}
+$("cfg").addEventListener("toggle",()=>{ if($("cfg").open) loadCfg(); });
+$("cfgQ").addEventListener("input",()=>{ if(cfg) drawCfg(); });
+$("cfgNew").addEventListener("click",loadCfg);
 $("sides").addEventListener("submit",e=>{
   e.preventDefault();
   const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);
