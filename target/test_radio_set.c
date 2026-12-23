@@ -31,6 +31,16 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     }
     return 0; /* the busy checks */
 }
+static unsigned eeprom_reads;
+void radio_test_eeprom(uint32_t at, uint8_t *to, uint32_t n)
+{
+    static const uint8_t m89[27] = {0x01, 0x59, 0xcd, 3, 0xe8, 0x34, 0xd0, 0, 0, 0xe4, 0x18, 'W','B','7','D','O','B',
+        ' ',' ',' ',' ',' ',' ',' ',' ',' ',' '};
+    eeprom_reads++;
+    assert(at % 49 == 0 && at < 49000 && n == 27);
+    memcpy(to, m89, n);
+    if (at == 200 * 49) { to[0] = 0x21; to[1] = 0x16; to[2] = 0xc1; }  /* 6.25 kHz steps: 446.00625 */
+}
 static void bank(unsigned n, uint8_t bk, uint8_t ch)
 {
     radio_test_ram[BANK_TABLE + 2 * n] = bk; radio_test_ram[BANK_TABLE + 2 * n + 1] = ch;
@@ -88,6 +98,32 @@ int main(void)
     m[COMP(grant_left) + 3] = 1; m[COMP(set_state)] = LINK_SET_REQUESTED;
     radio_set_tick(); assert(hz[0] == 144390000 && m[COMP(set_state)] == LINK_SET_DONE && !m[COMP(set_result)]);
     calls = 0; radio_set_tick(); assert(!calls);
+    /* The list: one stored record per pass, up to 8 a body, and it waits for the module. */
+    {
+        const uint8_t *b = list.body;
+        unsigned passes = 0;
+        for (unsigned n = 300; n < 308; n++) bank(n, 25, (uint8_t)(n - 300));
+        m[COMP(set_what)] = RADIO_SET_LIST; memset(m + COMP(set_value), 0, 4); m[COMP(set_state)] = LINK_SET_REQUESTED;
+        eeprom_reads = 0; radio_set_tick(); assert(m[COMP(set_state)] == LINK_SET_DONE && !m[COMP(set_result)] && !eeprom_reads);
+        while (!rd32(COMP(out))) { unsigned was = eeprom_reads; radio_set_tick(); assert(eeprom_reads <= was + 1 && ++passes < 50); }
+        assert(eeprom_reads == 8 && m[COMP(out_len) + 1] == 4 + 8 * 24 && b[0] == 0 && b[1] == 0);
+        assert(b[2] == (306 >> 8) && b[3] == (306 & 255));
+        assert(b[5] == 89 && b[6] == 0 && b[7] == 73 && (b[8] << 24 | b[9] << 16 | b[10] << 8 | b[11]) == 442625000 && !memcmp(b + 12, "WB7DOB  ", 8));
+        assert(b[29] == 200 && b[30] == 3 && (b[32] << 24 | b[33] << 16 | b[34] << 8 | b[35]) == 446006250);
+        assert(b[54] == 25);
+        for (int i = 0; i < 5; i++) radio_set_tick();
+        assert(eeprom_reads == 8);                               /* not sent yet: nothing overwritten */
+        wr32(COMP(out), 0); m[0x12422] = 0x80;
+        for (int i = 0; i < 5; i++) radio_set_tick();
+        assert(eeprom_reads == 8); m[0x12422] = 0;               /* paused while transmitting */
+        for (passes = 0; !rd32(COMP(out)); passes++) { radio_set_tick(); assert(passes < 50); }
+        assert(eeprom_reads == 11 && m[COMP(out_len) + 1] == 4 + 3 * 24 && b[1] == (306 & 255) && b[2] == 0xff && b[3] == 0xff);
+        assert(b[54] == 0x1f);                                   /* 500: in no bank */
+        wr32(COMP(out), 0); radio_set_tick(); assert(!rd32(COMP(out)) && !list.on);
+        m[COMP(set_state)] = LINK_SET_REQUESTED; radio_set_tick(); assert(list.on);
+        wr32(COMP(grant_left), 0); radio_set_tick(); assert(!list.on && eeprom_reads == 11);      /* grant ended */
+        assert(list_start(1000) == RADIO_SET_REFUSED);
+    }
     puts("radio set: ok");
     return 0;
 }

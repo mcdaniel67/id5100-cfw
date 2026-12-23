@@ -56,6 +56,7 @@ enum {
     LINK_T_INFO = 0x0D,
     LINK_INFO_REQUEST = 1, LINK_INFO_REPLY = 2,
     LINK_INFO_REQUEST_LEN = 6, LINK_INFO_REPLY_LEN = 18,
+    LINK_T_MEMORIES = 0x0E, /* M->X: programmed memories, up to 8 (target/radio_set.h) */
     LINK_RUN_MAX = 48,
     LINK_BLOCK = 0x444, /* MAIN display block mirrored at RAM 0xC94 */
 };

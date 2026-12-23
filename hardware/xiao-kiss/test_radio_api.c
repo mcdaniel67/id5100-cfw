@@ -1,5 +1,8 @@
+#include <stdlib.h>
 /* Radio API (main/radio_api.h): requests, replies and refusals, no radio. */
 #include <assert.h>
+static int room = 1;
+#define RADIO_BOOK_ROOM() room
 #include "main/radio_api.h"
 
 static struct radio_view v;
@@ -71,5 +74,55 @@ int main(void) {
     v.live = 0; ask("dial a 1", 5100); HAS("remote_off");
     assert(radio_is_request((const uint8_t *)"status", 6) && radio_is_request((const uint8_t *)"dial x", 6) &&
            !radio_is_request((const uint8_t *)"TNC:", 4) && !radio_is_request((const uint8_t *)"stat", 4));
+    /* Memories: asked for once, assembled in order, paged, and picked up after a lost frame. */
+    {
+        static struct radio_book book, was;
+        uint8_t f[RADIO_LIST_HEAD + 8 * RADIO_LIST_ENTRY];
+        unsigned seen = 0, from = 0, pages = 0;
+        v.book = &book; r = (struct rin){0}; radio_state(&v, s, 9000);
+        ask("memories", 9000); HAS("bad_request"); ask("memories x", 9000); HAS("bad_request"); ask("memories 1000", 9000); HAS("bad_request");
+        ask("memories 0", 9000); assert(!strcmp(out, "{\"v\":1,\"ok\":1,\"memories\":[],\"next\":0}"));
+        assert(r.set && r.cls == RADIO_SET_LIST && !r.value); r.state = RIN_EMPTY;
+        ask("memories 0", 9100); assert(r.state == RIN_EMPTY);          /* on its way */
+        for (unsigned at = 0; at < 24; at += 8) {                        /* numbers 0, 10, 20 ... 230 */
+            memset(f, '"', sizeof f); f[0] = 0; f[1] = (uint8_t)(at ? at * 10 - 9 : 0);
+            unsigned next = at == 16 ? RADIO_LIST_END : (at + 8) * 10 - 9;
+            f[2] = (uint8_t)(next >> 8); f[3] = (uint8_t)next;
+            for (unsigned i = 0; i < 8; i++) { uint8_t *e = f + 4 + 24 * i; e[0] = 0; e[1] = (uint8_t)((at + i) * 10); e[2] = i ? 25 : 31; }
+            was = book;
+            radio_memories(&book, f, sizeof f - 1, 9200); assert(!memcmp(&was, &book, sizeof book));  /* wrong length */
+            if (at == 8) { f[1]++; radio_memories(&book, f, sizeof f, 9200); assert(book.count == 8); f[1]--;  /* a gap */
+                ask("memories 0", 9200 + RADIO_LIST_STALL_MS + 1); assert(r.set && r.value == 71 && r.state == RIN_READY); r.state = RIN_EMPTY; }
+            radio_memories(&book, f, sizeof f, 9200); assert(book.count == at + 8);
+            radio_memories(&book, f, sizeof f, 9200); assert(book.count == at + 8);                    /* a repeat */
+        }
+        radio_state(&v, s, 11000);
+        for (;;) {
+            char q[20]; const char *p; snprintf(q, sizeof q, "memories %u", from); ask(q, 11000);
+            assert(strlen(out) < RADIO_REPLY_MAX - 1); pages++;
+            for (p = out; (p = strstr(p, "\"channel\":")); p++) assert((unsigned)atoi(p + 10) == 10 * seen++);
+            p = strstr(out, "\"next\":"); assert(p);
+            if (p[7] == 'n') break;
+            from = (unsigned)atoi(p + 7); assert(pages < 30);
+        }
+        assert(seen == 24 && pages > 1 && r.state == RIN_EMPTY);
+        ask("memories 230", 11000); HAS("\"channel\":230,\"memory\":\"Z34\",\"hz\":572662306"); HAS("\"next\":null");
+        ask("memories 0", 11000); HAS("\"channel\":0,\"memory\":\"\"");
+        ask("memories reload", 11000); HAS("[],\"next\":0"); assert(r.set && !r.value && !book.count);
+        assert(radio_is_request((const uint8_t *)"memories 0", 10));
+        r.state = RIN_EMPTY;                                       /* the most a radio can hold */
+        for (unsigned at = 0; at < 1000; at += 8) {
+            unsigned next = at + 8 == 1000 ? RADIO_LIST_END : at + 8;
+            f[0] = (uint8_t)(at >> 8); f[1] = (uint8_t)at; f[2] = (uint8_t)(next >> 8); f[3] = (uint8_t)next;
+            for (unsigned i = 0; i < 8; i++) { f[4 + 24 * i] = (uint8_t)((at + i) >> 8); f[5 + 24 * i] = (uint8_t)(at + i); }
+            radio_memories(&book, f, sizeof f, 11000);
+        }
+        assert(book.count == 1000 && !book.truncated);
+        ask("memories 999", 11000); HAS("\"channel\":999"); HAS("\"next\":null}");
+        for (unsigned i = 0; i < sizeof book.block / sizeof *book.block; i++) { free(book.block[i]); book.block[i] = 0; }
+        ask("memories reload", 11000); r.state = RIN_EMPTY; room = 0;
+        f[0] = f[1] = f[2] = 0; f[3] = 8; radio_memories(&book, f, sizeof f, 11000);
+        ask("memories 0", 11000); HAS("[],\"next\":null,\"truncated\":1}"); assert(r.state == RIN_EMPTY);
+    }
     puts("radio api: ok");
 }

@@ -31,6 +31,8 @@
 #include "link_rx.h"
 #include "phone_kiss.h"
 #include "remote_in.h"
+#include "esp_heap_caps.h"
+#define RADIO_BOOK_ROOM() (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) > 24000) /* the rest is for Wi-Fi and BLE */
 #include "radio_api.h"
 #include "local_config.h"
 #include "web.h"
@@ -73,7 +75,8 @@ static uint8_t head_complete, fb_valid;
 static struct link_rx link_view; /* counters only (blocks are copied separately) */
 static uint32_t stats_at_ms;
 static struct rin remote;       /* remote_in.h */
-static struct radio_view radio; /* radio_api.h */
+static struct radio_book book;
+static struct radio_view radio = {.book = &book}; /* radio_api.h */
 
 void web_head(const struct link_rx *r) {
     if (!lock)
@@ -118,6 +121,12 @@ void web_state(const struct link_rx *r) {
     if (!lock) return;
     xSemaphoreTake(lock, portMAX_DELAY);
     radio_state(&radio, r->state, now_ms());
+    xSemaphoreGive(lock);
+}
+void web_memories(const uint8_t *body, unsigned len) {
+    if (!lock) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    radio_memories(&book, body, len, now_ms());
     xSemaphoreGive(lock);
 }
 unsigned web_radio(const uint8_t *req, unsigned len, char *out, unsigned size) {

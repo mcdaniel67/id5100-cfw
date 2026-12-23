@@ -42,7 +42,11 @@ struct link_companion {
     uint8_t set_what, set_side;
     uint8_t set_state;    /* enum link_set_state */
     uint8_t set_result;   /* LINK_IN_* */
-    uint8_t reserved2[16];
+    /* A ready LINK_T_MEMORIES body in resident RAM. The module sends it and
+     * zeroes `out`; the resident then fills the next one. */
+    uint32_t out;
+    uint16_t out_len;
+    uint8_t reserved2[10];
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];

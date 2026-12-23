@@ -6,6 +6,8 @@
 #include <string.h>
 #define MODULE_HOST_TEST
 #include "../../target/modules/aprsrx/afsk.h"
+static unsigned listed, listed_len;
+static uint8_t listed_body[336];
 static uint8_t registers[0x90000] __attribute__((aligned(16)));
 static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
@@ -27,6 +29,7 @@ void host_tx(uint8_t b) {
     switch (link_rx_body(&rx, parser.data, len, &ax, &n)) {
     case LINK_EV_POLL: polls++; memcpy(seq, rx.challenge, 4); break;
     case LINK_EV_STATE: states++; break;
+    case LINK_EV_MEMORIES: listed++; listed_len = n; memcpy(listed_body, ax, n); break;
     case LINK_EV_INPUT_RESULT: rin_result(&xin, rx.in_id, rx.in_result); break;
     }
 }
@@ -194,6 +197,15 @@ int main(void) {
         c->set_result = LINK_IN_REFUSED; c->set_state = LINK_SET_DONE; ticks(300);
         assert(xin.refused == refused + 1);
         ticks(1130); assert(xin.refused == refused + 1);
+    }
+
+    /* A body the resident left goes out once, whole. */
+    {
+        volatile struct link_companion *c = COMP;
+        for (unsigned i = 0; i < 100; i++) registers[0x1a000 + i] = (uint8_t)(i * 7 + (i % 5 ? 0 : 0xc0));
+        c->out_len = 100; c->out = 0x1a000; ticks(600);
+        assert(listed == 1 && listed_len == 100 && !c->out && !memcmp(listed_body, &registers[0x1a000], 100));
+        ticks(600); assert(listed == 1);
     }
 
     /* Expiry: unauthorized again, inputs refused, polls stop, display stops. */

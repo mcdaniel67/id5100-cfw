@@ -332,6 +332,9 @@ void app_main(void) {
             case LINK_EV_STATE:
                 web_state(&link);
                 break;
+            case LINK_EV_MEMORIES:
+                web_memories(ax, ax_len);
+                break;
             case LINK_EV_STATS:
                 web_link_stats(&link);
                 break;

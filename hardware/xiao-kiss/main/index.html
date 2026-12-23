@@ -62,6 +62,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .btns{display:flex;gap:6px}.side button{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
 .side .top button{flex:none;min-height:36px;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .go{margin-top:8px}.go input{flex:2;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
+.mem{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.mem summary{padding:12px;font-weight:600;cursor:pointer}
+.mem .find{display:flex;gap:6px;padding:0 12px 8px}.mem input{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
+.mem button{min-width:44px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}.mem button:disabled{opacity:.4}.mem button.on{border-color:var(--acc);color:var(--acc)}
+.mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side button:disabled{opacity:.4;cursor:default}
 #radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media (max-width:560px){.sides{grid-template-columns:1fr}}
@@ -92,6 +96,9 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
       <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
       <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52, A73 or 89" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
   </div>
+  <details class="mem" id="mem"><summary>Memories</summary>
+    <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><button id="memNew" title="Read them from the radio again">Reload</button></div>
+    <p id="memNote"></p><div id="memList"></div></details>
     <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
       <div class="meta"><span id="lcdState">waiting for the radio…</span><span id="lcdAge"></span></div>
@@ -146,7 +153,7 @@ function paint(){
     el.querySelector(".bar i").style.width=Math.min(100,s.signal_raw/10.23)+"%";
   }
 }
-async function refresh(){ try{ state=await api(); }catch(e){ state=null; } paint(); }
+async function refresh(){ try{ state=await api(); }catch(e){ state=null; } paint(); if($("mem").open) markMemories(); }
 async function poll(){ if(visible()) await refresh(); setTimeout(poll,state?.remote?400:1500); }
 /* One action at a time, in order: quick clicks wait here instead of being lost. */
 const queue=[]; let running=false;
@@ -181,6 +188,46 @@ function entry(c,t){
   if(/^[a-z]\d{1,2}$/i.test(t)||/^\d{1,3}$/.test(t)) return `memory ${c} ${t.toUpperCase()}`;
   return null;
 }
+/* ---- memory list: read once, then searched here ---- */
+let mems=null, loading=false, cut=false;
+async function loadMemories(again){
+  if(loading) return; loading=true; cut=false; mems=[]; drawMemories();
+  try{
+    let from=0, idle=0;
+    if(again) await api("memories reload");
+    while(from!==null&&idle<40){
+      const j=await api(`memories ${from}`);
+      if(!j.ok){ mems=null; $("memNote").textContent=WHY[j.error]||j.error; break; }
+      mems.push(...j.memories); from=j.next; cut=!!j.truncated;
+      if(j.memories.length){ idle=0; drawMemories(); } else if(from!==null){ idle++; await new Promise(r=>setTimeout(r,150)); }
+    }
+    if(mems&&from!==null){ mems=null; $("memNote").textContent="No answer from the radio"; }
+  }catch(e){ mems=null; $("memNote").textContent="XIAO unreachable"; }
+  loading=false; if(mems) drawMemories();
+}
+function drawMemories(){
+  const t=$("memQ").value.trim().toUpperCase(), box=$("memList"); box.textContent="";
+  const hit=(mems||[]).filter(m=>!t||m.name.toUpperCase().includes(t)||m.memory.startsWith(t)||mhz(m.hz).startsWith(t)||String(m.channel)===t);
+  for(const m of hit){
+    const row=document.createElement("div"), text=document.createElement("div"), sub=document.createElement("small");
+    row.className="row"; text.textContent=m.name||mhz(m.hz); sub.textContent=[m.memory||m.channel,mhz(m.hz)].join(" · ");
+    text.append(sub); row.append(text);
+    for(const c of "ab"){ const b=document.createElement("button"); b.textContent=c.toUpperCase(); b.dataset.go=`memory ${c} ${m.channel}`; b.title=`Put it on side ${b.textContent}`; row.append(b); }
+    box.append(row);
+  }
+  $("memNote").textContent=loading?`reading… ${mems?.length||0}`:!mems?.length?"No memories programmed":!hit.length?"Nothing matches":cut?"The XIAO is out of memory, so the last ones are missing":"";
+  markMemories();
+}
+function markMemories(){
+  for(const b of $("memList").querySelectorAll("button")){
+    const [,c,n]=b.dataset.go.split(" "), s=state?.remote?state[c]:null;
+    b.disabled=!s; b.classList.toggle("on",s?.channel===+n);
+  }
+}
+$("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
+$("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
+$("memNew").addEventListener("click",()=>loadMemories(true));
+$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&queue.length<10){ queue.push(b.dataset.go); run(); } });
 $("sides").addEventListener("submit",e=>{
   e.preventDefault();
   const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);

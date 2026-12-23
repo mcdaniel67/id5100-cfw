@@ -22,6 +22,7 @@ The body type is its first byte.
 | `02` | RUN | `gen`, offset u16 big-endian, 1–48 bytes of the display block |
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
+| `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then up to 8 records: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
 | `05` STATE | version 2, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. About 5 a second while remote control is on ([Radio API](#radio-api)) |
 
 ## Display mirror
@@ -382,6 +383,8 @@ against one works on the other.
 | `tune <a\|b> <hz>` | VFO to that frequency, leaving memory mode if needed |
 | `memory <a\|b> <m>` | Memory number 0-999, or a bank channel like `A73` |
 | `mode <a\|b> <vfo\|memory>` | VFO, or memory mode as last used |
+| `memories <n>` | Programmed memories from number `n` on, a page at a time |
+| `memories reload` | Read them from the radio again |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
@@ -410,6 +413,17 @@ for a frequency the receiver does not cover or that is on neither a 5 nor a
 while transmitting and during a scan. `channel` is the memory number behind
 the label. `name` and `memory` are the head's display
 text. `signal_raw` is an uncalibrated 10-bit ADC reading, not an S-meter.
+
+`memories` answers
+`{"v":1,"ok":1,"memories":[{"channel":89,"memory":"A73","hz":442625000,"name":"N0CALL"}],"next":91}`.
+Ask again from `next` until it is null. An empty page with a `next` means the
+radio is still sending: wait about 150 ms. The first request makes the
+resident read the stored records with the stock EEPROM read routine
+(`FFF1F08C`, reads only, one record per main-loop pass) and send them eight at
+a time in `0E` frames through the companion block. The XIAO keeps them until
+`reload` or its next restart, so memories edited on the radio need a `reload`.
+`truncated` 1 means the XIAO ran out of room.
+
 `mode` is `vfo`, `memory` or `other` (call, DR and weather are not told apart).
 
 **Live over HTTP, RAM module, no RF:** each request on both sides was applied in

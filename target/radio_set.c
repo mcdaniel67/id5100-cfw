@@ -7,6 +7,8 @@
 #ifdef RADIO_SET_HOST_TEST
 extern uint8_t radio_test_ram[];
 uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c);
+void radio_test_eeprom(uint32_t at, uint8_t *to, uint32_t n);
+#define EEPROM_READ radio_test_eeprom
 #define RD8(a) radio_test_ram[a]
 #define WR8(a, v) (radio_test_ram[a] = (v))
 #define CALL(fn, a, b, c) radio_test_call(fn, a, b, c)
@@ -14,6 +16,7 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c);
 static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t *)a; }
 #define RD8(a) rd(a)
 #define WR8(a, v) (*(volatile uint8_t *)(a) = (v))
+#define EEPROM_READ ((uint32_t (*)(uint32_t, uint8_t *, uint32_t))0xfff1f08cu)
 #define CALL(fn, a, b, c) (((uint32_t (*)(uint32_t, uint32_t, uint32_t))(fn))(a, b, c))
 #endif
 
@@ -119,12 +122,77 @@ static uint32_t rd32(uint32_t a)
 {
     return (uint32_t)RD8(a) << 24 | (uint32_t)RD8(a + 1u) << 16 | (uint32_t)RD8(a + 2u) << 8 | RD8(a + 3u);
 }
+static void wr32(uint32_t a, uint32_t v)
+{
+    WR8(a, (uint8_t)(v >> 24)); WR8(a + 1u, (uint8_t)(v >> 16)); WR8(a + 2u, (uint8_t)(v >> 8)); WR8(a + 3u, (uint8_t)v);
+}
+
+/* The stored record: 49 bytes per memory from EEPROM address 0. Bytes 0-2 hold
+ * the step kind (top 3 bits) and an 18-bit step count, 11-26 the name. Stock's
+ * own unpacker (FFF283E3) also starts a stock follow-up action, so not that. */
+#define RECORD 49u
+#define RECORD_USED 27u
+static struct { uint16_t next; uint8_t on, fill, body[RADIO_LIST_HEAD + RADIO_LIST_MAX * RADIO_LIST_ENTRY]; } list;
+static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
+static void list_entry(uint8_t *p, unsigned n)
+{
+    uint8_t rec[RECORD_USED];
+    uint32_t hz;
+    unsigned i;
+    EEPROM_READ(n * RECORD, rec, RECORD_USED);
+    hz = (uint32_t)(rec[0] & 3u) << 16 | (uint32_t)rec[1] << 8 | rec[2];
+    switch (rec[0] >> 5) {
+    case 0: hz *= 5000u; break;
+    case 1: hz *= 6250u; break;
+    case 2: hz = hz * 25000u / 3u; break;   /* 8.33 kHz: at most 137 MHz, fits */
+    default: hz = 0; break;
+    }
+    put16(p, n);
+    p[2] = RD8(BANK_TABLE + 2u * n) & 0x1fu;
+    p[3] = RD8(BANK_TABLE + 2u * n + 1u);
+    put16(p + 4, hz >> 16);
+    put16(p + 6, hz);
+    for (i = 0; i < 16u; ++i) p[8 + i] = rec[11u + i];
+}
+/* One stored record per pass at most: ~1.1 ms on the EEPROM bus, short enough
+ * that the module's receive poll (one byte per pass) keeps up. */
+static void list_step(void)
+{
+    if (!list.on || rd32(COMP(out))) return;                 /* the last body is still waiting */
+    if (!rd32(COMP(grant_left))) { list.on = 0; return; }
+    if ((RD8(0x12422u) & 0x80u) || RD8(0x11fddu)) return;    /* not while transmitting */
+    if (!list.fill) put16(list.body, list.next);
+    while (list.next < MEMORIES && list.fill < RADIO_LIST_MAX) {
+        unsigned n = list.next++;
+        if (RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u) continue;
+        list_entry(list.body + RADIO_LIST_HEAD + RADIO_LIST_ENTRY * list.fill++, n);
+        return;
+    }
+    list.on = list.next < MEMORIES;
+    put16(list.body + 2, list.on ? list.next : RADIO_LIST_END);
+    WR8(COMP(out_len), 0);
+    WR8(COMP(out_len) + 1u, (uint8_t)(RADIO_LIST_HEAD + RADIO_LIST_ENTRY * list.fill));
+    list.fill = 0;
+    wr32(COMP(out), (uint32_t)(uintptr_t)list.body);
+}
+static uint8_t list_start(uint32_t from)
+{
+    if (from >= MEMORIES) return RADIO_SET_REFUSED;
+    list.next = (uint16_t)from;
+    list.fill = 0;
+    list.on = 1;
+    return RADIO_SET_APPLIED;
+}
+
 void radio_set_tick(void)
 {
     uint8_t result = RADIO_SET_UNAUTHORIZED;
-    if (RD8(COMP(set_state)) != LINK_SET_REQUESTED || !rd32(0x1c00cu) || rd32(LINK_COMP_ADDR) != LINK_COMP_MAGIC) return;
+    uint8_t what = RD8(COMP(set_what));
+    if (!rd32(0x1c00cu) || rd32(LINK_COMP_ADDR) != LINK_COMP_MAGIC) { list.on = 0; return; }
+    if (RD8(COMP(set_state)) != LINK_SET_REQUESTED) { list_step(); return; }
     if (rd32(COMP(grant_left)))          /* the module checked; check again where it matters */
-        result = radio_set(RD8(COMP(set_what)), RD8(COMP(set_side)), rd32(COMP(set_value)));
+        result = what == RADIO_SET_LIST ? list_start(rd32(COMP(set_value))) :
+                 radio_set(what, RD8(COMP(set_side)), rd32(COMP(set_value)));
     WR8(COMP(set_result), result);
     WR8(COMP(set_state), LINK_SET_DONE);
 }
