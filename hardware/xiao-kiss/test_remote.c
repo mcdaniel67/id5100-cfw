@@ -6,7 +6,7 @@
 #include <string.h>
 #define MODULE_HOST_TEST
 #include "../../target/modules/aprsrx/afsk.h"
-static unsigned listed, listed_len;
+static unsigned listed, listed_len, set_pages;
 static uint8_t listed_body[336];
 static uint8_t registers[0x90000] __attribute__((aligned(16)));
 static uint32_t words[0x90000 / 4];
@@ -29,6 +29,7 @@ void host_tx(uint8_t b) {
     switch (link_rx_body(&rx, parser.data, len, &ax, &n)) {
     case LINK_EV_POLL: polls++; memcpy(seq, rx.challenge, 4); break;
     case LINK_EV_STATE: states++; break;
+    case LINK_EV_SETTINGS: set_pages++; listed++; listed_len = n; memcpy(listed_body, ax, n); break;
     case LINK_EV_MEMORIES: listed++; listed_len = n; memcpy(listed_body, ax, n); break;
     case LINK_EV_INPUT_RESULT: rin_result(&xin, rx.in_id, rx.in_result); break;
     }
@@ -218,21 +219,30 @@ int main(void) {
     {
         volatile struct link_companion *c = COMP;
         for (unsigned i = 0; i < 28; i++) registers[LINK_LIST_ADDR + i] = (uint8_t)(i * 7 + (i % 5 ? 0 : 0xc0));
-        c->list_len = 28; ticks(600);
+        c->list_type = LINK_LIST_MEMORIES; c->list_len = 28; ticks(600);
         assert(listed == 1 && listed_len == 28 && !c->list_len && !memcmp(listed_body, &registers[LINK_LIST_ADDR], 28));
-        ticks(600); assert(listed == 1);
+        ticks(600); assert(listed == 1 && !set_pages);
+        c->list_type = LINK_LIST_SETTINGS; c->list_len = 26; ticks(600);
+        assert(listed == 2 && set_pages == 1 && listed_len == 26 && !memcmp(listed_body, &registers[LINK_LIST_ADDR], 26)); listed = 1;
     }
 
-    /* STATE version 3: raw record bytes, monitor, skip, power, scan, overlay. */
+    /* STATE version 4: raw record bytes, monitor, skip, power, scan, overlay, levels. */
     {
         uint8_t *rec = &registers[0x122a1 + 57];
         rec[4] = 0; rec[5] = 0x09; rec[6] = 0x27; rec[7] = 0xc0; rec[12] = 0x08; rec[14] = 0xa3;
         registers[0x1233a] = 9; registers[0x12339] = 0; /* side B, memory 9 */
         registers[0x13982] = 0x27;                 /* memory mode, no bank */
         registers[0x103e3] = 2; registers[0x1396b] = 2; registers[0x1396c] = 1;
+        for (unsigned i = 0; i < 33; i++) { /* made-up tables: steps of 7 and of 5 */
+            registers[0x8f1c9 + i] = (uint8_t)(i * 7); registers[0x8f191 + i] = (uint8_t)(i * 5);
+        }
+        registers[0x122b0] = 103; registers[0x122b0 + 57] = 12;
+        registers[0x13d79] = 0; registers[0x13d7a] = 8; registers[0x13d7b] = 160; registers[0x13d7c] = 255;
         ticks(600);
+        const uint8_t *l = rx.state + LINK_STATE_LEVELS;
+        assert(l[0] == 103 && l[1] == 0 && l[2] == 32 && l[3] == 12 && l[4] == 2 && l[5] == 32);
         const uint8_t *x = rx.state + LINK_STATE_LEN + LINK_STATE_EXT_SIDE_LEN;
-        assert(rx.state[1] == LINK_STATE_V3 && !memcmp(x, rec + 4, 11) && !x[11] && x[12] == 1);
+        assert(rx.state[1] == LINK_STATE_V4 && !memcmp(x, rec + 4, 11) && !x[11] && x[12] == 1);
         assert(rx.state[LINK_STATE_POWER] == 2 && rx.state[LINK_STATE_POWER + 1] == 1);
         assert(!rx.state[LINK_STATE_SCAN] && !rx.state[LINK_STATE_OVERLAY]);
         registers[0x10460] = 2;

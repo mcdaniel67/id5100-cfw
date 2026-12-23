@@ -20,6 +20,11 @@
  *   skip <a|b> <off|skip|pskip>     memory mode; the radio stores it
  *   scan <a|b> <on|off>
  *   monitor <a|b> <on|off>
+ *   volume <a|b> <0-32>, squelch <a|b> <0-32>
+ *   oper <a|b> <fm|fm-n|am|am-n>    AM on the air band only; DV is not offered
+ *   tonevalue <a|b> <tone|tsql> <Hz>, tonevalue <a|b> dtcs <code>
+ *   settings <n>      stored menu settings from id n on, a page at a time
+ *   settings reload   read them from the radio again
  *
  * An action answers {"id":N}: it is on its way, not done. `status` reports the
  * outcome as last.id == N. MAIN enforces MENU > Modchip > Remote control. */
@@ -35,6 +40,19 @@
 #define RADIO_REPLY_MAX 1200u
 #define RADIO_FRESH_MS 3000u /* STATE comes ~5 times a second while remote control is on */
 #define RADIO_LIST_STALL_MS 1500u /* a list that stopped arriving is asked for again */
+/* The radio's own table orders (MAIN FFFB02E2, FFFAE1BA): 0.1 Hz, and octal codes as printed. */
+static const uint16_t radio_ctcss[] = {
+    670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148,
+    1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738,
+    1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336,
+    2418, 2503, 2541};
+static const uint16_t radio_dtcs[] = {
+    23, 25, 26, 31, 32, 36, 43, 47, 51, 53, 54, 65, 71, 72, 73, 74, 114, 115, 116, 122, 125, 131, 132, 134, 143,
+    145, 152, 155, 156, 162, 165, 172, 174, 205, 212, 223, 225, 226, 243, 244, 245, 246, 251, 252, 255, 261, 263,
+    265, 266, 271, 274, 306, 311, 315, 325, 331, 332, 343, 346, 351, 356, 364, 365, 371, 411, 412, 413, 423, 431,
+    432, 445, 446, 452, 454, 455, 462, 464, 465, 466, 503, 506, 516, 523, 526, 532, 546, 565, 606, 612, 624, 627,
+    631, 632, 654, 662, 664, 703, 712, 723, 731, 732, 734, 743, 754};
+_Static_assert(sizeof radio_ctcss / 2 == 50 && sizeof radio_dtcs / 2 == 104, "stock table sizes");
 #define RADIO_SWAP_MAIN 0x20 /* Home touch code: make the other side MAIN */
 /* The soft-key bar in the mirrored display block (MAIN 0xE28): "F-n  " and five
  * 5-byte labels, slots 2-6. Home touch codes 0x12 (F) to 0x17, left to right. */
@@ -58,17 +76,20 @@ struct radio_book {
     uint32_t at_ms;            /* last request or arrival */
 };
 struct radio_view {
-    uint8_t s[LINK_STATE3_LEN]; /* last STATE body; version 2 leaves the rest zero */
+    uint8_t s[LINK_STATE4_LEN]; /* last STATE body; older versions leave the rest zero */
     const uint8_t *block;       /* the mirrored display block once complete, else NULL */
     uint32_t key_ms;
     uint8_t keyed;
     uint32_t at_ms, seen;
     uint8_t live;              /* cleared when MAIN reports the grant ended */
     struct radio_book *book;
+    uint16_t setting[RADIO_SETTINGS], setting_next; /* next: the first id not here yet */
+    uint8_t setting_asked;
+    uint32_t setting_ms;       /* last request or arrival */
 };
 
 static inline void radio_state(struct radio_view *v, const uint8_t *body, uint32_t now) {
-    unsigned n = body[1] == LINK_STATE_V3 ? LINK_STATE3_LEN : LINK_STATE_LEN;
+    unsigned n = body[1] == LINK_STATE_V4 ? LINK_STATE4_LEN : body[1] == LINK_STATE_V3 ? LINK_STATE3_LEN : LINK_STATE_LEN;
     memset(v->s, 0, sizeof v->s);
     memcpy(v->s, body, n);
     v->at_ms = now;
@@ -94,6 +115,15 @@ static inline void radio_memories(struct radio_book *k, const uint8_t *b, unsign
     k->next = next;
     k->at_ms = now;
 }
+static inline void radio_settings(struct radio_view *v, const uint8_t *b, unsigned len, uint32_t now) {
+    if (len < RADIO_LIST_HEAD || len % 2 || !v->setting_asked) return;
+    unsigned from = b[0] << 8 | b[1], next = b[2] << 8 | b[3], n = (len - RADIO_LIST_HEAD) / 2;
+    if (from != v->setting_next || !n || from + n > RADIO_SETTINGS) return; /* a lost frame: asked again from the gap */
+    if (next != (from + n == RADIO_SETTINGS ? (unsigned)RADIO_LIST_END : from + n)) return;
+    for (unsigned i = 0; i < n; i++) v->setting[from + i] = (uint16_t)(b[4 + 2 * i] << 8 | b[5 + 2 * i]);
+    v->setting_next = (uint16_t)(from + n);
+    v->setting_ms = now;
+}
 static inline const uint8_t *radio_side(const struct radio_view *v, unsigned side) {
     return v->s + LINK_STATE_SIDES + side * LINK_STATE_SIDE_LEN;
 }
@@ -110,7 +140,7 @@ static inline void radio_text(char *out, const uint8_t *in, unsigned len) {
     }
     *out = 0;
 }
-static inline int radio_v3(const struct radio_view *v) { return v->s[1] == LINK_STATE_V3; }
+static inline int radio_v3(const struct radio_view *v) { return v->s[1] >= LINK_STATE_V3; }
 static inline int radio_home(const struct radio_view *v) {
     uint8_t screen = v->s[LINK_STATE_SCREEN];
     return (screen == 3 || screen == 4) && !(radio_v3(v) && v->s[LINK_STATE_OVERLAY]);
@@ -141,13 +171,9 @@ static inline int radio_touch_allowed(const struct radio_view *v, uint8_t cls, u
 static inline unsigned radio_side_extra(const struct radio_view *v, unsigned side, char *out, unsigned size) {
     static const char *const powers[] = {"low", "mid", "high"}, *const duplexes[] = {"off", "minus", "plus"};
     static const char *const skips[] = {"off", "skip", "pskip"};
-    static const uint16_t ctcss[] = { /* 0.1 Hz, the radio's table order (MAIN FFFB02E2) */
-        670, 693, 719, 744, 770, 797, 825, 854, 885, 915, 948, 974, 1000, 1035, 1072, 1109, 1148,
-        1188, 1230, 1273, 1318, 1365, 1413, 1462, 1514, 1567, 1598, 1622, 1655, 1679, 1713, 1738,
-        1773, 1799, 1835, 1862, 1899, 1928, 1966, 1995, 2035, 2065, 2107, 2181, 2257, 2291, 2336,
-        2418, 2503, 2541};
     const uint8_t *s = radio_side(v, side);
     const uint8_t *x = v->s + LINK_STATE_LEN + side * LINK_STATE_EXT_SIDE_LEN; /* record bytes 4-14 */
+    const uint8_t *l = v->s + LINK_STATE_LEVELS + side * LINK_STATE_LEVELS_SIDE_LEN;
     uint32_t hz = (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3];
     unsigned power = v->s[LINK_STATE_POWER + (hz >= 300000000u)], duplex = x[8] >> 2 & 3;
     unsigned n = 0;
@@ -160,11 +186,14 @@ static inline unsigned radio_side_extra(const struct radio_view *v, unsigned sid
         static const char *const tones[] = {"off", "tone", "tsql", "dtcs"};
         unsigned index = tone == 1 ? x[9] >> 2 : (unsigned)(x[9] & 3) << 4 | x[10] >> 4;
         ADD(",\"tone\":\"%s\"", tones[tone]);
-        if ((tone == 1 || tone == 2) && index < sizeof ctcss / sizeof *ctcss)
-            ADD(",\"tone_hz\":%u.%u", ctcss[index] / 10, ctcss[index] % 10);
+        if ((tone == 1 || tone == 2) && index < 50)
+            ADD(",\"tone_hz\":%u.%u", radio_ctcss[index] / 10, radio_ctcss[index] % 10);
+        if (tone == 3 && v->s[1] >= LINK_STATE_V4 && l[0] < 104) ADD(",\"dtcs\":\"%03u\"", radio_dtcs[l[0]]);
     }
     if (radio_memory(s) && x[12] < 3) ADD(",\"skip\":\"%s\"", skips[x[12]]);
     ADD(",\"monitor\":%d", !!x[11]);
+    static const char *const opers[] = {"fm", "fm-n", "other", "am", "am-n", "dv"};
+    if (v->s[1] >= LINK_STATE_V4) ADD(",\"oper\":\"%s\",\"volume\":%u,\"squelch\":%u", opers[x[5] < 6 ? x[5] : 2], l[1], l[2]);
 #undef ADD
     return n;
 }
@@ -204,7 +233,8 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 /* Is this one of ours? Another KISS program's command 06 gets no answer. */
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
     static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode ", "memories ",
-        "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor "};
+        "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor ",
+        "volume ", "squelch ", "oper ", "tonevalue ", "settings "};
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
         if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
     return 0;
@@ -247,6 +277,34 @@ static inline unsigned radio_list(struct radio_view *v, struct rin *r, const cha
                     k->next > from ? k->next : (unsigned)from;
     if (next == 1000u) return n + (unsigned)snprintf(out + n, size - n, "],\"next\":null%s}", k->truncated ? ",\"truncated\":1" : "");
     return n + (unsigned)snprintf(out + n, size - n, "],\"next\":%u}", next);
+}
+/* Values by id; names and options are the client's business (settings.json). */
+static inline unsigned radio_settings_page(struct radio_view *v, struct rin *r, const char *arg, char *out,
+                                           unsigned size, uint32_t now) {
+    char *end;
+    unsigned long from = 0;
+    int reload = !strcmp(arg, "reload");
+    if (!reload) {
+        if (*arg < '0' || *arg > '9') return radio_error(out, size, "bad_request");
+        from = strtoul(arg, &end, 10);
+        if (*end || from >= RADIO_SETTINGS) return radio_error(out, size, "bad_request");
+    }
+    if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
+    if (v->s[1] < LINK_STATE_V4) return radio_error(out, size, "old_firmware");
+    if (reload) v->setting_next = v->setting_asked = 0;
+    if (v->setting_next < RADIO_SETTINGS && (!v->setting_asked || now - v->setting_ms > RADIO_LIST_STALL_MS)) {
+        rin_expire(r, now);
+        if (r->state == RIN_EMPTY) {
+            rin_set(r, RADIO_SET_SETTINGS, 0, v->setting_next, now);
+            v->setting_asked = 1;
+            v->setting_ms = now;
+        }
+    }
+    unsigned n = (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"from\":%lu,\"settings\":[", RADIO_API_V, from), i = (unsigned)from;
+    for (; i < v->setting_next && size - n > 24; i++)
+        n += (unsigned)snprintf(out + n, size - n, "%s%u", i > from ? "," : "", v->setting[i]);
+    if (i == RADIO_SETTINGS) return n + (unsigned)snprintf(out + n, size - n, "],\"next\":null}");
+    return n + (unsigned)snprintf(out + n, size - n, "],\"next\":%u}", i);
 }
 static inline unsigned radio_keys(const struct radio_view *v, char *out, unsigned size, uint32_t now) {
     if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
@@ -321,6 +379,7 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     if (!strcmp(q, "back")) return radio_back(v, r, out, size, now);
     if (!strncmp(q, "press ", 6)) return radio_press(v, r, q + 6, out, size, now);
     if (!strncmp(q, "memories ", 9)) return radio_list(v, r, q + 9, out, size, now);
+    if (!strncmp(q, "settings ", 9)) return radio_settings_page(v, r, q + 9, out, size, now);
     /* "<verb> <a|b>" and, except for main, " <argument>" */
     char *arg = strchr(q, ' '), *end;
     if (!arg) return radio_error(out, size, "bad_request");
@@ -340,6 +399,30 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
         what = RADIO_SET_MODE;
         value = !strcmp(arg, "vfo") ? RADIO_MODE_VFO : RADIO_MODE_MEMORY;
         if (value && strcmp(arg, "memory")) return radio_error(out, size, "bad_request");
+    } else if (!strcmp(q, "volume") || !strcmp(q, "squelch")) {
+        what = *q == 'v' ? RADIO_SET_VOLUME : RADIO_SET_SQUELCH;
+        if (*arg < '0' || *arg > '9' || strlen(arg) > 2) return radio_error(out, size, "bad_request");
+        value = (uint32_t)strtoul(arg, &end, 10);
+        if (*end || value > RADIO_LEVEL_MAX) return radio_error(out, size, "bad_request");
+    } else if (!strcmp(q, "oper")) {
+        static const char *const words[] = {"fm", "fm-n", 0, "am", "am-n"};
+        for (value = 0; value < 5; value++) if (words[value] && !strcmp(arg, words[value])) break;
+        if (value == 5) return radio_error(out, size, "bad_request");
+        what = RADIO_SET_OPER;
+    } else if (!strcmp(q, "tonevalue")) {
+        int dtcs = !strncmp(arg, "dtcs ", 5), tsql = !strncmp(arg, "tsql ", 5);
+        if (!dtcs && !tsql && strncmp(arg, "tone ", 5)) return radio_error(out, size, "bad_request");
+        const uint16_t *table = dtcs ? radio_dtcs : radio_ctcss;
+        unsigned count = dtcs ? 104 : 50, i;
+        char text[8];
+        for (i = 0; i < count; i++) {
+            if (dtcs) snprintf(text, sizeof text, "%03u", table[i]);
+            else snprintf(text, sizeof text, "%u.%u", table[i] / 10, table[i] % 10);
+            if (!strcmp(arg + 5, text)) break;
+        }
+        if (i == count) return radio_error(out, size, "bad_request");
+        what = RADIO_SET_TONE_VALUE;
+        value = (dtcs ? RADIO_TONE_DTCS : tsql ? RADIO_TONE_TSQL : RADIO_TONE_TONE) << 8 | i;
     } else if (!main_side && strcmp(q, "tune") && strcmp(q, "memory")) {
         /* The value is the word's place in its list (target/radio_set.h). */
         static const struct { const char *verb; uint8_t what; const char *words[4]; } sets[] = {

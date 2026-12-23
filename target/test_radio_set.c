@@ -10,6 +10,21 @@ static unsigned calls, writes;
 static uint32_t mode[2] = {1, 2}, bank_mode[2] = {1, 1}, hz[2], memory[2], busy_fn;
 static int saved;
 static unsigned power_calls, skip_calls, scan_fails, fm_mode, toned;
+static uint8_t vol(uint32_t i) { return (uint8_t)(i * 7u + 1u); }
+static uint8_t sql(uint32_t i) { return (uint8_t)(i * 6u); }
+/* Setting 0 is computed, 1 one byte, 2 two bytes, 3 absent, 4 outside RAM; the rest one byte. */
+uint8_t radio_test_rom(uint32_t a)
+{
+    static const uint32_t at[] = {0x9f4, 0x138b3, 0x13b86, 0, 0x20000};
+    uint32_t id, off;
+    if (a >= SQUELCH_TABLE && a < SQUELCH_TABLE + 33u) return sql(a - SQUELCH_TABLE);
+    assert(a >= SETTINGS && a < SETTINGS + 256u * 40u);
+    id = (a - SETTINGS) / 40u; off = (a - SETTINGS) % 40u;
+    if (off == 4u) return id == 2u ? 2 : 1;
+    assert(off < 4u);
+    return (uint8_t)((id < 5u ? at[id] : 0x13900u + id) >> (24u - 8u * off));
+}
+static unsigned steps, not_there = 9;
 uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
 {
     calls++;
@@ -27,6 +42,16 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     case VFO_SAVE: saved++; return 0;
     case TX_POWER: writes++; assert(a <= 2 && b < 2); power_calls++; return 0;
     case OPER_MODE: return fm_mode;
+    case VOLUME_LEVEL: assert(a <= 32); return vol(a);
+    case VOLUME_STEP: case SQUELCH_STEP: {
+        uint8_t *at = radio_test_ram + (fn == VOLUME_STEP ? VOLUME : SQUELCH) + b, i;
+        writes++; steps++; assert(a <= 1 && b < 2);
+        for (i = 0; (fn == VOLUME_STEP ? vol(i) : sql(i)) != *at; i++) assert(i < 32);
+        i = (uint8_t)(a ? i + 1 : i - 1); assert(i <= 32);
+        *at = fn == VOLUME_STEP ? vol(i) : sql(i); return 0;
+    }
+    case OPER_NOT: return a == not_there;
+    case OPER_SET: writes++; assert(b < 2); fm_mode = a; return 0;
     case TONE_CHANGED: toned++; return 0;
     case MEMORY_NUMBER: return memory[a];
     case SKIP_SET: {
@@ -151,6 +176,35 @@ int main(void)
     assert(writes == before);
     m[0x1c3c9] = 0; mode[0] = 2; mode[1] = 2;
 
+    /* Volume and squelch: any level, by one stock step. */
+    m[VOLUME] = 100; m[VOLUME + 1] = vol(5); m[SQUELCH] = 1; m[SQUELCH + 1] = sql(9);
+    for (unsigned v = 0; v <= 32; v++) {
+        steps = 0; assert(!radio_set(RADIO_SET_VOLUME, 0, v) && m[VOLUME] == vol(v) && steps == 1);
+        assert(!radio_set(RADIO_SET_VOLUME, 0, v) && steps == 1);
+        steps = 0; assert(!radio_set(RADIO_SET_SQUELCH, 0, v) && m[SQUELCH] == sql(v) && steps == 1);
+    }
+    assert(m[VOLUME + 1] == vol(5) && m[SQUELCH + 1] == sql(9));
+    before = writes;
+    assert(radio_set(RADIO_SET_VOLUME, 0, 33) == RADIO_SET_REFUSED && radio_set(RADIO_SET_SQUELCH, 1, 33) == RADIO_SET_REFUSED);
+    /* Mode: never DV, and stock says where AM goes. */
+    fm_mode = 0;
+    assert(radio_set(RADIO_SET_OPER, 0, 5) == RADIO_SET_REFUSED && radio_set(RADIO_SET_OPER, 0, 2) == RADIO_SET_REFUSED);
+    not_there = 3; assert(radio_set(RADIO_SET_OPER, 0, 3) == RADIO_SET_REFUSED); not_there = 9;
+    assert(!radio_set(RADIO_SET_OPER, 0, 0) && writes == before);
+    assert(!radio_set(RADIO_SET_OPER, 0, 1) && fm_mode == 1);
+    mode[0] = 4; assert(radio_set(RADIO_SET_OPER, 0, 0) == RADIO_SET_REFUSED); mode[0] = 2;
+    /* Tone values: only their own bits. */
+    memset(m + WORK, 0xff, 57); 
+    assert(!radio_set(RADIO_SET_TONE_VALUE, 0, 1 << 8 | 0) && m[WORK + 13] == 0x03 && m[WORK + 14] == 0xff);
+    assert(!radio_set(RADIO_SET_TONE_VALUE, 0, 2 << 8 | 33) && m[WORK + 13] == 0x02 && m[WORK + 14] == 0x1f);
+    assert(!radio_set(RADIO_SET_TONE_VALUE, 0, 3 << 8 | 103) && m[WORK + 15] == 103 && m[WORK + 14] == 0x1f && m[WORK + 16] == 0xff);
+    assert(radio_set(RADIO_SET_TONE_VALUE, 0, 1 << 8 | 50) == RADIO_SET_REFUSED && radio_set(RADIO_SET_TONE_VALUE, 0, 3 << 8 | 104) == RADIO_SET_REFUSED);
+    assert(radio_set(RADIO_SET_TONE_VALUE, 0, 0) == RADIO_SET_REFUSED && radio_set(RADIO_SET_TONE_VALUE, 0, 4 << 8) == RADIO_SET_REFUSED);
+    fm_mode = 3; assert(radio_set(RADIO_SET_TONE_VALUE, 0, 1 << 8) == RADIO_SET_REFUSED); fm_mode = 0;
+    before = writes; m[0x12422] = 0x80;
+    for (unsigned w = RADIO_SET_VOLUME; w <= RADIO_SET_TONE_VALUE; w++) assert(radio_set(w, 0, 1) == RADIO_SET_BUSY);
+    m[0x12422] = 0; assert(writes == before);
+
     /* The request block: grant and a live module are required, and it runs once. */
     writes = 0; m[COMP(set_what)] = RADIO_SET_HZ; m[COMP(set_state)] = LINK_SET_REQUESTED;
     m[COMP(set_value)] = 0x08; m[COMP(set_value) + 1] = 0x9b; m[COMP(set_value) + 2] = 0x37; m[COMP(set_value) + 3] = 0x70;
@@ -171,7 +225,7 @@ int main(void)
         for (i = 0; i < 5; i++) {
             if (i == 2) { m[0x12422] = 0x80; radio_set_tick(); assert(eeprom_reads == i && !m[COMP(list_len)]); m[0x12422] = 0; }
             radio_set_tick(); radio_set_tick(); radio_set_tick();         /* not sent yet: nothing overwritten */
-            assert(eeprom_reads == i + 1 && m[COMP(list_len)] == 28);
+            assert(eeprom_reads == i + 1 && m[COMP(list_len)] == 28 && m[COMP(list_type)] == LINK_LIST_MEMORIES);
             assert((unsigned)(b[0] << 8 | b[1]) == from && (unsigned)(b[4] << 8 | b[5]) == want[i]);
             from = want[i] + 1; assert((unsigned)(b[2] << 8 | b[3]) == from);
             uint32_t f = (uint32_t)b[8] << 24 | (uint32_t)b[9] << 16 | (uint32_t)b[10] << 8 | b[11];
@@ -183,10 +237,30 @@ int main(void)
         }
         radio_set_tick(); assert(m[COMP(list_len)] == 4 && b[2] == 0xff && b[3] == 0xff && eeprom_reads == 5 && !list.on);
         m[COMP(list_len)] = 0; radio_set_tick(); assert(!m[COMP(list_len)]);
-        bank(999, 0, 99); assert(list_start(999) == 0); radio_set_tick();
+        bank(999, 0, 99); assert(list_start(999, 0) == 0); radio_set_tick();
         assert(m[COMP(list_len)] == 28 && b[2] == 0xff && b[3] == 0xff && !list.on); m[COMP(list_len)] = 0;
-        list_start(0); m[COMP(grant_left) + 3] = 0; radio_set_tick(); assert(!list.on && !m[COMP(list_len)]);   /* grant ended */
-        assert(list_start(1000) == RADIO_SET_REFUSED);
+        list_start(0, 0); m[COMP(grant_left) + 3] = 0; radio_set_tick(); assert(!list.on && !m[COMP(list_len)]);   /* grant ended */
+        assert(list_start(1000, 0) == RADIO_SET_REFUSED);
+    }
+    {   /* The settings, 12 a body, through the same request block. */
+        const uint8_t *b = m + LINK_LIST_ADDR;
+        unsigned id = 0, i, bodies = 0;
+        for (i = 5; i < 256; i++) m[0x13900 + i] = (uint8_t)(i ^ 0x5a);
+        m[0x138b3] = 1; m[0x13b86] = 0xea; m[0x13b87] = 0x56; m[0x9f4] = 77;
+        m[COMP(grant_left) + 3] = 1; m[COMP(set_what)] = RADIO_SET_SETTINGS; memset(m + COMP(set_value), 0, 4);
+        eeprom_reads = 0; writes = 0; m[COMP(set_state)] = LINK_SET_REQUESTED; radio_set_tick(); assert(!m[COMP(set_result)]);
+        do {
+            radio_set_tick(); radio_set_tick(); bodies++;
+            assert(m[COMP(list_type)] == LINK_LIST_SETTINGS && (unsigned)(b[0] << 8 | b[1]) == id);
+            for (i = 0; i < (m[COMP(list_len)] - 4u) / 2u; i++, id++) {
+                unsigned v = b[4 + 2 * i] << 8 | b[5 + 2 * i];
+                assert(v == (id == 1 ? 1u : id == 2 ? 0xea56u : id < 5 ? 0u : (id ^ 0x5a)));
+            }
+            assert((unsigned)(b[2] << 8 | b[3]) == (id < 256 ? id : 0xffffu));
+            m[COMP(list_len)] = 0;
+        } while (id < 256);
+        radio_set_tick(); assert(!m[COMP(list_len)] && bodies == 22 && !writes && !eeprom_reads);
+        assert(list_start(256, 1) == RADIO_SET_REFUSED);
     }
     puts("radio set: ok");
     return 0;

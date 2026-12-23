@@ -32,3 +32,4 @@ build-*/
 
 # XIAO Wi-Fi/OTA secrets
 hardware/xiao-kiss/main/local_config.h
+hardware/xiao-kiss/managed_components/

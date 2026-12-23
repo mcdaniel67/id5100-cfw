@@ -238,6 +238,12 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
   They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
   If a key opens another screen on the radio, the page offers **Back to Home**.
 - **Memories:** search the programmed memories and put one on either side.
+- **Favorites:** ☆ on a side or in the memory list keeps that memory or VFO
+  frequency at the top of the page. Tapping one puts it on the MAIN side. They
+  are stored in that browser, not in the radio.
+
+On the APRS tab only the map needs internet. It loads when the tab is opened
+and appears later if internet comes back; the heard list works without it.
 
 A tapped control shows as pending until the radio reports the result. The
 page shows a new value only when the radio's status has it. It has no PTT or

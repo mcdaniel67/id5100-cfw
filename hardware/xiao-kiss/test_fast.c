@@ -70,7 +70,7 @@ static void host_dtc_kick(void) { /* end of dtc_kick: routing must be ours, reco
     dtc_armed = !lose_next;
     if (lose_next) lose_next--;
     delay = delay_next; delay_next = 0;
-    stop_after = stop_after_next; stop_after_next = 0;
+    if (txrec.cra > stop_after_next) { stop_after = stop_after_next; stop_after_next = 0; } /* else wait for a longer frame */
     stop_at_one = stop_at_one_next; stop_at_one_next = 0;
     SSR = 0x00; /* byte 0 shifting: TEND clear */
     if (!dtc_armed) SSR = 0x84; /* lost: the transmitter goes idle with bytes left */

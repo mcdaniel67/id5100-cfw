@@ -196,7 +196,11 @@ int main(void) {
             {"duplex a minus", RADIO_SET_DUPLEX, 0, 1}, {"duplex b off", RADIO_SET_DUPLEX, 1, 0},
             {"tone a dtcs", RADIO_SET_TONE, 0, 3}, {"tone b tsql", RADIO_SET_TONE, 1, 2},
             {"skip a pskip", RADIO_SET_SKIP, 0, 2}, {"scan a on", RADIO_SET_SCAN, 0, 1},
-            {"monitor b off", RADIO_SET_MONITOR, 1, 0}};
+            {"monitor b off", RADIO_SET_MONITOR, 1, 0},
+            {"volume a 0", RADIO_SET_VOLUME, 0, 0}, {"volume b 32", RADIO_SET_VOLUME, 1, 32}, {"squelch a 7", RADIO_SET_SQUELCH, 0, 7},
+            {"oper a fm", RADIO_SET_OPER, 0, 0}, {"oper b fm-n", RADIO_SET_OPER, 1, 1}, {"oper a am", RADIO_SET_OPER, 0, 3}, {"oper a am-n", RADIO_SET_OPER, 0, 4},
+            {"tonevalue a tone 67.0", RADIO_SET_TONE_VALUE, 0, 0x100}, {"tonevalue b tsql 254.1", RADIO_SET_TONE_VALUE, 1, 0x231},
+            {"tonevalue a tsql 100.0", RADIO_SET_TONE_VALUE, 0, 0x20c}, {"tonevalue a dtcs 023", RADIO_SET_TONE_VALUE, 0, 0x300}, {"tonevalue b dtcs 754", RADIO_SET_TONE_VALUE, 1, 0x367}};
         for (unsigned i = 0; i < sizeof more / sizeof *more; i++) {
             ask(more[i].q, 23000); HAS("\"ok\":1,\"id\":");
             assert(r.set && r.cls == more[i].what && r.code == more[i].side && r.value == more[i].value);
@@ -204,9 +208,50 @@ int main(void) {
             r.state = RIN_EMPTY;
         }
         static const char *const no[] = {"power a", "power a max", "power c low", "duplex a on", "tone a tsql-r",
-            "skip a on", "scan a 1", "monitor a", "volume a 10", "squelch a 10", "keys x"};
+            "skip a on", "scan a 1", "monitor a", "keys x",
+            "volume a 33", "volume a -1", "volume a", "volume a 1x", "squelch b 100", "squelch c 1", "oper a dv", "oper a wfm", "oper a",
+            "tonevalue a tone 100", "tonevalue a tone 100.1", "tonevalue a dtcs 24", "tonevalue a dtcs 024", "tonevalue a dtcs", "tonevalue a off 100.0",
+            "settings", "settings x", "settings 256", "settings -1"};
         for (unsigned i = 0; i < sizeof no / sizeof *no; i++) { ask(no[i], 23000); HAS("bad_request"); }
         assert(radio_is_request((const uint8_t *)"keys", 4) && radio_is_request((const uint8_t *)"press F", 7));
+        assert(!strstr(out, "volume")); ask("status", 23000); assert(!strstr(out, "volume") && !strstr(out, "oper"));
+        ask("settings 0", 23000); HAS("old_firmware"); assert(r.state == RIN_EMPTY);
+        /* STATE version 4: mode, DTCS code, levels; then the settings. */
+        {
+            uint8_t u[LINK_STATE4_LEN]; memcpy(u, t, sizeof t); u[1] = LINK_STATE_V4;
+            uint8_t *ua = u + LINK_STATE_LEN, *l = u + LINK_STATE_LEVELS;
+            ua[5] = 1; ua[10] = 5; l[0] = 103; l[1] = 0; l[2] = 32; l[4] = 17; ua[13 + 5] = 5;
+            radio_state(&v, u, 23500); ask("status", 23500);
+            HAS("\"tone\":\"dtcs\",\"dtcs\":\"754\""); HAS("\"oper\":\"fm-n\",\"volume\":0,\"squelch\":32"); HAS("\"oper\":\"dv\",\"volume\":17,\"squelch\":0");
+            { struct radio_view w = v; memset(w.s + 4, 0xff, LINK_STATE4_LEN - 4);   /* the longest reply fits */
+              uint8_t *q = w.s + LINK_STATE_SIDES;
+              for (int i = 0; i < 2; i++, q += LINK_STATE_SIDE_LEN) { q[4] = 0x27; memset(q + 8, '"', 22); }
+              for (int i = 0; i < 2; i++) { uint8_t *x = w.s + LINK_STATE_LEN + 13 * i; x[5] = 1; x[8] = 4; x[9] = 49 << 2; x[10] = 1; x[12] = 2; }
+              char big[RADIO_REPLY_MAX]; unsigned k = radio_api(&w, &r, (const uint8_t *)"status", 6, big, sizeof big, 23500);
+              assert(k < sizeof big && k == strlen(big) && big[k - 1] == '}'); }
+            r.state = RIN_EMPTY;
+            ask("settings reload", 23500); HAS("\"from\":0,\"settings\":[],\"next\":0}"); assert(r.set && r.cls == RADIO_SET_SETTINGS && !r.value); r.state = RIN_EMPTY;
+            uint8_t f[28];
+            #define PAGE(at, len) do { unsigned nx = (at) + 12 >= 256 ? 0xffffu : (at) + 12; f[0] = (uint8_t)((at) >> 8); f[1] = (uint8_t)(at); f[2] = (uint8_t)(nx >> 8); f[3] = (uint8_t)nx; \
+                for (unsigned i = 0; i < 12; i++) { f[4 + 2 * i] = 0xff; f[5 + 2 * i] = (uint8_t)((at) + i); } radio_settings(&v, f, len, 23500); } while (0)
+            PAGE(12u, 28); assert(!v.setting_next); PAGE(0u, 27); assert(!v.setting_next); PAGE(0u, 28); assert(v.setting_next == 12);
+            PAGE(0u, 28); assert(v.setting_next == 12);
+            ask("settings 0", 23500); HAS("[65280,65281,"); HAS("65291],\"next\":12}"); assert(r.state == RIN_EMPTY);
+            radio_state(&v, u, 23500 + RADIO_LIST_STALL_MS + 1);
+            ask("settings 12", 23500 + RADIO_LIST_STALL_MS + 1); HAS("[],\"next\":12"); assert(r.set && r.value == 12); r.state = RIN_EMPTY; /* asked again */
+            for (unsigned at = 12; at < 252; at += 12) PAGE(at, 28);
+            PAGE(252u, 28); assert(v.setting_next == 252);   /* one past the end */
+            PAGE(252u, 12); assert(v.setting_next == 256);
+            unsigned seen = 0, from = 0;
+            for (int pages = 0; pages < 9; pages++) {
+                char q[20]; const char *c; snprintf(q, sizeof q, "settings %u", from); ask(q, 25100);
+                assert(strlen(out) < RADIO_REPLY_MAX); c = strchr(out, '['); if (c[1] != ']') for (seen++; *c != ']'; c++) seen += *c == ',';
+                if (strstr(out, "\"next\":null")) break;
+                from = (unsigned)atoi(strstr(out, "\"next\":") + 7);
+            }
+            assert(seen == 256 && r.state == RIN_EMPTY);
+            assert(radio_is_request((const uint8_t *)"settings 0", 10) && radio_is_request((const uint8_t *)"tonevalue a", 11));
+        }
         /* An older MAIN: none of the new keys, and no scan. */
         radio_state(&v, s, 24000);
         ask("status", 24000); assert(!strstr(out, "power") && !strstr(out, "scan") && !strstr(out, "monitor"));
