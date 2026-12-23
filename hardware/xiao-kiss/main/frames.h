@@ -17,6 +17,14 @@ enum {
     LINK_T_RUN = 0x02,    /* display run: gen, offset u16 BE, 1..LINK_RUN_MAX bytes */
     LINK_T_COMMIT = 0x03, /* display commit: gen. Runs since the last commit form one update */
     LINK_T_STATS = 0x04,  /* struct link_stats, big-endian */
+    /* Radio state M->X, ~5 Hz while remote control is on (notes/LINK.md "Radio API"):
+     * type, version, screen class, flags, then for A and B: Hz u32 BE, mode byte,
+     * busy, signal ADC u16 BE, name 16 B, memory label 6 B. */
+    LINK_T_STATE = 0x05,
+    LINK_STATE_V = 1, LINK_STATE_SCREEN = 2, LINK_STATE_FLAGS = 3, LINK_STATE_SIDES = 4,
+    LINK_STATE_SIDE_LEN = 30, LINK_STATE_LEN = LINK_STATE_SIDES + 2 * LINK_STATE_SIDE_LEN,
+    LINK_STATE_MAIN_B = 1, LINK_STATE_TX = 2, LINK_STATE_APRS = 4, LINK_STATE_APRS_B = 8,
+    LINK_STATE_ARMED = 16,
     LINK_T_HELLO = 0x09, /* kind, sequence u32 BE, optional BLE subscription */
     LINK_POLL = 1, LINK_REPLY = 2, LINK_RECEIPT = 3,
     /* Phone KISS TNC (notes/LINK.md "Phone KISS TNC"):
@@ -33,6 +41,8 @@ enum {
     LINK_T_INPUT = 0x0B,
     LINK_INPUT_OFFER = 1, LINK_INPUT_RESULT = 2,
     LINK_INPUT_OFFER_LEN = 12, LINK_INPUT_RESULT_LEN = 5,
+    /* Class 0x40 + side: turn that side's knob by the signed code. */
+    LINK_IN_DIAL = 0x40, LINK_DIAL_MAX = 20,
     LINK_IN_APPLIED = 0, LINK_IN_UNAUTHORIZED = 1, LINK_IN_BUSY = 2, LINK_IN_REFUSED = 3,
     /* 0x0C was the retired baud step-up offer. */
     /* XIAO identity for MENU > Modchip (rx7, notes/LINK.md "Modchip menu"):

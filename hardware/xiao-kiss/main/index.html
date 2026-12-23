@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ID5100RX · APRS heard</title>
+<title>ID-5100</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
@@ -48,27 +48,55 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .foot{padding:6px 12px;border-top:1px solid var(--line);color:var(--dim);font-size:12px;display:flex;justify-content:space-between}
 .foot button{background:none;border:1px solid var(--line);color:var(--dim);border-radius:4px;font:inherit;cursor:pointer}
 @media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:45% 55%}aside{border-left:0;border-top:1px solid var(--line)}}
+.tabs{display:flex;gap:4px}.tabs a{color:var(--dim);text-decoration:none;padding:4px 12px;border-radius:14px}.tabs a.sel{background:var(--acc);color:var(--bg);font-weight:600}
+[hidden],.onradio .aprsonly{display:none!important}
+#radio{max-width:760px;margin:0 auto;padding:12px}
+.note{padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;background:var(--panel);margin-bottom:12px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.side.main{border-color:var(--acc)}
+.sides.off{opacity:.45}
+.side .top{display:flex;justify-content:space-between;align-items:center}.side h2{font-size:15px;margin:0}.side h2 small{color:var(--dim);font-weight:400;margin-left:6px}
+.hz{font-size:34px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;margin-top:6px}
+.nm{color:var(--dim);min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;width:0;background:var(--dim)}.busy .bar i{background:var(--ok)}.txing .hz{color:#ff6b5f}
+.btns{display:flex;gap:6px}.side button{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
+.side .top button{flex:none;min-height:36px;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.side button:disabled{opacity:.4;cursor:default}
+#radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+@media (max-width:560px){.sides{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <b>ID5100RX</b> <a href="/apps" style="color:var(--acc)">Apps</a>
+  <b>ID-5100</b>
+  <span class="tabs"><a href="#radio" id="tabRadio">Radio</a><a href="#aprs" id="tabAprs">APRS</a><a href="/apps">Apps</a></span>
   <span class="pill"><span class="dot" id="live"></span><span id="liveText">connecting…</span></span>
-  <span class="pill">stations <i id="nSta">0</i></span>
-  <span class="pill">frames <i id="nFr">0</i></span>
+  <span class="pill aprsonly">stations <i id="nSta">0</i></span>
+  <span class="pill aprsonly">frames <i id="nFr">0</i></span>
   <span class="pill">BLE <i id="ble">–</i></span>
   <span class="pill">Radio <i id="duplex">–</i></span>
   <span class="pill">Wi-Fi <i id="rssi">–</i></span>
   <span class="pill">up <i id="up">–</i></span>
   <span class="pill" id="ver"></span>
 </header>
-<main>
-  <div id="map" class="dark"></div>
-  <aside>
-    <div class="head"><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
+<div id="radio" hidden>
+  <div class="note" id="radioNote">connecting…</div>
+  <div class="sides off" id="sides">
+    <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="mk">Make main</button></div>
+      <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
+      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div></section>
+    <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="mk">Make main</button></div>
+      <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
+      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div></section>
+  </div>
+    <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
       <div class="meta"><span id="lcdState">waiting for the radio…</span><span id="lcdAge"></span></div>
       <div class="remote" id="remoteState">tap the screen to control the radio</div></div>
+</div>
+<main id="aprs" hidden>
+  <div id="map" class="dark"></div>
+  <aside>
     <nav><button id="tSta" class="sel">Heard</button><button id="tRaw">Raw</button></nav>
     <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <span id="chips"><button class="chip" data-h="1">1h</button> <button class="chip" data-h="12">12h</button> <button class="chip" data-h="24">24h</button> <button class="chip" data-h="168">7d</button></span></div>
@@ -76,6 +104,132 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <div class="foot"><span id="foot"></span><button id="clear" title="Forget stored history in this browser">clear</button></div>
   </aside>
 </main>
+<script>
+"use strict";
+/* ---------- Radio tab: a client of the Radio API (radio_api.h). Kept apart from the
+ * APRS script so it works without internet, where the map library cannot load. ---------- */
+(()=>{
+const $=i=>document.getElementById(i);
+function show(){
+  const radio=location.hash!=="#aprs";
+  $("radio").hidden=!radio; $("aprs").hidden=radio; document.body.classList.toggle("onradio",radio);
+  $("tabRadio").classList.toggle("sel",radio); $("tabAprs").classList.toggle("sel",!radio);
+  if(!radio) window.dispatchEvent(new Event("aprs-shown"));
+}
+addEventListener("hashchange",show); show();
+const visible=()=>!document.hidden&&!$("radio").hidden;
+const api=async q=>(await fetch("/api/radio",q?{method:"POST",headers:{"X-Radio":"1"},body:q}:{cache:"no-store"})).json();
+const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control",busy:"The radio is busy",
+  refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time"};
+let state=null, says="", saysAt=0;
+const say=t=>{says=t;saysAt=Date.now();paint();};
+const mhz=h=>{const s=String(h).padStart(9,"0");return s.slice(0,-6)+"."+s.slice(-6,-3)+(s.slice(-3)==="000"?"":s.slice(-3));};
+function paint(){
+  const on=!!state?.remote, note=!state?"XIAO unreachable":!on?WHY.remote_off:Date.now()-saysAt<4000?says:"";
+  $("radioNote").textContent=note; $("radioNote").hidden=!note;
+  $("sides").classList.toggle("off",!on);
+  for(const c of "ab"){
+    const el=$("side"+c), s=on?state[c]:null, main=on&&state.main===c;
+    el.classList.toggle("main",main); el.classList.toggle("busy",!!s?.busy); el.classList.toggle("txing",main&&!!state.tx);
+    for(const b of el.querySelectorAll("button")) b.disabled=!on||(Math.abs(b.dataset.n||0)>1&&s.mode!=="vfo");
+    const mk=el.querySelector(".mk"); mk.textContent=main?"Main":"Make main";
+    if(!s) continue;
+    el.querySelector(".hz").textContent=mhz(s.hz);
+    el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:"")+(state.aprs.on&&state.aprs.side===c?" · APRS":"")+(main&&state.tx?" · TX":"");
+    el.querySelector(".nm").textContent=s.name;
+    el.querySelector(".bar i").style.width=Math.min(100,s.signal_raw/10.23)+"%";
+  }
+}
+async function refresh(){ try{ state=await api(); }catch(e){ state=null; } paint(); }
+async function poll(){ if(visible()) await refresh(); setTimeout(poll,state?.remote?400:1500); }
+/* One action at a time, in order: quick clicks wait here instead of being lost. */
+const queue=[]; let running=false;
+async function run(){
+  if(running) return; running=true;
+  while(queue.length){
+    const q=queue.shift();
+    try{
+      const j=await api(q);
+      if(!j.ok){ queue.length=0; say(WHY[j.error]||j.error); break; }
+      for(let i=0;j.id&&i<30;i++){
+        await new Promise(r=>setTimeout(r,80)); await refresh();
+        if(state?.last.id===j.id) break;
+      }
+      if(j.id&&state?.last.id!==j.id){ queue.length=0; say("No answer from the radio"); }
+      else if(j.id&&state.last.result!=="applied"){
+        queue.length=0; say(WHY[state.last.result]||state.last.result);
+      }
+    }catch(e){ queue.length=0; state=null; paint(); }
+  }
+  running=false;
+}
+$("sides").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b||queue.length>=10) return;
+  const c=b.closest(".side").dataset.s;
+  queue.push(b.dataset.n?`dial ${c} ${b.dataset.n}`:`main ${c}`); run();
+});
+poll();
+/* ---------- head mirror: framebuffer rendered by tools/headsim/live.py ---------- */
+const lcd=document.getElementById("lcd"), g=lcd.getContext("2d"), img=g.createImageData(320,128);
+const INK=[21,26,18], BG=[214,224,200];
+let fbCount=-1;
+function paintFb(buf){
+  const b=new Uint8Array(buf), d=img.data;
+  for(let y=0;y<128;y++) for(let x=0;x<320;x++){
+    const on=(b[(y>>3)*320+x]>>(y&7))&1, c=on?INK:BG, o=(y*320+x)*4;
+    d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;}
+  g.putImageData(img,0,0);
+}
+async function pollFb(){
+  if(visible()){
+    try{
+      const r=await fetch(`/api/head/fb?since=${fbCount}`,{cache:"no-store"});
+      const age=+r.headers.get("X-Fb-Age"), behind=+r.headers.get("X-Behind");
+      if(r.status===200){ fbCount=+r.headers.get("X-Fb"); $("mirror").hidden=false; paintFb(await r.arrayBuffer()); }
+      const live=fbCount>=0 && behind===0;
+      document.getElementById("lcdState").textContent=fbCount<0?"no frame yet (renderer not running?)":
+        live?"live":`renderer ${behind} update${behind===1?"":"s"} behind`;
+      document.getElementById("lcdAge").textContent=fbCount<0?"":`frame ${(age/1000).toFixed(1)} s old`;
+    }catch(e){ document.getElementById("lcdState").textContent="XIAO unreachable"; }
+  }
+  setTimeout(pollFb,visible()?50:500);
+}
+paintFb(new ArrayBuffer(5120));
+/* ---------- remote control: taps go to the radio (remote control must be on) ---------- */
+const RES=["applied","remote control is off · turn it on at the radio: MENU › Modchip","busy, the real head is in use","refused"];
+let sentId=0;
+function remoteSays(t){document.getElementById("remoteState").textContent=t;}
+async function watchResult(id){
+  for(let i=0;i<20;i++){
+    await new Promise(r=>setTimeout(r,250));
+    try{ const s=(await (await fetch("/api/status",{cache:"no-store"})).json()).remote;
+      if(s.last_id===id){ remoteSays(RES[s.last_result]||("result "+s.last_result)); return; }
+      if(s.id!==id){ return; }                          /* superseded by a newer tap */
+      if(s.state===0 && s.no_target){ remoteSays("nothing to tap there"); }
+    }catch(e){}
+  }
+  remoteSays("no answer from the radio (renderer running? remote control granted?)");
+}
+lcd.addEventListener("click",async e=>{
+  const b=lcd.getBoundingClientRect();
+  const x=Math.floor((e.clientX-b.left)*320/b.width), y=Math.floor((e.clientY-b.top)*128/b.height);
+  const d=document.createElement("div"); d.className="ping";
+  d.style.left=(e.clientX-lcd.parentElement.getBoundingClientRect().left)+"px";
+  d.style.top=(e.clientY-lcd.parentElement.getBoundingClientRect().top)+"px";
+  lcd.parentElement.appendChild(d); setTimeout(()=>d.remove(),700);
+  remoteSays(`tap ${x},${y}…`);
+  try{ const j=await (await fetch(`/api/touch?x=${x}&y=${y}`,{method:"POST"})).json(); sentId=j.id; watchResult(j.id); }
+  catch(err){ remoteSays("XIAO unreachable"); }
+});
+for(const btn of document.querySelectorAll(".keys button")) btn.onclick=async()=>{
+  btn.classList.add("hit"); setTimeout(()=>btn.classList.remove("hit"),180);
+  remoteSays(btn.dataset.k.toUpperCase()+"…");
+  try{ const j=await (await fetch(`/api/key?k=${btn.dataset.k}`,{method:"POST"})).json(); watchResult(j.id); }
+  catch(err){ remoteSays("XIAO unreachable"); }
+};
+pollFb();
+})();
+</script>
 <script>
 "use strict";
 /* ---------- AX.25 + APRS decoding (all client-side; the XIAO only stores raw frames) ---------- */
@@ -246,7 +400,6 @@ async function poll(){
   }catch(e){ setLive(false,"offline"); }
   setTimeout(poll,3000);
 }
-let granted=false;
 async function status(){
   try{ const s=await (await fetch("/api/status",{cache:"no-store"})).json();
     document.getElementById("nFr").textContent=s.frames;
@@ -257,75 +410,12 @@ async function status(){
     document.getElementById("rssi").textContent=s.rssi+" dBm";
     document.getElementById("up").textContent=ago(Date.now()-s.uptime_ms);
     document.getElementById("ver").textContent=`${s.version} · ${s.partition}`;
-    /* The radio reports its remote-control grant (stats bit1, link4 rx6+). Only a
-     * grant seen and then lost reads as ended: older modules never set it. */
-    const g=!!s.remote?.granted;
-    if(g&&!granted) remoteSays("remote control on · tap the screen to control the radio");
-    if(!g&&granted) remoteSays("remote control ended · turn it on at the radio: MENU › Modchip");
-    granted=g;
   }catch(e){}
-  setTimeout(status,granted?3000:10000);
+  setTimeout(status,10000);
 }
-/* ---------- head mirror: framebuffer rendered by tools/headsim/live.py ---------- */
-const lcd=document.getElementById("lcd"), g=lcd.getContext("2d"), img=g.createImageData(320,128);
-const INK=[21,26,18], BG=[214,224,200];
-let fbCount=-1;
-function paintFb(buf){
-  const b=new Uint8Array(buf), d=img.data;
-  for(let y=0;y<128;y++) for(let x=0;x<320;x++){
-    const on=(b[(y>>3)*320+x]>>(y&7))&1, c=on?INK:BG, o=(y*320+x)*4;
-    d[o]=c[0];d[o+1]=c[1];d[o+2]=c[2];d[o+3]=255;}
-  g.putImageData(img,0,0);
-}
-async function pollFb(){
-  if(!document.hidden){
-    try{
-      const r=await fetch(`/api/head/fb?since=${fbCount}`,{cache:"no-store"});
-      const age=+r.headers.get("X-Fb-Age"), behind=+r.headers.get("X-Behind");
-      if(r.status===200){ fbCount=+r.headers.get("X-Fb"); paintFb(await r.arrayBuffer()); }
-      const live=fbCount>=0 && behind===0;
-      document.getElementById("lcdState").textContent=fbCount<0?"no frame yet (renderer not running?)":
-        live?"live":`renderer ${behind} update${behind===1?"":"s"} behind`;
-      document.getElementById("lcdAge").textContent=fbCount<0?"":`frame ${(age/1000).toFixed(1)} s old`;
-    }catch(e){ document.getElementById("lcdState").textContent="XIAO unreachable"; }
-  }
-  setTimeout(pollFb,50);
-}
-paintFb(new ArrayBuffer(5120));
-/* ---------- remote control: taps go to the radio (link3 must be authorized) ---------- */
-const RES=["applied","remote control is off · turn it on at the radio: MENU › Modchip","busy, the real head is in use","refused"];
-let sentId=0;
-function remoteSays(t){document.getElementById("remoteState").textContent=t;}
-async function watchResult(id){
-  for(let i=0;i<20;i++){
-    await new Promise(r=>setTimeout(r,250));
-    try{ const s=(await (await fetch("/api/status",{cache:"no-store"})).json()).remote;
-      if(s.last_id===id){ remoteSays(RES[s.last_result]||("result "+s.last_result)); return; }
-      if(s.id!==id){ return; }                          /* superseded by a newer tap */
-      if(s.state===0 && s.no_target){ remoteSays("nothing to tap there"); }
-    }catch(e){}
-  }
-  remoteSays("no answer from the radio (renderer running? remote control granted?)");
-}
-lcd.addEventListener("click",async e=>{
-  const b=lcd.getBoundingClientRect();
-  const x=Math.floor((e.clientX-b.left)*320/b.width), y=Math.floor((e.clientY-b.top)*128/b.height);
-  const d=document.createElement("div"); d.className="ping";
-  d.style.left=(e.clientX-lcd.parentElement.getBoundingClientRect().left)+"px";
-  d.style.top=(e.clientY-lcd.parentElement.getBoundingClientRect().top)+"px";
-  lcd.parentElement.appendChild(d); setTimeout(()=>d.remove(),700);
-  remoteSays(`tap ${x},${y}…`);
-  try{ const j=await (await fetch(`/api/touch?x=${x}&y=${y}`,{method:"POST"})).json(); sentId=j.id; watchResult(j.id); }
-  catch(err){ remoteSays("XIAO unreachable"); }
-});
-for(const btn of document.querySelectorAll(".keys button")) btn.onclick=async()=>{
-  btn.classList.add("hit"); setTimeout(()=>btn.classList.remove("hit"),180);
-  remoteSays(btn.dataset.k.toUpperCase()+"…");
-  try{ const j=await (await fetch(`/api/key?k=${btn.dataset.k}`,{method:"POST"})).json(); watchResult(j.id); }
-  catch(err){ remoteSays("XIAO unreachable"); }
-};
 for(const [n,s] of Object.entries(st.stations)) draw(n,s);
-setFilter(); poll(); status(); pollFb(); setInterval(render,15000);
+addEventListener("aprs-shown",()=>map.invalidateSize());
+setFilter(); poll(); status(); setInterval(render,15000);
 </script>
 </body>
 </html>

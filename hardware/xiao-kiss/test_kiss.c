@@ -16,6 +16,7 @@ static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
 #include "main/link_rx.h"
 #include "main/phone_kiss.h"
+#include "main/radio_api.h"
 #include "../../target/phone_frame.h"
 #include "../../target/test_ui_frame.h"
 
@@ -96,7 +97,7 @@ static void phone_writes(const uint8_t *w, unsigned n, unsigned frag) {
             const uint8_t *f; unsigned len;
             int r = pkiss_feed(&pk, w[i + j], &f, &len);
             if (r == PKISS_OK) last_reason = pout_add_frame(&out, f, len, now_ms);
-            else if (r == PKISS_NOT_DATA) { out.reasons[PKISS_NOT_DATA]++; last_reason = PKISS_NOT_DATA; }
+            else if (r == PKISS_NOT_DATA || (r == PKISS_COMMAND && !radio_is_request(f, len))) { out.reasons[PKISS_NOT_DATA]++; last_reason = PKISS_NOT_DATA; }
         }
         i += c;
     }

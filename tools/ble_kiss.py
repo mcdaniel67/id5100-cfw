@@ -3,9 +3,11 @@
 
     python3 tools/ble_kiss.py --listen 30
     python3 tools/ble_kiss.py --send 'N0CALL-7>APDR17,WIDE1-1:>hello'
+    python3 tools/ble_kiss.py --radio status --radio 'dial a 1'
 
 Prints received frames and writes the given ones, split like a phone would. A
 sent frame goes on the air if Phone TNC is on at the radio (MENU > Modchip).
+--radio sends Radio API requests (notes/LINK.md "Radio API") and prints the replies.
 Needs python-dbus and python-gobject.
 """
 from __future__ import annotations
@@ -18,7 +20,7 @@ import time
 NAME = "ID5100RX"
 SUFFIX = "-ba2a-46c9-ae49-01b0961f68bb"
 WRITE, NOTIFY = "00000002" + SUFFIX, "00000003" + SUFFIX
-FEND = 0xC0
+FEND, RADIO = 0xC0, 6
 
 
 def encode_call(text: str, last: bool) -> bytes:
@@ -59,14 +61,14 @@ def kiss(frame: bytes, command: int = 0) -> bytes:
     return b"\xc0" + body.replace(b"\xdb", b"\xdb\xdd").replace(b"\xc0", b"\xdb\xdc") + b"\xc0"
 
 
-def unkiss(buf: bytearray) -> list[bytes]:
-    """Complete port-0 data frames; the rest stays in buf."""
+def unkiss(buf: bytearray, command: int = 0) -> list[bytes]:
+    """Complete frames of one KISS command (0 = data); the rest stays in buf."""
     out = []
     while FEND in buf:
         i = buf.index(FEND)
         part = bytes(buf[:i])
         del buf[:i + 1]
-        if len(part) > 1 and part[0] == 0:
+        if len(part) > 1 and part[0] == command:
             out.append(part[1:].replace(b"\xdb\xdc", b"\xc0").replace(b"\xdb\xdd", b"\xdb"))
     return out
 
@@ -74,13 +76,14 @@ def unkiss(buf: bytearray) -> list[bytes]:
 class Tnc:
     """One BLE connection. on_frame(bytes) is called for each received frame."""
 
-    def __init__(self, on_frame) -> None:
+    def __init__(self, on_frame, command: int = 0) -> None:
         global dbus, GLib   # only a connection needs BlueZ; the codec is tested without it
         import dbus
         import dbus.mainloop.glib
         from gi.repository import GLib
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         self.bus, self.on_frame, self.buf = dbus.SystemBus(), on_frame, bytearray()
+        self.command = command
         self.dev = self._find()
         self.dev.Connect(timeout=30)
         props = dbus.Interface(self.dev, "org.freedesktop.DBus.Properties")
@@ -123,7 +126,7 @@ class Tnc:
 
     def _changed(self, _iface, changed, _gone) -> None:
         self.buf += bytes(changed.get("Value", b""))
-        for frame in unkiss(self.buf):
+        for frame in unkiss(self.buf, self.command):
             self.on_frame(frame)
 
     def write(self, data: bytes, chunk: int = 20) -> None:
@@ -139,11 +142,32 @@ class Tnc:
         self.dev.Disconnect()
 
 
+def radio(requests: list[str]) -> int:
+    replies: list[bytes] = []
+    tnc = Tnc(replies.append, RADIO)
+    try:
+        for request in requests:
+            seen, start = len(replies), time.monotonic()
+            tnc.write(kiss(request.encode(), RADIO))
+            while len(replies) == seen and time.monotonic() - start < 3:
+                tnc.run(0.02)
+            if len(replies) == seen:
+                raise SystemExit(f"no reply to: {request}")
+            print(f"{request}: {replies[-1].decode()} ({(time.monotonic() - start) * 1000:.0f} ms)", flush=True)
+            tnc.run(0.5)
+    finally:
+        tnc.close()
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--send", action="append", default=[], metavar="FRAME", help="SRC>DEST,PATH:info")
+    ap.add_argument("--radio", action="append", default=[], metavar="REQUEST", help="status, dial a 1, main b")
     ap.add_argument("--listen", type=float, default=5, metavar="SECONDS")
     a = ap.parse_args()
+    if a.radio:
+        return radio(a.radio)
     frames = [encode_frame(t) for t in a.send]
     tnc = Tnc(lambda f: print(f"{time.strftime('%H:%M:%S')} {decode_frame(f)}", flush=True))
     try:

@@ -5,6 +5,7 @@
  * Endpoints (all on port 80):
  *   GET  /             map + heard list (index.html, decodes AX.25 in the browser)
  *   GET  /api/frames   ?since=SEQ -> {"now":ms,"seq":N,"frames":[{"s":seq,"t":ms,"h":"hex"}]}
+ *   GET  /api/radio    both sides, live; POST: one Radio API request (radio_api.h)
  *   GET  /api/status   uptime, counters, Wi-Fi, running partition, build
  *   POST /api/ota      raw app .bin, header X-Token: OTA_TOKEN -> reboot into it
  *
@@ -30,6 +31,7 @@
 #include "link_rx.h"
 #include "phone_kiss.h"
 #include "remote_in.h"
+#include "radio_api.h"
 #include "local_config.h"
 #include "web.h"
 #include "apps.h"
@@ -70,6 +72,8 @@ static uint32_t head_seq, head_at_ms, fb_count, fb_seq, fb_at_ms;
 static uint8_t head_complete, fb_valid;
 static struct link_rx link_view; /* counters only (blocks are copied separately) */
 static uint32_t stats_at_ms;
+static struct rin remote;       /* remote_in.h */
+static struct radio_view radio; /* radio_api.h */
 
 void web_head(const struct link_rx *r) {
     if (!lock)
@@ -105,11 +109,24 @@ void web_link_stats(const struct link_rx *r) {
     link_view.stats = r->stats;
     link_view.stats_seen = r->stats_seen;
     stats_at_ms = now_ms();
+    if (!(r->stats.flags & 2)) radio.live = 0; /* the grant ended: STATE stops */
     xSemaphoreGive(lock);
 }
 
-/* ---- remote head input (remote_in.h) ---- */
-static struct rin remote;
+/* ---- remote head input (remote_in.h) and the Radio API (radio_api.h) ---- */
+void web_state(const struct link_rx *r) {
+    if (!lock) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    radio_state(&radio, r->state, now_ms());
+    xSemaphoreGive(lock);
+}
+unsigned web_radio(const uint8_t *req, unsigned len, char *out, unsigned size) {
+    if (!lock) return radio_error(out, size, "starting");
+    xSemaphoreTake(lock, portMAX_DELAY);
+    unsigned n = radio_api(&radio, &remote, req, len, out, size, now_ms());
+    xSemaphoreGive(lock);
+    return n;
+}
 unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now) {
     unsigned n = 0;
     if (!lock) return 0;
@@ -494,6 +511,28 @@ static esp_err_t post_key(httpd_req_t *r) {
     snprintf(buf, sizeof buf, "{\"id\":%u}", id);
     return reply_json(r, 0, buf);
 }
+static esp_err_t get_radio(httpd_req_t *r) {
+    char buf[RADIO_REPLY_MAX];
+    web_radio((const uint8_t *)"status", 6, buf, sizeof buf);
+    return reply_json(r, 0, buf);
+}
+/* The X-Radio header makes a browser ask first (CORS), so another web site
+ * cannot turn the knobs through someone's browser. */
+static esp_err_t post_radio(httpd_req_t *r) {
+    char q[RADIO_REQ_MAX + 2], buf[RADIO_REPLY_MAX];
+    if (!httpd_req_get_hdr_value_len(r, "X-Radio") || !r->content_len || r->content_len >= sizeof q) {
+        radio_error(buf, sizeof buf, "bad_request");
+        return reply_json(r, "400 Bad Request", buf);
+    }
+    size_t got = 0;
+    while (got < r->content_len) {
+        int n = httpd_req_recv(r, q + got, r->content_len - got);
+        if (n <= 0) return ESP_FAIL;
+        got += n;
+    }
+    web_radio((const uint8_t *)q, got, buf, sizeof buf);
+    return reply_json(r, 0, buf);
+}
 /* GET /api/touch/pending (X-Token): the tap waiting for the renderer to decode. */
 static esp_err_t get_touch_pending(httpd_req_t *r) {
     char buf[64];
@@ -524,7 +563,7 @@ static void start_http(void) {
     httpd_config_t c = HTTPD_DEFAULT_CONFIG();
     c.stack_size = 8192;
     c.recv_wait_timeout = 10;
-    c.max_uri_handlers = 16;
+    c.max_uri_handlers = 18;
     if (httpd_start(&srv, &c) != ESP_OK) {
         printf("httpd start failed\n");
         return;
@@ -542,6 +581,8 @@ static void start_http(void) {
         {.uri = "/api/touch", .method = HTTP_POST, .handler = post_touch},
         {.uri = "/api/touch/pending", .method = HTTP_GET, .handler = get_touch_pending},
         {.uri = "/api/input", .method = HTTP_POST, .handler = post_input},
+        {.uri = "/api/radio", .method = HTTP_GET, .handler = get_radio},
+        {.uri = "/api/radio", .method = HTTP_POST, .handler = post_radio},
         {.uri = "/api/key", .method = HTTP_POST, .handler = post_key},
     };
     for (unsigned i = 0; i < sizeof uris / sizeof *uris; i++)

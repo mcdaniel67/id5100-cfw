@@ -9,7 +9,8 @@
 #include "frames.h"
 #include "../../../target/link_msg.h"
 
-enum { PKISS_OK, PKISS_NOT_DATA, PKISS_BAD_LENGTH, PKISS_DUP, PKISS_FULL, PKISS_REASONS };
+enum { PKISS_OK, PKISS_NOT_DATA, PKISS_BAD_LENGTH, PKISS_DUP, PKISS_FULL, PKISS_REASONS,
+       PKISS_COMMAND }; /* KISS command 06: a Radio API request (radio_api.h) */
 
 /* --- KISS from the phone ------------------------------------------------------- */
 struct pkiss {
@@ -18,12 +19,13 @@ struct pkiss {
     uint8_t esc, active, overflow;
 };
 /* Returns PKISS_OK with frame/len (AX.25, command byte removed) for a complete
- * port-0 data frame, PKISS_NOT_DATA for another KISS command, else -1. */
+ * port-0 data frame, PKISS_COMMAND with the body of a command 06, PKISS_NOT_DATA for another KISS command, else -1. */
 static inline int pkiss_feed(struct pkiss *k, uint8_t c, const uint8_t **frame, unsigned *len) {
     if (c == END) {
         int r = -1;
         if (k->active && !k->esc && !k->overflow && k->n) {
-            if (k->buf[0] != 0x00) r = PKISS_NOT_DATA;
+            if (k->buf[0] == 0x06 && k->n > 1) { *frame = k->buf + 1; *len = k->n - 1; r = PKISS_COMMAND; }
+            else if (k->buf[0] != 0x00) r = PKISS_NOT_DATA;
             else if (k->n > 1) { *frame = k->buf + 1; *len = k->n - 1; r = PKISS_OK; }
         }
         k->active = 1; k->n = 0; k->esc = 0; k->overflow = 0;

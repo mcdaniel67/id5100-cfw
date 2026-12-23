@@ -12,4 +12,5 @@ host-check:
 	$(CC) $(CFLAGS) $(LINK) test_kiss.c ../../target/phone_frame.c ../../target/aprs_packet.c -o $(BUILD)/kiss
 	$(CC) $(CFLAGS) $(LINK) -DLINK_BAUD=9600u test_fast.c -o $(BUILD)/fast-9600
 	$(CC) $(CFLAGS) test_remote_in.c -o $(BUILD)/slot
-	set -e; for t in frame link peer kiss remote slot fast fast-9600; do $(BUILD)/$$t; done
+	$(CC) $(CFLAGS) test_radio_api.c -o $(BUILD)/radio
+	set -e; for t in frame link peer kiss remote slot radio fast fast-9600; do $(BUILD)/$$t; done

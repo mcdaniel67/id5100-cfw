@@ -5,6 +5,7 @@
  *   LINK_T_AX25    committed ARX1 receiver slots
  *   replies        receipts, remote-input and phone frame results
  *   LINK_T_HELLO   polls; everything the XIAO says is an answer to one (P05)
+ *   LINK_T_STATE   both sides, ~5 Hz while remote control is on
  *   LINK_T_RUN     changed 48-byte chunks of the 0x444-byte display block MAIN
  *                sends the head (RAM 0xC94), found by checksum
  *   LINK_T_COMMIT  after a sweep that sent runs: the receiver publishes a snapshot
@@ -30,6 +31,7 @@
 #ifdef MODULE_HOST_TEST
 #define R(a) registers[a]
 #define L(a) words[(a) / 4]
+#define ADC16(a) ((uint16_t)(registers[a] << 8 | registers[(a) + 1]))
 #define SLOTS(base) fake_slots
 void host_tx(uint8_t b);
 void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the DTC */
@@ -37,6 +39,7 @@ void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the 
 #else
 #define R(a) (*(volatile uint8_t *)(a))
 #define L(a) (*(volatile uint32_t *)(a))
+#define ADC16(a) (*(volatile uint16_t *)(a))
 #define SLOTS(base) ((const volatile struct afsk_frame *)(base))
 #define TDR_WRITE(b) (R(0x88263) = (b))
 #endif
@@ -358,6 +361,7 @@ static unsigned remote_poll(void) {
     if (dtc.on) return REMOTE_POLL_FAST;
     return REMOTE_POLL;
 }
+static int radio_tx(void) { return (R(0x12422u) & 0x80u) || R(0x11fddu); }
 /* Screen touches (any class but the hard-key class 1D) and two hard keys. */
 static int input_allowed(uint8_t cls, uint8_t code) {
     if (!cls || !code) return 0;
@@ -385,6 +389,17 @@ static void input_tick(void) {
     rin.was_on = rin.on;
     if (rin.active && (int32_t)(k.passes - rin.release_at) >= 0) input_release();
 }
+/* A knob turned from outside: add to the running click counter the real head
+ * sends (0x12049 + side). Stock consumes it (0x12005 + side follows), with its
+ * own guards. One change at a time: in memory mode stock moves one channel per
+ * change, however large, and never on top of clicks still waiting or a transmission. */
+static uint8_t dial_turn(unsigned side, int8_t steps) {
+    if (!steps || steps > LINK_DIAL_MAX || steps < -LINK_DIAL_MAX) return LINK_IN_REFUSED;
+    if ((R(0x13981u + side) & 0xd8u) != 0x08u && steps != 1 && steps != -1) return LINK_IN_REFUSED;
+    if (R(0x12049u + side) != R(0x12005u + side) || radio_tx()) return LINK_IN_BUSY;
+    R(0x12049u + side) += (uint8_t)steps;
+    return LINK_IN_APPLIED;
+}
 static int take_input(const uint8_t *b, unsigned len) {
     if (len != LINK_INPUT_OFFER_LEN || b[1] != LINK_INPUT_OFFER || !reply_ok(b, 1000))
         return 0;
@@ -396,6 +411,14 @@ static int take_input(const uint8_t *b, unsigned len) {
     rin.result_id = id;
     rin.result_due = 1;
     if (!remote_active()) { rin.result = LINK_IN_UNAUTHORIZED; rin.unauthorized++; return 1; }
+    if ((b[8] & 0xfeu) == LINK_IN_DIAL && id != rin.id) {
+        rin.result = dial_turn(b[8] & 1u, (int8_t)b[9]);
+        if (rin.result == LINK_IN_APPLIED) { rin.id = id; rin.applied++; }
+        else if (rin.result == LINK_IN_BUSY) rin.busy++;
+        else rin.refused++;
+        return 1;
+    }
+    if ((b[8] & 0xfeu) == LINK_IN_DIAL) { rin.result = LINK_IN_APPLIED; return 1; } /* re-offer */
     if (!input_allowed(b[8], b[9]) || hold < HOLD_MIN_MS || hold > HOLD_MAX_MS) {
         rin.result = LINK_IN_REFUSED; rin.refused++; return 1;
     }
@@ -630,6 +653,38 @@ static unsigned stats_frame(void) {
     return encode_typed(WIRE, LINK_T_STATS, s, sizeof s, 0, 0);
 }
 
+/* Both sides as the radio has them. Names and memory labels are the text in the
+ * display block, so they are what the head shows (stale while in VFO mode). */
+#define STATE_TICKS 226u /* ~0.2 s */
+static uint32_t last_state;
+/* noipa: GCC takes a constant address below 4 KB for a null pointer. */
+static __attribute__((noipa)) uint8_t *copy_ram(uint8_t *p, uint32_t from, unsigned n) {
+    while (n--) *p++ = R(from++);
+    return p;
+}
+static unsigned state_frame(void) {
+    static const uint32_t text[2] = {BLOCK_ADDR + 0xa6u, BLOCK_ADDR + 0x12au}, adc[2] = {0x880a2u, 0x88044u};
+    uint8_t s[LINK_STATE_LEN - 1], *p = s;
+    uint8_t aprs = R(0x1c3c8u) == 1 && R(0x1c3c9u) == 1;
+    *p++ = LINK_STATE_V;
+    p = copy_ram(p, BLOCK_ADDR + 0x55u, 1);
+    *p++ = (R(0x1397bu) & 0x40u ? LINK_STATE_MAIN_B : 0) | (radio_tx() ? LINK_STATE_TX : 0) |
+        (aprs ? LINK_STATE_APRS : 0) | (aprs && R(0x1c3cau) ? LINK_STATE_APRS_B : 0) |
+        (L(0x1c318u) ? LINK_STATE_ARMED : 0);
+    for (unsigned side = 0; side < 2; side++) {
+        p = copy_ram(p, 0x670u + 0x20u * side, 4);
+        *p++ = R(0x13981u + side);
+        p = copy_ram(p, 0x685u + 0x20u * side, 1);
+        p[-1] >>= 7;
+        uint16_t signal = ADC16(adc[side]); /* one 16-bit read: the converter runs */
+        *p++ = signal >> 8;
+        *p++ = (uint8_t)signal;
+        p = copy_ram(p, text[side], 22);
+    }
+    last_state = k.passes;
+    return encode_typed(WIRE, LINK_T_STATE, s, sizeof s, 0, 0);
+}
+
 static unsigned next_frame(void) {
     unsigned n = take_ax();
     if (n)
@@ -664,6 +719,7 @@ static unsigned next_frame(void) {
     }
     if (rin.stats_due) return stats_frame();
     if (mode != MIRROR && !remote_active()) return 0; /* remote control needs the live screen */
+    if (remote_active() && k.passes - last_state >= STATE_TICKS) return state_frame();
     if (k.passes - k.last_stats >= STATS_TICKS)
         return stats_frame();
     return display();

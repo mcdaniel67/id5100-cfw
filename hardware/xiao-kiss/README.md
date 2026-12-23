@@ -54,6 +54,7 @@ passphrase and `OTA_TOKEN`, and every built image contains them.
 | `GET /api/head?since=SEQ` | Last committed 0x444-byte head display block, as hex. Omitted when unchanged. |
 | `POST /api/head/fb` | 5,120-byte head framebuffer from `tools/headsim/live.py`, with `X-Token` and `X-Seq` |
 | `GET /api/head/fb?since=N` | That framebuffer raw, or 204 when unchanged. `X-Fb-Age` and `X-Behind` report freshness. |
+| `GET /api/radio`, `POST /api/radio` | Both sides live; knobs and main side ([Radio API](../../notes/LINK.md#radio-api)) |
 | `POST /api/touch?x=&y=` | A tap on the 320×128 head screen; the renderer decodes it with the head firmware ([remote input](../../notes/LINK.md#remote-head-input-link3-ram)) |
 | `POST /api/key?k=menu\|home\|dr\|quick` | A hard key for the screen shown; 409 until a screen is mirrored |
 | `GET /api/touch/pending`, `POST /api/input` | Renderer side of tap decoding, with `X-Token` |

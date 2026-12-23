@@ -13,6 +13,10 @@ void web_link_stats(const struct link_rx *r); /* radio-side link counters */
 unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now); /* 0 = nothing to offer */
 void web_rin_result(uint16_t id, uint8_t result);
 
+void web_state(const struct link_rx *r);      /* LINK_T_STATE: both sides */
+/* One Radio API request (radio_api.h), the same for HTTP and Bluetooth. */
+unsigned web_radio(const uint8_t *req, unsigned len, char *out, unsigned size);
+
 /* bridge.c */
 int bridge_subscribed(void);
 

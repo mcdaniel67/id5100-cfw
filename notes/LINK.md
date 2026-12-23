@@ -22,6 +22,7 @@ The body type is its first byte.
 | `02` | RUN | `gen`, offset u16 big-endian, 1–48 bytes of the display block |
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
+| `05` STATE | version 1, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B. About 5 a second while remote control is on ([Radio API](#radio-api)) |
 
 ## Display mirror
 
@@ -362,6 +363,51 @@ is mostly key to screen: MAIN's 100 ms input poll (`REMOTE_POLL`), the
 XIAO's 2.5 ms per-byte reply gap (~40 ms for an offer), the stock UI's own
 redraw and the ~72 ms to send a whole 1,104-byte block at 153,600.
 
+## Radio API
+
+One text request, one JSON reply (`hardware/xiao-kiss/main/radio_api.h`). The
+web page's Radio tab and Bluetooth run the same function, so a client written
+against one works on the other.
+
+- **Web:** `GET /api/radio` is `status`. `POST /api/radio` takes the request as
+  its body and needs an `X-Radio` header, which keeps other web sites out.
+- **Bluetooth:** KISS command `06`, request as the body, reply in a command
+  `06` frame. Any other `06` body (APRSdroid sends a binary frequency) is ignored.
+
+| Request | Effect |
+|---|---|
+| `status` | Both sides, main side, TX, APRS, and the last action's result |
+| `dial <a\|b> <n>` | Turn that knob `n` clicks, -20 to 20. In memory mode only 1 or -1 |
+| `main <a\|b>` | Make that side MAIN. Home screen only |
+
+```json
+{"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
+ "aprs":{"on":0,"side":"a","beacon":0},
+ "a":{"hz":144390000,"mode":"vfo","name":"","memory":"","busy":0,"signal_raw":438},
+ "b":{"hz":442625000,"mode":"memory","name":"N0CALL","memory":"A73","busy":0,"signal_raw":236}}
+```
+
+With `remote` 0 only `v`, `ok`, `remote` and `last` are present. An accepted
+action answers `{"v":1,"ok":1,"id":N}`, or id 0 when there was nothing to do.
+It is done when `status` shows `last.id` = N; `result` is then `applied`,
+`busy`, `refused` or `remote_off`. Refused at once: `{"v":1,"ok":0,"error":E}`
+with `bad_request`, `remote_off`, `busy` (an action is still under way),
+`one_step_only` or `not_home`. Clients must ignore keys they do not know; `v`
+changes only when an existing key changes meaning.
+
+There is no transmit request. MAIN itself checks the MENU > Modchip > Remote
+control grant for every action. `dial` adds to the head's click counter
+([APRS-DIAL](APRS-DIAL.md)), so stock applies its own guards and saves the new
+position as for a real knob. The module refuses while transmitting and until
+stock has taken the previous clicks. `name` and `memory` are the head's display
+text. `signal_raw` is an uncalibrated 10-bit ADC reading, not an S-meter.
+`mode` is `vfo`, `memory` or `other` (call, DR and weather are not told apart).
+
+**Live over HTTP, RAM module, no RF:** each request on both sides was applied in
+0.09 to 0.20 s and undone, status was at most 0.22 s old, and requests were
+refused before the grant and after it was revoked. Over Bluetooth
+(`tools/ble_kiss.py --radio`) the same requests worked in 0.13 to 0.21 s.
+
 ## link4 (RAM) · DTC transmit at 153,600
 
 MAIN sends through the DTC instead of one byte per pass. Host test
@@ -518,7 +564,7 @@ reply cannot establish support for CAPS or a baud change.
 
 | Type | Dir | Payload |
 |---|---|---|
-| `05` STATE | M→X | Versioned snapshot on change and at 4 Hz: per-band frequency (`670+20*side`), mode, busy, S-meter, TX flag, APRS owner/channel, RUN1 and ARX1 summaries, GPS fix. Field addresses beyond frequency need live mapping first. |
+| `05` STATE | M→X | Built: see [Radio API](#radio-api) |
 | `06` DBG_REQ | X→M | `seq` + the existing ASCII debug request (`P`, `R`, `W`, `C`). The same dispatcher as SCI5. |
 | `07` DBG_RSP | M→X | `seq` + reply. A repeated `seq` returns the cached reply and never re-executes, so side-effect writes keep `dbg.py`'s no-resend rule. |
 | `08` KEY | X→M | Synthetic key or dial event through the existing UI input hook |

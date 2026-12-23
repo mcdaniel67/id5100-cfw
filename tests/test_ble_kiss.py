@@ -20,6 +20,7 @@ class BleKiss(unittest.TestCase):
             buf += wire[i:i + 7]
             got += ble_kiss.unkiss(buf)
         self.assertEqual(got, [frame, frame])
+        self.assertEqual(ble_kiss.unkiss(bytearray(ble_kiss.kiss(b"status", 6) + ble_kiss.kiss(frame)), 6), [b"status"])
 
 
 if __name__ == "__main__":

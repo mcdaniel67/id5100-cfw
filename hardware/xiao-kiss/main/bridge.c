@@ -19,6 +19,7 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "freertos/stream_buffer.h"
 #include "local_config.h"
 #include "phone_kiss.h"
+#include "radio_api.h"
 /* Phone -> radio KISS. MAIN refuses every frame until the TNC is switched on at
  * the radio (MENU > Modchip). */
 static StreamBufferHandle_t phone_rx;
@@ -186,7 +187,18 @@ static void reply_to_main(const struct link_rx *r) {
     web_phone(&outbox, atomic_load(&phone_dropped));
 }
 static struct pkiss pk;
-static void phone_bytes(void) {
+/* KISS command 06 carries the same requests as the web page (radio_api.h). */
+static void phone_command(unsigned id, const uint8_t *req, unsigned len) {
+    static char out[RADIO_REPLY_MAX];
+    static uint8_t wire[2 * RADIO_REPLY_MAX + 3];
+    unsigned n = web_radio(req, len, out, sizeof out), w = 0;
+    wire[w++] = END;
+    wire[w++] = 0x06;
+    for (unsigned i = 0; i < n; i++) w = stuff(wire, w, (uint8_t)out[i]);
+    wire[w++] = END;
+    deliver(id, wire, w);
+}
+static void phone_bytes(unsigned id) {
     uint8_t buf[128];
     size_t n;
     while (phone_rx && (n = xStreamBufferReceive(phone_rx, buf, sizeof buf, 0)) > 0) {
@@ -198,7 +210,9 @@ static void phone_bytes(void) {
                 r = pout_add_frame(&outbox, f, len, ms_now());
                 printf("phone kiss: frame %u bytes -> %d\n", len, r);
                 web_phone(&outbox, atomic_load(&phone_dropped));
-            } else if (r == PKISS_NOT_DATA) {
+            } else if (r == PKISS_COMMAND && radio_is_request(f, len)) {
+                phone_command(id, f, len);
+            } else if (r == PKISS_NOT_DATA || r == PKISS_COMMAND) {
                 outbox.reasons[PKISS_NOT_DATA]++;
             }
         }
@@ -267,7 +281,7 @@ void app_main(void) {
             }
         }
         unsigned id = atomic_load(&session);
-        phone_bytes();
+        if (prev == id) phone_bytes(id);
         if (prev != id) {
             p.active = 0;
             phone_reset();
@@ -314,6 +328,9 @@ void app_main(void) {
                 break;
             case LINK_EV_RECEIPT:
                 web_receipt(&link);
+                break;
+            case LINK_EV_STATE:
+                web_state(&link);
                 break;
             case LINK_EV_STATS:
                 web_link_stats(&link);

@@ -18,6 +18,7 @@ static struct rin xin;
 static unsigned polls;
 static uint8_t seq[4];
 static uint32_t now_ms;
+static unsigned states;
 void host_tx(uint8_t b) {
     unsigned len = feed(&parser, b);
     if (!len) return;
@@ -25,6 +26,7 @@ void host_tx(uint8_t b) {
     unsigned n;
     switch (link_rx_body(&rx, parser.data, len, &ax, &n)) {
     case LINK_EV_POLL: polls++; memcpy(seq, rx.challenge, 4); break;
+    case LINK_EV_STATE: states++; break;
     case LINK_EV_INPUT_RESULT: rin_result(&xin, rx.in_id, rx.in_result); break;
     }
 }
@@ -131,14 +133,54 @@ int main(void) {
     assert(EVT[0] == 0x06 && EVT[1] == 0x03);
     ticks(600); assert(EVT[0] == 0 && xin.last_result == LINK_IN_APPLIED);
 
+    /* STATE: what the display block and the stock words say, ~5 a second. */
+    {
+        registers[0x670] = 0x08; registers[0x671] = 0x9b; registers[0x672] = 0x37; registers[0x673] = 0x70;
+        registers[0x13981] = 0x2f; registers[0x13982] = 0x27; registers[0x6a5] = 0x80;
+        registers[0x1397b] = 0xcb; registers[BLOCK_ADDR + 0x55] = 4;
+        memcpy(&registers[BLOCK_ADDR + 0x12a], "WB7DOB          A73   ", 22);
+        unsigned before = states;
+        ticks(1130);
+        assert(states >= before + 3 && states <= before + 6);
+        assert(rx.state[LINK_STATE_SCREEN] == 4 && rx.state[LINK_STATE_FLAGS] == LINK_STATE_MAIN_B);
+        const uint8_t *a = rx.state + LINK_STATE_SIDES, *b = a + LINK_STATE_SIDE_LEN;
+        assert(link_be32(a) == 144390000u && a[4] == 0x2f && !a[5] && b[5] == 1 && !memcmp(b + 8, "WB7DOB", 6) &&
+               !memcmp(b + 24, "A73", 3));
+    }
+    /* Knobs: the click counter moves by exactly the request, once, and only
+     * when stock has taken the previous clicks and is not transmitting. */
+    {
+        volatile uint8_t *dial = &registers[0x12049], *used = &registers[0x12005];
+        dial[0] = used[0] = 1; dial[1] = used[1] = 0;
+        unsigned applied = xin.applied, refused = xin.refused, busy = xin.busy;
+        rin_key_on(&xin, 0x40, (uint8_t)-3, now_ms); assert(answer() == 2); ticks(300);
+        assert(dial[0] == 0xfe && dial[1] == 0 && !EVT[0] && xin.applied == applied + 1);
+        xin.state = RIN_READY; xin.at_ms = now_ms; assert(answer() == 2); ticks(300); /* RESULT lost: offered again */
+        assert(dial[0] == 0xfe && xin.applied == applied + 2);
+        rin_key_on(&xin, 0x40, 1, now_ms); assert(answer() == 2); ticks(300);
+        assert(dial[0] == 0xfe && xin.busy == busy + 1);           /* not consumed yet */
+        used[0] = dial[0];
+        rin_key_on(&xin, 0x41, 2, now_ms); assert(answer() == 2); ticks(300);
+        assert(!dial[1] && xin.refused == refused + 1);            /* memories: one at a time */
+        rin_key_on(&xin, 0x40, 21, now_ms); assert(answer() == 2); ticks(300);
+        assert(dial[0] == 0xfe && xin.refused == refused + 2);
+        registers[0x12422] = 0x80;
+        rin_key_on(&xin, 0x41, 1, now_ms); assert(answer() == 2); ticks(300);
+        assert(!dial[1] && xin.busy == busy + 2);                  /* transmitting */
+        registers[0x12422] = 0;
+        rin_key_on(&xin, 0x41, 1, now_ms); assert(answer() == 2); ticks(300);
+        assert(dial[1] == 1 && dial[0] == 0xfe);
+        used[1] = 1;
+    }
+
     /* Expiry: unauthorized again, inputs refused, polls stop, display stops. */
     rin.on = 1; rin.until = k.passes + 10;           /* module's own state */
     ticks(50);
     assert(!remote_active());
     id = rin_tap(&xin, 25, 118, now_ms); rin_decoded(&xin, id, 0x03, 0x12, now_ms);
-    unsigned p = rx.polls, c = k.commits;
+    unsigned p = rx.polls, c = k.commits, st = states;
     ticks(10 * STATS_TICKS);
-    assert(rx.polls == p && k.commits == c);
+    assert(rx.polls == p && k.commits == c && states == st);
     assert(!rin_offerable(&xin, now_ms));          /* the XIAO looks on every poll/status */
     assert(xin.state == RIN_EMPTY && xin.expired >= 2);   /* never applied late */
     printf("remote input passed: applied %u, refused %u, busy %u, expired %u\n",
