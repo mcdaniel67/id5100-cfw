@@ -88,7 +88,6 @@ void web_head(const struct link_rx *r) {
     link_view.commits = r->commits;
     link_view.runs = r->runs;
     link_view.bad = r->bad;
-    link_view.untyped = r->untyped;
     xSemaphoreGive(lock);
 }
 
@@ -214,7 +213,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              "{\"ota_state\":\"%s\",\"uptime_ms\":%lu,\"frames\":%u,\"ble_subscribed\":%d,\"rssi\":%d,\"ps\":%d,"
              "\"heap\":%lu,\"partition\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\","
              "\"idf\":\"%s\",\"ota_ok\":%u,\"ota_fail\":%u,"
-             "\"link\":{\"commits\":%lu,\"runs\":%lu,\"bad\":%lu,\"untyped\":%lu,\"head_seq\":%lu,"
+             "\"link\":{\"commits\":%lu,\"runs\":%lu,\"bad\":%lu,\"head_seq\":%lu,"
              "\"complete\":%d,\"radio\":{\"seen\":%lu,\"age_ms\":%lu,\"ax_sent\":%lu,\"ax_lost\":%lu,"
              "\"runs\":%lu,\"commits\":%lu,\"refreshes\":%lu,\"wire_lost\":%lu}},"
              "\"return_path\":{\"polls\":%u,\"receipts\":%u,\"age_ms\":%lu},"
@@ -231,7 +230,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              (unsigned long)esp_get_free_heap_size(), run ? run->label : "?", d->version, d->date,
              d->time, d->idf_ver, atomic_load(&ota_ok), atomic_load(&ota_fail),
              (unsigned long)link_view.commits, (unsigned long)link_view.runs, (unsigned long)link_view.bad,
-             (unsigned long)link_view.untyped, (unsigned long)head_seq, head_complete,
+             (unsigned long)head_seq, head_complete,
              (unsigned long)link_view.stats_seen, (unsigned long)(stats_at_ms ? now_ms() - stats_at_ms : 0),
              (unsigned long)link_be32(link_view.stats.ax_sent), (unsigned long)link_be32(link_view.stats.ax_lost),
              (unsigned long)link_be32(link_view.stats.runs), (unsigned long)link_be32(link_view.stats.commits),

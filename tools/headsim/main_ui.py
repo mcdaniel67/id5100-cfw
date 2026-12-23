@@ -35,8 +35,7 @@ REL_SOURCES = (
 )
 CFLAGS = (
     "-std=c99", "-Wall", "-Wextra", "-Werror", "-O1", "-g", "-fPIC", "-shared",
-    "-DAPRS_UI_HOST_TEST", "-DAPRS_NATIVE_DIAL", "-DAPRS_HEAD_TITLE",
-    "-DAPRS_HEAD_PANEL", "-DMODCHIP_MENU", "-DLINK_MSG",
+    "-DAPRS_UI_HOST_TEST", "-DCOMPANION",
 )
 
 # RAM addresses (documented in OVERVIEW.md and target/ui headers).

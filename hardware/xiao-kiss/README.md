@@ -9,7 +9,7 @@ head-screen mirror and web input, and it updates itself over Wi-Fi.
 
 | MAIN side | Link | What this app does with it |
 |---|---|---|
-| link4 (`--link-autoload` build) | 153,600 (`LINK_BAUD`) | Frames, display block, status, grant flag, web input, phone-message offers |
+| link4 (`--companion` build) | 153,600 (`LINK_BAUD`) | Frames, display block, status, grant flag, web input, phone-message offers |
 | Standalone build | none | Nothing; leave the XIAO unwired |
 
 ## Data path
@@ -86,7 +86,7 @@ rendered framebuffer, and can `POST /api/touch` and `POST /api/key`. The
 plain HTTP carries it in the clear. A queued tap or key reaches the radio
 only while MAIN holds a remote-control grant, set over the debug cable
 (`tools/link0.py remote-auth`, default 30 minutes). That grant, not the
-LAN, is the authority for input. link2 never accepts input.
+LAN, is the authority for input.
 
 ## Build from the repository root
 
@@ -96,7 +96,7 @@ bootloader enables app rollback.
 
 ```sh
 out="$PWD/work/xiao-review"; mkdir -p "$out"
-make -C hardware/xiao-kiss host-check        # framing, link0-4 models, messaging, remote input
+make -C hardware/xiao-kiss host-check        # framing, link module, messaging, remote input
 (
   . "$HOME/esp/esp-idf/export.sh"
   cd hardware/xiao-kiss
@@ -104,7 +104,7 @@ make -C hardware/xiao-kiss host-check        # framing, link0-4 models, messagin
 )
 ```
 
-The matching MAIN module (link4 rx6) is built with `make -C target/modules`
+The matching MAIN module (link4) is built with `make -C target/modules`
 ([Companion setup](../../docs/COMPANION.md#3-build-rx6)).
 
 ## XIAO-specific checks

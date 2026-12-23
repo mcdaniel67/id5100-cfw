@@ -12,7 +12,7 @@ path. Fail closed on uncertain GPS, channel, clock or resource state. Keep
 armed state and explicit actions visible on the radio.
 
 Hardware direction: the **companion (modchip)** profile is the primary path.
-Standalone stays a supported build profile (no `--link-msg`), built from the
+Standalone stays a supported build profile (no `--companion`), built from the
 same tree, for radios without a XIAO.
 
 ## 1. Companion (modchip)

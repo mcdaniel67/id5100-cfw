@@ -31,6 +31,7 @@ void host_tx(uint8_t b) {
         commits_seen++;
 }
 #include "../../target/modules/link0/link0.c"
+#include "host_dtc.h"
 
 #define BLOCK (registers + 0xc94)
 static void idle_sci(void) {
@@ -51,12 +52,9 @@ static void receiver(uint32_t wr) {
 int main(void) {
     srand(5100);
     idle_sci();
-#ifdef LINK_DUPLEX
     ticks(20000);
     assert(!k.on && !k.runs && !rx.polls && !rx.stats_seen && (MSTP & STOP));
     link_mode = MIRROR;
-#endif
-    memset(SHADOW, 0x5a, LINK_BLOCK); /* garbage, as after a cold load */
     for (unsigned i = 0; i < LINK_BLOCK; i++)
         BLOCK[i] = (uint8_t)rand();
 
@@ -99,15 +97,6 @@ int main(void) {
     ticks(5000);
     assert(rx.stats_seen && link_be32(rx.stats.ax_sent) == 1);
 
-    /* 6. Old untyped kissrx frames still decode as AX.25. */
-    uint8_t wire[MAX_WIRE];
-    unsigned n = encode(wire, f->data, 40, 0);
-    ax_before = ax_seen;
-    for (unsigned i = 0; i < n; i++)
-        host_tx(wire[i]);
-    assert(ax_seen == ax_before + 1 && rx.untyped == 1);
-
-#ifdef LINK_DUPLEX
     /* Only a current CRC-valid status response earns a receipt. */
     for (unsigned i = 0; i < 5000; ++i) {
         if (peer.pending && rx.waiting && !memcmp(rx.challenge, peer.seq, 4) &&
@@ -171,8 +160,6 @@ int main(void) {
     SCR = 0;
     ticks(500);
     assert(k.on && (SCR & 0x30) == 0x30);
-#endif
-#ifdef LINK_DUPLEX
     link_mode = QUIET;
     ticks(2000);
     assert(!k.on && !SCR && !(R(0x8c060) & 0x20));
@@ -190,7 +177,6 @@ int main(void) {
     assert(!k.on && ax_seen == heard + 1 && rx.polls == polls + 1);
     link_mode = MIRROR;
     ticks(500);
-#endif
     /* 7. Another SCI4 owner: we never take a running SCI4, and we count the miss. */
     sci_off();
     words[0x80014 / 4] &= ~(1u << 27); /* someone else enabled SCI4 */
@@ -199,7 +185,7 @@ int main(void) {
     ticks(500);
     assert(k.wire_lost > lost && !k.on);
     idle_sci();
-    printf("link0 host test passed: %u commits, %u runs, %u refreshes, %u wire_lost\n",
+    printf("link stream passed: %u commits, %u runs, %u refreshes, %u wire_lost\n",
            (unsigned)k.commits, (unsigned)k.runs, (unsigned)k.refreshes, (unsigned)k.wire_lost);
     return 0;
 }

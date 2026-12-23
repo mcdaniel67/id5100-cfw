@@ -229,9 +229,7 @@ static void messages_page(uint8_t *buf,uint32_t now)
     DRIVE->inbox.unread&=(uint8_t)~(1u<<pick);
 }
 
-#ifdef APRS_HEAD_PANEL
 static void radio_panel(void);
-#endif
 static void network_detail(uint8_t *buf)
 {
     struct radio_line l={0};
@@ -250,7 +248,6 @@ static void network_detail(uint8_t *buf)
     aprs_editor_row(buf,6,"* used   + more   QUICK");
 }
 
-#ifdef APRS_HEAD_PANEL
 static void weather_graph(uint8_t *buf)
 {
     unsigned index=DRIVE->wx_index;
@@ -282,7 +279,6 @@ static void weather_graph(uint8_t *buf)
     adl_text(&b,6,111,260,12,"Reports    newest >");
     (void)adl_end(&b,0);
 }
-#endif
 
 static void radio_rows(uint8_t *buf)
 {
@@ -345,7 +341,6 @@ static void radio_rows(uint8_t *buf)
     }
 }
 
-#ifdef APRS_HEAD_PANEL
 static void radio_panel(void)
 {
     struct adl_builder b;
@@ -364,5 +359,4 @@ static void radio_panel(void)
     (void)adl_end(&b,0);
 }
 
-#endif
 #endif

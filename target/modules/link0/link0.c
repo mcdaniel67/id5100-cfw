@@ -1,30 +1,28 @@
-/* NI7O4 tick module: SCI4 link v0 (notes/LINK.md), the RAM prototype of the
- * resident MAIN<->XIAO link. LINK_DUPLEX adds polled BLE status on P05.
- * Default build: Outbound only (CP322 TxD4 -> XIAO D7, LINK_BAUD 8N1).
+/* NI7O4 tick module: the companion link to the XIAO on SCI4 (notes/LINK.md).
+ * Embedded as link4.bin by a --companion build; also loadable over the debug cable.
  *
- * Streams, in priority order:
- *   LINK_T_AX25    committed ARX1 receiver slots (as kissrx did)
- *   LINK_T_RUN     changed runs of the 0x444-byte display block MAIN sends the head
- *                (RAM 0xC94), diffed against a shadow of what we already sent
+ * Outbound (CP322 TxD4 -> XIAO D7), in priority order:
+ *   LINK_T_AX25    committed ARX1 receiver slots
+ *   replies        receipts, remote-input and phone-message results
+ *   LINK_T_HELLO   polls; everything the XIAO says is an answer to one (P05)
+ *   LINK_T_RUN     changed 48-byte chunks of the 0x444-byte display block MAIN
+ *                sends the head (RAM 0xC94), found by checksum
  *   LINK_T_COMMIT  after a sweep that sent runs: the receiver publishes a snapshot
  *   LINK_T_RUN     background refresh, one chunk per ~100 ms, so a XIAO that
  *                rebooted or lost bytes converges without being asked
  *   LINK_T_STATS   counters every ~2 s
  *
- * Reads MAIN RAM and owns SCI4 only. No interrupt vectors, DMA or DTC. The
- * refresh keeps SCI4 enabled while the module runs. Unload through
- * tools/link0.py, which stops SCI4 after clearing the module pointer.
+ * Quiet until something needs it: SCI4 and the DTC are released after ~1 s idle.
+ * Unload through tools/link0.py, which stops both after clearing the pointer.
  * The display block is built by foreground code (stock sender FFF8F81C and
  * our home builder), and this tick runs in the foreground too, so a run never
- * sees a half-written record. The shadow lives at SHADOW, outside the image,
- * so it is not uploaded; garbage there just means the first sweep sends more. */
+ * straddles a half-built block. */
 #include "../../platform/plat.h"
 #include "../aprsrx/afsk.h"
 #include "../../../hardware/xiao-kiss/main/frames.h"
 
 #define BLOCK_ADDR 0xc94u
 #define BLK(i) R(BLOCK_ADDR + (i))
-#define SCAN_PER_TICK 128u
 #define REFRESH_TICKS 113u /* ~100 ms at ~1130 passes/s */
 #define STATS_TICKS 2260u  /* ~2 s */
 #define IDLE_OFF 1130u     /* return SCI4 to module stop after ~1 s idle */
@@ -33,33 +31,19 @@
 #define R(a) registers[a]
 #define L(a) words[(a) / 4]
 #define SLOTS(base) fake_slots
-#ifndef LINK_FAST
-#define SHADOW shadow_host
-static uint8_t shadow_host[LINK_BLOCK];
-#endif
 void host_tx(uint8_t b);
-#ifdef LINK_FAST
 void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the DTC */
 #define TDR_WRITE(b) host_tdr(b)
-#else
-#define TDR_WRITE(b) host_tx(b)
-#endif
 #else
 #define R(a) (*(volatile uint8_t *)(a))
 #define L(a) (*(volatile uint32_t *)(a))
 #define SLOTS(base) ((const volatile struct afsk_frame *)(base))
-#define SHADOW ((uint8_t *)0x1e000u) /* 0x1E000..0x1E443, inside the module window */
 #define TDR_WRITE(b) (R(0x88263) = (b))
-#endif
-#ifdef LINK_MSG
-#ifndef LINK_DUPLEX
-#error "LINK_MSG needs LINK_DUPLEX: offers arrive as replies to its polls"
 #endif
 #include "../../link_msg.h"
 #define BOX ((volatile struct link_msg_box *)&R(LINK_MSG_BOX_ADDR))
 #define MSGST ((volatile struct link_msg_state *)&R(LINK_MSG_STATE_ADDR))
 #define OFFER_WINDOW 3000u /* passes: a paced ~100-byte offer takes ~0.3 s */
-#endif
 #define STOP (1u << 27)
 #define MSTP L(0x80014)
 #define SCR R(0x88262)
@@ -67,7 +51,7 @@ void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the 
 #define BRR R(0x88261)
 
 struct link {
-    /* ARX1 follower (same rules as kissrx) */
+    /* ARX1 follower */
     uint32_t base, next;
     /* output */
     unsigned n, pos, wait, idle;
@@ -77,26 +61,15 @@ struct link {
     uint32_t passes, last_refresh, last_stats;
     uint32_t ax_lost, ax_sent, runs, commits, refreshes, wire_lost;
     uint8_t run[3 + LINK_RUN_MAX];
-#ifndef LINK_INPUT
-    uint8_t wire[MAX_WIRE];
-#endif
 };
 static struct link k;
 /* link3 (LINK_INPUT) would overflow into the display shadow at 0x1E000, so its
  * transmit buffer lives outside the image in free module-window RAM, like the
  * shadow: 0x1E448..0x1E6DF, below the message box at 0x1E700. Every frame is
  * fully encoded before it is sent, so it needs no initialization. */
-#ifdef LINK_INPUT
 #define WIRE_ADDR 0x1e448u
 typedef char wire_below_box[WIRE_ADDR + MAX_WIRE <= 0x1e700u ? 1 : -1];
 #define WIRE ((uint8_t *)&R(WIRE_ADDR)) /* foreground-only buffer */
-#else
-#define WIRE (k.wire)
-#endif
-#ifdef LINK_FAST
-#ifndef LINK_INPUT
-#error "link4 (LINK_FAST) extends link3"
-#endif
 /* link4: MAIN -> XIAO through the DTC (notes/LINK.md "link4"). When the DTC
  * is busy or stalled the CPU sends one byte per pass at the same baud rate.
  * No CPU interrupt: TXI4 (vector 232) activates the DTC, whose vector table
@@ -268,8 +241,6 @@ static void dtc_kick(unsigned n) { /* n >= 2, routing is off and TDRE is set */
     host_dtc_kick();
 #endif
 }
-#endif
-#ifdef LINK_DUPLEX
 /* Poll a single, tightly scoped reply. The input never reaches dbg_feed
  * or a radio command handler. The peer paces bytes for foreground service. */
 /* Local debug cable only. Quiet follows APRS without periodic UART traffic.
@@ -288,7 +259,6 @@ __attribute__((noinline)) static int reply_ok(const uint8_t *b, uint32_t window)
         b[2] == peer.seq[0] && b[3] == peer.seq[1] && b[4] == peer.seq[2] && b[5] == peer.seq[3];
 }
 
-#ifdef LINK_MSG
 /* Phone messaging transport. The module never decides anything about a message:
  * it copies a well-formed offer into the mailbox (only when the mailbox holds no
  * offered or accepted request) and reports the resident's verdicts back. */
@@ -373,11 +343,6 @@ static unsigned result_frame(void) {
     mb.results++;
     return encode_typed(WIRE, LINK_T_MSG, r, sizeof r, 0, 0);
 }
-#endif
-#ifdef LINK_INPUT
-#ifndef LINK_DUPLEX
-#error "LINK_INPUT needs LINK_DUPLEX: inputs arrive as replies to its polls"
-#endif
 /* Remote head input: a tap decoded by the head firmware (live.py) or a
  * whitelisted hard key, written where the real head writes its event pair and
  * released on a timer. Off until the debug cable writes remote_grant
@@ -399,9 +364,7 @@ static int remote_active(void) {
     return rin.on && (int32_t)(rin.until - k.passes) > 0;
 }
 static unsigned remote_poll(void) {
-#ifdef LINK_FAST
     if (dtc.on) return REMOTE_POLL_FAST;
-#endif
     return REMOTE_POLL;
 }
 /* Screen touches (any class but the hard-key class 1D) and two hard keys. */
@@ -468,17 +431,11 @@ static unsigned input_result_frame(void) {
     uint8_t r[4] = {LINK_INPUT_RESULT, (uint8_t)(rin.result_id >> 8), (uint8_t)rin.result_id, rin.result};
     return encode_typed(WIRE, LINK_T_INPUT, r, sizeof r, 0, 0);
 }
-#endif
-#ifdef LINK_COMPANION
-#if !defined(LINK_FAST) || !defined(LINK_INPUT)
-#error "LINK_COMPANION (rx7) extends link4"
-#endif
 /* MENU > Modchip (notes/LINK.md "Modchip menu"): status out, grant and
  * revoke in, through the block in ../../link_companion.h. Only the radio's
  * own front panel writes a request; the XIAO cannot reach this block. The
  * image is nearly full, so this code lives below the DTC vector (LOWTEXT). */
 #include "../../link_companion.h"
-#include "../../link_msg.h"
 typedef char comp_after_box[LINK_COMP_ADDR >= LINK_MSG_BOX_ADDR + sizeof(struct link_msg_box) &&
                             LINK_COMP_ADDR + sizeof(struct link_companion) <= LINK_MSG_WINDOW_END ? 1 : -1];
 #define COMP ((struct link_companion *)&R(LINK_COMP_ADDR))
@@ -530,7 +487,6 @@ COMP_CODE static unsigned comp_poll_type(void) {
     }
     return LINK_T_HELLO;
 }
-#endif
 static void receive_byte(uint8_t);
 static void receive(void) {
     uint8_t status = SSR;
@@ -548,19 +504,14 @@ static void receive_byte(uint8_t byte) {
     unsigned len = feed(&input, byte);
     if (!len) return;
     uint8_t *b = input.data;
-#ifdef LINK_INPUT
     if (b[0] == LINK_T_INPUT) {
         if (!take_input(b, len)) peer.invalid++;
         return;
     }
-#endif
-#ifdef LINK_MSG
     if (b[0] == LINK_T_MSG) {
         if (!take_offer(b, len)) { peer.invalid++; mb.offer_invalid++; }
         return;
     }
-#endif
-#ifdef LINK_COMPANION
     /* An identity reply answers the poll it replaced: keep the 12 identity
      * bytes, then accept it like an ordinary reply (phone state unchanged). */
     if (b[0] == LINK_T_INFO && len == LINK_INFO_REPLY_LEN && b[1] == LINK_INFO_REPLY &&
@@ -574,7 +525,6 @@ static void receive_byte(uint8_t byte) {
         b[6] = peer.phone;
         len = 7;
     }
-#endif
     if (len != 7 || b[0] != LINK_T_HELLO || b[1] != LINK_REPLY || b[6] > 1 || !reply_ok(b, 1000)) {
         peer.invalid++;
         return;
@@ -585,8 +535,6 @@ static void receive_byte(uint8_t byte) {
     peer.accepted++;
     peer.last_ok = k.passes;
 }
-#endif
-#define TICK_BODY tick
 void tick(void);
 MODULE_HEADER_HOOKS(1, 0, tick);
 
@@ -631,7 +579,6 @@ static unsigned take_ax(void) {
 }
 
 /* Copy display bytes at..at+len-1 into the run buffer and the shadow, then frame them. */
-#ifdef LINK_FAST
 static unsigned chunk_frame(unsigned c) {
     unsigned at = c * LINK_RUN_MAX, n = chunk_len(c);
     k.run[0] = k.gen;
@@ -641,16 +588,6 @@ static unsigned chunk_frame(unsigned c) {
         k.run[3 + i] = BLK(at + i);
     return encode_typed(WIRE, LINK_T_RUN, k.run, 3 + n, 0, 0);
 }
-#else
-static unsigned run_frame(unsigned at, unsigned len) {
-    k.run[0] = k.gen;
-    k.run[1] = at >> 8;
-    k.run[2] = at;
-    for (unsigned i = 0; i < len; i++)
-        SHADOW[at + i] = k.run[3 + i] = BLK(at + i);
-    return encode_typed(WIRE, LINK_T_RUN, k.run, 3 + len, 0, 0);
-}
-#endif
 
 static unsigned commit_frame(void) {
     uint8_t g = k.gen++;
@@ -659,7 +596,6 @@ static unsigned commit_frame(void) {
     return encode_typed(WIRE, LINK_T_COMMIT, &g, 1, 0, 0);
 }
 
-#ifdef LINK_FAST
 static unsigned display(void) {
     for (unsigned i = 0; i < CHUNKS_PER_TICK && k.cursor < CHUNKS; i++) {
         unsigned c = k.cursor++;
@@ -686,50 +622,13 @@ static unsigned display(void) {
     }
     return 0;
 }
-#else
-static unsigned display(void) {
-    unsigned end = k.cursor + SCAN_PER_TICK;
-    if (end > LINK_BLOCK)
-        end = LINK_BLOCK;
-    for (unsigned i = k.cursor; i < end; i++) {
-        if (BLK(i) == SHADOW[i])
-            continue;
-        /* Run from i: extend over gaps of < 4 equal bytes, up to LINK_RUN_MAX. */
-        unsigned last = i, j = i + 1;
-        for (; j < LINK_BLOCK && j - i < LINK_RUN_MAX && j - last <= 4; j++)
-            if (BLK(j) != SHADOW[j])
-                last = j;
-        k.cursor = last + 1;
-        k.dirty = 1;
-        k.runs++;
-        return run_frame(i, last + 1 - i);
-    }
-    k.cursor = end;
-    if (k.cursor < LINK_BLOCK)
-        return 0;
-    k.cursor = 0; /* sweep complete */
-    if (k.dirty || k.commit_due)
-        return commit_frame();
-    if (k.passes - k.last_refresh >= REFRESH_TICKS) {
-        unsigned at = k.refresh_at, len = LINK_BLOCK - at < LINK_RUN_MAX ? LINK_BLOCK - at : LINK_RUN_MAX;
-        k.refresh_at = at + len >= LINK_BLOCK ? 0 : at + len;
-        k.last_refresh = k.passes;
-        k.refreshes++;
-        k.commit_due = 1;
-        return run_frame(at, len);
-    }
-    return 0;
-}
-#endif
 
 static unsigned stats_frame(void) {
     uint8_t s[sizeof(struct link_stats)];
     s[0] = 0;
     s[1] = k.on;
-#ifdef LINK_INPUT
     if (remote_active()) s[1] |= 2;      /* bit1: remote control granted */
     rin.stats_due = 0;
-#endif
     put32(s + 2, k.ax_lost);
     put32(s + 6, k.ax_sent);
     put32(s + 10, k.runs);
@@ -744,54 +643,36 @@ static unsigned next_frame(void) {
     unsigned n = take_ax();
     if (n)
         return n;
-#ifdef LINK_DUPLEX
     if (peer.receipt) {
         uint8_t kind = LINK_RECEIPT;
         peer.receipt = 0;
         return encode_typed(WIRE, LINK_T_HELLO, &kind, 1, peer.seq, 4);
     }
-#ifdef LINK_INPUT
     {
         unsigned n = input_result_frame();
         if (n) return n;
     }
-#endif
-#ifdef LINK_MSG
     {
         unsigned n = result_frame();
         if (n) return n;
     }
     /* Quiet stays quiet unless the radio itself authorized phone messaging. */
     int msg_poll = msg_authorized() && k.passes - peer.last >= STATS_TICKS;
-#else
-    int msg_poll = 0;
-#endif
-#ifdef LINK_INPUT
     if (remote_active() && !input.n && k.passes - peer.last >= remote_poll()) msg_poll = 1;
-#endif
-#ifdef LINK_COMPANION
     if (comp.watched && k.passes - peer.last >= WATCH_POLL) msg_poll = 1; /* page open */
-#endif
     unsigned mode = link_mode;
     if (mode == PROBE || msg_poll || (mode == MIRROR && k.passes - peer.last >= STATS_TICKS)) {
         if (mode == PROBE) link_mode = QUIET;
         uint8_t kind = LINK_POLL, type = LINK_T_HELLO;
-#ifdef LINK_COMPANION
         type = (uint8_t)comp_poll_type();
         if (type == LINK_T_INFO) kind = LINK_INFO_REQUEST;
-#endif
         peer.last = k.passes;
         put32(peer.seq, k.passes);
         peer.pending = 1;
         return encode_typed(WIRE, type, &kind, 1, peer.seq, 4);
     }
-#ifdef LINK_INPUT
     if (rin.stats_due) return stats_frame();
     if (mode != MIRROR && !remote_active()) return 0; /* remote control needs the live screen */
-#else
-    if (mode != MIRROR) return 0;
-#endif
-#endif
     if (k.passes - k.last_stats >= STATS_TICKS)
         return stats_frame();
     return display();
@@ -799,13 +680,9 @@ static unsigned next_frame(void) {
 
 static void sci_off(void) {
     SCR = 0;
-#ifdef LINK_FAST
     dtc_stop();
-#endif
-#ifdef LINK_DUPLEX
     R(0x8c060) &= ~0x20u;
     input.active = peer.pending = 0;
-#endif
     BRR = k.saved;
     MSTP |= STOP;
     k.on = 0;
@@ -818,15 +695,9 @@ static void sci_off(void) {
 static int sci_on(void) {
     if (!(MSTP & STOP) || (R(0x8c000) & 0x30))
         return 0; /* someone else owns SCI4 or its pins */
-#ifdef LINK_FAST
     txi_off();
     if ((R(DTC_ST) & 1) && L(DTC_VBR) == VEC_BASE) R(DTC_ST) = 0;
-#endif
-#ifdef LINK_DUPLEX
     R(0x8c060) &= ~0x20u;
-#else
-    if (R(0x871e8) || (R(0x8721d) & 1)) return 0;
-#endif
     MSTP &= ~STOP;
     if (MSTP & STOP)
         return 0;
@@ -838,32 +709,22 @@ static int sci_on(void) {
     k.saved = BRR;
     BRR = LINK_BRR;
     k.on = 1;
-#ifdef LINK_FAST
     force_resend(); /* the XIAO may have restarted while the link slept */
-#endif
     return 1;
 }
 
-void TICK_BODY(void) {
+void tick(void) {
     k.passes++;
-#ifdef LINK_COMPANION
     comp_tick();             /* before input_tick: a grant takes the remote-auth path */
-#endif
-#ifdef LINK_INPUT
     input_tick();
-#endif
-#ifdef LINK_DUPLEX
     if (k.on && (MSTP & STOP)) {
         /* A restart can remove the clock while RAM still claims SCI4. */
         R(0x8c060) &= ~0x20u;
         k.n = k.on = input.active = peer.pending = 0;
         k.wire_lost++;
-#ifdef LINK_FAST
         dtc_stop();
-#endif
     }
     if (k.on && (SCR & 0x10)) receive();
-#endif
     if (!k.n) {
         unsigned n = next_frame();
         if (!n) {
@@ -887,16 +748,10 @@ void TICK_BODY(void) {
         k.wire_lost++;
         return;
     }
-#ifdef LINK_DUPLEX
     if (!(SCR & 0x20)) {
         R(0x8c060) |= 0x20;
         SCR = 0x30; /* TE + RE, no RX interrupts */
     }
-#else
-    if (!(SCR & 0x20))
-        SCR = 0x20; /* TE */
-#endif
-#ifdef LINK_FAST
     if (dtc.on && k.pos == k.n) {
         if (txrec.cra) { /* the DTC is still moving bytes */
             /* TEND with bytes left means no transfer is running: the DTC
@@ -920,7 +775,6 @@ void TICK_BODY(void) {
             return;
         }
     }
-#endif
     if (k.pos < k.n && (SSR & 128)) {
         TDR_WRITE(WIRE[k.pos++]);
         k.wait = 0;

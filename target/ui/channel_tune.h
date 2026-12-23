@@ -113,7 +113,6 @@ static inline void restore_fm(unsigned band, const struct channel_origin *origin
 
 static inline int aprs_dial_take(unsigned band)
 {
-#ifdef APRS_NATIVE_DIAL
     if (band >= 2) return 0;
 #ifdef APRS_UI_HOST_TEST
     extern int aprs_test_dial_take(unsigned);
@@ -123,10 +122,6 @@ static inline int aprs_dial_take(unsigned band)
     int delta = aprs_dial_steps[band];
     aprs_dial_steps[band] = 0;
     return delta;
-#endif
-#else
-    (void)band;
-    return 0;
 #endif
 }
 

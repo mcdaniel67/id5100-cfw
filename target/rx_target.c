@@ -242,7 +242,7 @@ static int packet_ready_kind(int check_live, int allow_message)
     /* A phone message carries no position. Only the integrated runner may start
      * one (it validated, authorized and gated it); the module API never can. */
     int message = 0;
-#ifdef LINK_MSG
+#ifdef COMPANION
     message = allow_message && p->manual_policy == APRS_SLOT_MESSAGE && !p->manual;
 #else
     (void)allow_message;

@@ -9,7 +9,7 @@ struct link_rx {
     uint8_t mirror[LINK_BLOCK];    /* runs land here */
     uint8_t published[LINK_BLOCK]; /* snapshot taken at the last commit */
     uint8_t covered[(LINK_BLOCK + 7) / 8];
-    uint32_t commits, runs, bad, untyped;
+    uint32_t commits, runs, bad;
     uint8_t gen, complete; /* complete: every byte was written since boot */
     struct link_stats stats;
     uint32_t stats_seen;
@@ -37,12 +37,6 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
                                const uint8_t **ax, unsigned *ax_len) {
     if (!len)
         return LINK_EV_NONE;
-    if (body[0] >= LINK_TYPED_MAX) { /* original kissrx stream: bare AX.25 */
-        r->untyped++;
-        *ax = body;
-        *ax_len = len;
-        return LINK_EV_AX25;
-    }
     switch (body[0]) {
     case LINK_T_AX25:
         if (len < 17)

@@ -14,7 +14,7 @@ idle indicators and computes the accelerated delta. At `FFF3B6E5`
 it loads the step count into R1 and calls `FFF3D2F0`. The band is R4,
 the earlier count is R9, and R2–R3 carry the other stock arguments.
 
-`--aprs-native-dial` replaces the final five bytes at `FFF3B6E5`
+The integrated build replaces the final five bytes at `FFF3B6E5`
 with BSR.A and a NOP. The hook checks platform magic, valid band,
 APRS dial owner, Home, screen depth, modal state and dual watch.
 The fallback restores the displaced R1 load and jumps to `FFF3D2F0`.
@@ -76,8 +76,8 @@ other side holds the selector. No selector override is written.
 
 ## Optional channel bank
 
-Use `--aprs-native-dial --aprs-head-panel` on the integrated MAIN builder.
-Omit `--aprs-bank` for the three built-in channels. To supply custom channels,
+Omit `--aprs-bank` on the integrated MAIN builder for
+the three built-in channels. To supply custom channels,
 add `--aprs-bank /private/path/channels.csv` to that build. This reads a
 normalized UTF-8 CSV at build time. It never reads or writes the live
 codeplug. An export with different columns needs conversion first.

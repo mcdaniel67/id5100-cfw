@@ -282,7 +282,7 @@ class NativeAprsDial(unittest.TestCase):
                          "integrated_page", "aprs_ui_action", "aprs_menu_page")
             definitions = [f"-Wl,--defsym,_{name}=0xfffcde00" for name in functions]
             subprocess.run([str(gcc), "-mbig-endian-data", "-mcpu=rx610", "-nostdlib",
-                            "-DAPRS_NATIVE_DIAL", "-Wl,-Ttext=0xfffcdd00,-e,_aprs_dial_entry",
+                            "-Wl,-Ttext=0xfffcdd00,-e,_aprs_dial_entry",
                             "-Wl,--defsym,_aprs_dial_owner=0x1ed00", *definitions,
                             str(REPO / "target/service/entry.S"), "-o", str(elf)],
                            check=True, capture_output=True)

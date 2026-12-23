@@ -1,11 +1,9 @@
-/* Host test: phone APRS messaging across the XIAO and the link2 module.
+/* Host test: phone APRS messaging across the XIAO and the link module.
  *   phone KISS writes (fragmented, disconnected) -> phone_msg.h outbox -> offer on a
- *   real link2 poll -> paced bytes into the module's SCI4 receiver -> mailbox,
+ *   real poll -> paced bytes into the module's SCI4 receiver -> mailbox,
  *   checked with the resident's own CRC and validation -> resident verdicts ->
  *   RESULT frames -> outbox.
- * The resident runner itself is covered by target/service/test_msgtx.c.
- *   cc -std=c11 -fsanitize=address,undefined -DLINK_DUPLEX -DLINK_MSG test_msg.c \
- *      ../../target/aprs_message.c ../../target/aprs_packet.c */
+ * The resident runner itself is covered by target/service/test_msgtx.c. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -42,6 +40,7 @@ void host_tx(uint8_t b) {
     }
 }
 #include "../../target/modules/link0/link0.c"
+#include "host_dtc.h"
 
 #define BOXP ((struct link_msg_box *)&registers[LINK_MSG_BOX_ADDR])
 #define MST ((struct link_msg_state *)&registers[LINK_MSG_STATE_ADDR])

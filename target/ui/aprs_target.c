@@ -14,10 +14,7 @@
 #include "aprs_view.h"
 #include "aprs_adl_build.h"
 #include <stddef.h>
-#ifdef MODCHIP_MENU
-#ifndef APRS_HEAD_PANEL
-#error "MODCHIP_MENU draws its page with the APRS head panel"
-#endif
+#ifdef COMPANION
 #include "modchip.h"
 #include "menu_slots.h"
 #include "../link_companion.h"
@@ -87,7 +84,6 @@ static int head_at_least(unsigned minor_min)
 static int head_has_menu_label(void) { return head_at_least(27u); }
 static int head_has_adl(void) { return head_at_least(26u); }
 
-#ifdef APRS_HEAD_PANEL
 static const uint8_t aprs_panel_kinds[] = {
     [EDITOR_STATUS] = PANEL_LIST, [EDITOR_ACTIONS] = PANEL_LIST,
     [EDITOR_SETTINGS] = PANEL_LIST, [EDITOR_VALUE] = PANEL_EDITOR,
@@ -114,7 +110,6 @@ static unsigned displayed_panel_action(void)
     for (unsigned i = 0; i < sizeof header; ++i) header[i] = rd8(0xd1cu + i);
     return ui_panel_action(header);
 }
-#endif
 /* Home APRS side (notes/APRS-UI.md#aprs-side). Private, rebuilt each boot. */
 #define ADL_RAM (0xc94u + ADL_OFFSET)
 #ifdef APRS_UI_HOST_TEST
@@ -340,7 +335,6 @@ static void exit_channel(unsigned move)
     tune.prompt=0;
     tune.restoring=1;
 }
-#ifdef APRS_NATIVE_DIAL
 static void toggle_channel(unsigned band, uint32_t now)
 {
     if (!tune.active) begin_channel(band,0,now);
@@ -354,7 +348,6 @@ static void toggle_channel(unsigned band, uint32_t now)
         }
     }
 }
-#endif
 static void select_channel(unsigned channel, uint32_t now)
 {
     if (channel>=APRS_CHANNELS || !tune.active || tune.restoring) {
@@ -566,7 +559,7 @@ static void radio_key(unsigned touch)
     }
 }
 
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
 /* MENU > Modchip (modchip.h, notes/LINK.md "Modchip menu"): its own stock
  * screen (36, a copy of Version's record) and the link module's companion
  * block. Front-panel keys here are the only writers of a grant request. */
@@ -604,13 +597,11 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     unsigned i;
     uint32_t age, left;
     for (i = 0; i < sizeof *v; ++i) ((uint8_t *)v)[i] = 0;
-#ifdef LINK_MSG
     v->messaging = 1;
     if (rd32(LINK_MSG_STATE_ADDR) == LINK_MSG_STATE_MAGIC && rd8(MSG_AT(authorized))) {
         uint32_t until = rd32(MSG_AT(auth_until_ms));
         if ((int32_t)(until - now) > 0) v->msg_s = (until - now + 999u) / 1000u;
     }
-#endif
     if (!comp_live(now)) return;                 /* MODCHIP_NO_MODULE */
     i = rd8(COMP_AT(link));
     v->link = i == LINK_COMP_ACTIVE ? MODCHIP_ACTIVE : MODCHIP_QUIET;
@@ -693,7 +684,7 @@ uint32_t aprs_ui_action(uint32_t event)
     unsigned live_match = rd8(0x12046u) == cls && rd8(0x12047u) == code && rd8(0x12048u) == detail;
     unsigned arrow;
     init();
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     /* Our screen: arrows move, OK (touch) or QUICK switches; BACK and MENU
      * return to the top MENU. */
     if (modchip_screen() && live_match && cls == 0x1du && !detail &&
@@ -728,7 +719,6 @@ uint32_t aprs_ui_action(uint32_t event)
         return 0;
     }
     if (event == 0x21u && ctx.home_entry_allowed) {
-#ifdef APRS_NATIVE_DIAL
         if (side_home() && head_has_adl() && ctx.service_ready) {
             if (!STATE->controls.pressed && !STATE->pending_open) {
                 STATE->controls.pressed=1;
@@ -736,7 +726,6 @@ uint32_t aprs_ui_action(uint32_t event)
             }
             return action;
         }
-#endif
         out = aprs_controls_step(&STATE->controls, UI_OPEN, &ctx);
         if (out.navigation == UI_SHOW) STATE->pending_open = 1;
         return action; /* stock's blank action is already zero */
@@ -746,10 +735,8 @@ uint32_t aprs_ui_action(uint32_t event)
         const struct ram_ui_module *module = owned_module();
         if (module) {
             unsigned key = module_key(code);
-#ifdef APRS_HEAD_PANEL
             if (code == PANEL_CONFIRM_KEY && head_has_confirm() && displayed_panel_action() == PANEL_SELECT)
                 key = MODULE_UI_SELECT;
-#endif
             if (live_match && cls == 0x1du && !detail && key) {
                 if (event == 0x21u && !STATE->controls.pressed && visible_module()) {
                     STATE->controls.pressed = 1;
@@ -762,7 +749,6 @@ uint32_t aprs_ui_action(uint32_t event)
         }
     }
 #endif
-#ifdef APRS_HEAD_PANEL
     if (code == PANEL_CONFIRM_KEY && STATE->owned && !STATE->suspended && our_page() &&
         rd8(0x139d7u) == STATE->open_depth && head_has_confirm() &&
         EDITOR->page < sizeof aprs_panel_actions) {
@@ -770,7 +756,6 @@ uint32_t aprs_ui_action(uint32_t event)
         if (displayed && displayed == aprs_panel_actions[EDITOR->page])
             code = displayed == PANEL_SELECT ? 4u : 1u;
     }
-#endif
     /* The main page's buttons sit on the stock Version touch zones 1D:0A
      * (Auto, top right) and 1D:0C (Beacon, bottom right). They exist only
      * where a 1.26+ head draws them. */
@@ -1071,7 +1056,7 @@ void aprs_ui_tick(void)
     const struct aprs_control_context ctx = {0, 0, 0};
     unsigned depth = rd8(0x139d7u);
     init();
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     modchip_tick();
 #endif
     if (service_ready()) radio_tick(heard_now());
@@ -1108,14 +1093,12 @@ void aprs_ui_tick(void)
         }
     }
     menu_adopt();
-#ifdef APRS_NATIVE_DIAL
     if (STATE->pending_open>=3u) {
         unsigned band=STATE->pending_open-3u;
         STATE->pending_open=0;
         if (side_home() && home_entry() && head_has_adl() && service_ready() && focus()==band)
             toggle_channel(band,heard_now());
     }
-#endif
     if (STATE->pending_open) {
         unsigned from_side = STATE->pending_open == 2u;
         STATE->pending_open = 0;
@@ -1374,7 +1357,6 @@ static void main_rows(uint8_t *buf)
         buttons.info[1][c++] = 'n'; buttons.info[1][c++] = 't'; buttons.info[1][c] = 0;
     }
 }
-#ifdef APRS_HEAD_PANEL
 #ifdef APRS_UI_HOST_TEST
 #define BUILD ((const struct build_id *)(aprs_ui_test_ram + 0x4a0u))
 #else
@@ -1538,16 +1520,14 @@ static void about_page(uint8_t *buf)
     if (!adl_about(&about, ADL_RECORD)) return;
     if ((unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) != previous) side_dirty();
 }
-#endif
 #include "radio_pages.h"
 static void ui_page_body(uint8_t *buf);
 void aprs_ui_page(uint8_t *buf)
 {
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     if (modchip_screen()) { modchip_ui_page(buf); return; }
 #endif
     ui_page_body(buf);
-#ifdef APRS_HEAD_PANEL
     if (STATE->magic == APRS_UI_MAGIC && STATE->owned && !STATE->suspended && our_page() &&
         rd8(0x139d7u) == STATE->open_depth && ui_panel_kind(buf)) {
         unsigned previous = rd8(ADL_RAM) == ADL_MAGIC0 ? (unsigned)(rd8(ADL_RAM + 6u) | rd8(ADL_RAM + 7u) << 8) : 0x10000u;
@@ -1567,19 +1547,16 @@ void aprs_ui_page(uint8_t *buf)
         wr8(ADL_RAM, 0);  /* anything else keeps the stock painter */
         side_dirty();
     }
-#endif
 }
 static void ui_page_body(uint8_t *buf)
 {
     unsigned i;
-#ifdef APRS_HEAD_TITLE
     /* The stock builder leaves bytes 6 and 7 alone. Remove a retained tag
      * before checking whether this screen instance belongs to APRS. */
     if (buf[6] == APRS_HEAD_TITLE_TAG_LO && buf[7] == APRS_HEAD_TITLE_TAG_HI) {
         if (ui_panel_kind(buf)) buf[5] = 0;
         buf[6] = buf[7] = 0;
     }
-#endif
     menu_adopt();
     if (STATE->magic != APRS_UI_MAGIC || !STATE->owned || STATE->suspended || !our_page()) return;
 #if defined(INTEGRATED_BUILD) || defined(APRS_UI_HOST_TEST)
@@ -1594,30 +1571,21 @@ static void ui_page_body(uint8_t *buf)
 #endif
             for (i = 0; i < PAGE_COLS; ++i)
                 marker[i] = i < sizeof module_marker - 1u ? (uint8_t)module_marker[i] : ' ';
-#ifdef APRS_HEAD_PANEL
             if (head_has_confirm() && ui_panel_kind(buf) && ui_panel_kind(buf) != PANEL_DETAIL)
                 buf[5] |= PANEL_SELECT;
-#endif
             STATE->displayed_command = 0;
             return;
         }
     }
 #endif
-#ifdef APRS_HEAD_TITLE
     if (rd8(0x139d7u) == STATE->open_depth && buf[0] == 9 && buf[1] == 85 && buf[2] == 0) {
-#ifdef APRS_HEAD_PANEL
         if (EDITOR->page < sizeof aprs_panel_kinds) {
             ui_panel_mark(buf, aprs_panel_kinds[EDITOR->page]);
             if (head_has_confirm() && !aprs_settings_busy() &&
                 (EDITOR->page != EDITOR_HEARD || HEARD->count))
                 buf[5] |= aprs_panel_actions[EDITOR->page];
         }
-#else
-        buf[6] = APRS_HEAD_TITLE_TAG_LO;
-        buf[7] = APRS_HEAD_TITLE_TAG_HI;
-#endif
     }
-#endif
     if(EDITOR->page==EDITOR_ACTIONS || EDITOR->page==EDITOR_HEARD) EDITOR->page=EDITOR_STATUS; /* retired */
     if (EDITOR->page>=EDITOR_ACTIVITY) {
         radio_rows(buf);
@@ -1682,7 +1650,7 @@ static void ui_page_body(uint8_t *buf)
 #define MENU_LIST 0x11068u
 #define MENU_CELLS 0xd24u
 #define APRS_MENU_ROW 1u
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
 /* Slots (menu_slots.h): our own MENU entries, named by text MAIN writes into
  * the display block. Each opens its own screen. Head 1.28+ only. */
 static const struct { uint16_t screen; uint8_t row; char text[MENU_SLOT_BYTES]; } menu_slots[] = {
@@ -1730,12 +1698,12 @@ uint32_t aprs_menu_page(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 {
     uint32_t r;
     unsigned count, top, per, i;
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     if (!head_has_menu_slots()) menu_slots_hide(rd16(0xbf24u));
 #endif
     r = STOCK_MENU_PAGE(a, b, c, d);
     count = rd16(0xbf26u); top = rd16(0xbf20u); per = rd16(0xbf24u);
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     if (head_has_menu_slots() && per <= 8u && count <= 100u) menu_slots_label(count, top, per);
 #endif
     if (!head_has_menu_label() || per > 8u || count > 100u) return r;

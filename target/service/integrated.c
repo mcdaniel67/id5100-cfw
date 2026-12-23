@@ -1,6 +1,6 @@
 /* Permanent receiver + timed TX, entered only after stock QUICK recovery. */
 #include "layout.h"
-#ifdef LINK_AUTOLOAD
+#ifdef COMPANION
 #include "link_start.h"
 #endif
 #include "../aprs_channel.h"
@@ -100,7 +100,7 @@ void integrated_reset(void)
     aprsrx_init();
     aprs_settings_init();
     aprs_service_init(SERVICE, &OPS, 0);
-#ifdef LINK_AUTOLOAD
+#ifdef COMPANION
     link_start((volatile uint8_t *)MOD_LO, &((volatile struct plat_pool *)PLAT_POOL)->spare[1]);
 #endif
     COOKIE = 0x53564331u;

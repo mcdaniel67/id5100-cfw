@@ -40,27 +40,12 @@ class DuplexLoader(unittest.TestCase):
         syms = getattr(self, "syms", {})
         with patch.object(link, "symbol",
                           side_effect=lambda e, n: syms.get(n, self.tick if n == "_tick" else
-                                                         (None if n in ("_rin", "_app_panel") else 0x1d100))), \
+                                                         (None if n == "_rin" else 0x1d100))), \
                 patch.object(link.dbg, "peek", side_effect=lambda p, a, n: self.ram[a]), \
                 patch.object(link.dbg, "write_pool", side_effect=self.write), \
                 patch.object(link.time, "sleep"):
             link.idle_checks(self.port, image=self.image)
             link.unload(self.port, self.image)
-
-    def test_launcher_requires_flash(self):
-        with self.assertRaisesRegex(SystemExit, "matching MAIN"):
-            link.dbg.require_standalone_module(bytes(16) + b"LROM" + bytes(32))
-
-    def test_app_unload_waits_for_display_exit(self):
-        self.syms = {"_app_panel": 0x1d900}
-        for state in (0, 1):
-            self.ram[0x1d900 + 26] = bytes([state])
-            with self.assertRaisesRegex(SystemExit, "App display session"):
-                self.run_unload()
-            self.assertFalse(self.writes)
-        self.ram[0x1d900 + 26] = bytes([2])
-        self.run_unload()
-        self.assertIn(link.dbg.MOD_PTR, self.writes)
 
     def test_unload_order(self):
         self.run_unload()

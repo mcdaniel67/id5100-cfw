@@ -1,9 +1,11 @@
 # MAIN to XIAO link
 
 The XIAO ESP32-C5 on the MAIN debug pads ([wiring](HARDWARE.md#xiao-esp32-c5-wired-test))
-receives a framed stream on SCI4. Version 0 runs from the `link0` RAM module and
-is outbound only. The link1 RAM build adds a narrow return channel.
-The proposed resident transport is separate. See [ROADMAP](ROADMAP.md) E.6.
+exchanges framed messages with MAIN on SCI4. There is one module, `link4`
+(`target/modules/link0/link0.c`), embedded by `--companion`. It grew through
+link0 (outbound), link1 (replies), link2 (messages) and link3 (remote input);
+those sections below keep the design and bench evidence, but the variants are
+no longer built. A resident transport is a separate proposal: [ROADMAP](ROADMAP.md) E.6.
 
 ## Framing (v0)
 
@@ -12,10 +14,7 @@ ends take that one constant from `frames.h`; lower it for long wiring. Frames ar
 (`C0` end, `DB DC`/`DB DD` escapes). Each body is followed by a CRC-16/X-25
 over the body, low byte first. Code: `hardware/xiao-kiss/main/frames.h`.
 
-The body type comes from its first byte. Below `0x10` it is typed. Anything
-else is a bare AX.25 frame from the original kissrx module. An AX.25 address
-byte is a shifted ASCII character, so it is at least `0x60`. A receiver
-therefore accepts both streams.
+The body type is its first byte.
 
 | Type | Name | Payload |
 |---|---|---|
@@ -138,10 +137,7 @@ confirms serial traffic only. The phone can be disconnected.
 From the root, build and test in an isolated directory:
 
 ```sh
-out="$PWD/work/duplex"
-mkdir -p "$out"
-cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -DLINK_DUPLEX \
-  hardware/xiao-kiss/test_link.c -o "$out/test" && "$out/test"
+make -C hardware/xiao-kiss host-check
 ```
 
 Only link4 is a module build target now; the XIAO host tests still compile
@@ -201,16 +197,16 @@ remain unresolved. Avoid continuous debug polling during listening tests.
 
 APRSdroid addressed messages and acks reach RF through MAIN's existing
 runner. Every layer is opt-in and each layer re-checks the request. Code:
-`hardware/xiao-kiss/main/phone_msg.h`, `link0.c` built with `-DLINK_MSG`
+`hardware/xiao-kiss/main/phone_msg.h`, `link0.c`
 (`link2.bin`), `target/link_msg.h`, `target/aprs_message.c`, and
-`beacon_run.c` built with `-DLINK_MSG`.
+`beacon_run.c` built with `-DCOMPANION`.
 
 **Opt-ins.** Off at each of these layers means nothing is offered or sent.
 
 | Layer | Off by default | On |
 |---|---|---|
 | XIAO build | `PHONE_MSG_TX` 0: phone writes are counted and discarded | Offers parsed messages on MAIN polls |
-| MAIN build | Without `-DLINK_MSG`, standalone CFW has no mailbox reader and no message frames | The runner consumes the mailbox |
+| MAIN build | Without `--companion`, standalone CFW has no mailbox reader and no message frames | The runner consumes the mailbox |
 | Radio, local | Never authorized at boot or after DISARM, a fault or 30 minutes | `tools/link0.py msg-auth` queues runner command `M` over RTS05 |
 
 The phone, the XIAO and the module cannot authorize. Quiet link2 polls only
@@ -310,7 +306,7 @@ sent, failed, rejected and reasons. Only a returning ACK proves delivery.
 
 ## Boot-loaded link
 
-**`--link-autoload` embeds link4** (it embedded link2 before `4f44deb`). The image
+**`--companion` embeds link4.** The image
 may run to `0x1E448` (link4's transmit buffer); the loader clears the rest
 of the window, copies and verifies, sets PROBE and publishes the pointer.
 `embed_link.py` and `audit_integrated.py` refuse an image whose
@@ -319,7 +315,7 @@ starts off until `tools/link0.py remote-auth`; the audit also checks the
 TXI4 DTC vector. The text below describes the original link2 autoload; the
 loader contract is unchanged.
 
-The optional `--link-msg --link-autoload` profile packages the matching
+The optional `--companion` profile packages the matching
 link2 binary as flash data. The service copies it into the existing module
 window after the stock QUICK check, before the platform gate opens. The
 binary contains the module header, correctly ordered RX code and zeroed
@@ -407,8 +403,7 @@ redraw and the ~72 ms to send a whole 1,104-byte block at 153,600.
 
 ## link4 (RAM) · DTC transmit at 153,600
 
-link4 is link3 plus `-DLINK_FAST`: MAIN sends through the DTC instead of one
-byte per pass. RAM only; load it over the debug cable like link3. Host test
+MAIN sends through the DTC instead of one byte per pass. Host test
 `hardware/xiao-kiss/test_fast.c` (in `make host-check`).
 
 **Transport.** TXI4 (vector 232) activates the DTC, normal mode, byte, source
@@ -467,7 +462,7 @@ for the XIAO. Its page lists:
 - **XIAO**: the station IP, "No Wi-Fi", or when the XIAO was last heard.
 - **XIAO build**.
 
-rx7 is link4 built with `-DLINK_COMPANION`. Its companion block sits at
+The module and the page share a companion block at
 `1E7C0` (64 bytes, `target/link_companion.h`, magic `LCB1`).
 
 - Each pass the module publishes passes, grant left, peer age, link state

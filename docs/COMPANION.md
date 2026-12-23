@@ -17,8 +17,8 @@ in the [roadmap](../notes/ROADMAP.md#1-companion-modchip).
 
 | Profile | Built with | Needs | Gives you |
 |---|---|---|---|
-| **Companion** | `--link-msg --link-autoload --modchip-menu` | XIAO; PC renderer with your head image for the mirror and taps | Received APRS and opt-in phone messaging, MENU > Modchip, and a screen mirror with web touch/HOME/DR/MENU/QUICK at 153,600 while granted |
-| **Standalone** | none of those flags | Nothing | APRS on the radio. SCI4 untouched. Use it when no XIAO is wired. |
+| **Companion** | `--companion` | XIAO; PC renderer with your head image for the mirror and taps | Received APRS and opt-in phone messaging, MENU > Modchip, and a screen mirror with web touch/HOME/DR/MENU/QUICK at 153,600 while granted |
+| **Standalone** | no flag | Nothing | APRS on the radio. SCI4 untouched. Use it when no XIAO is wired. |
 
 Remote input is off at boot. Only a debug-cable `remote-auth` or the grant on
 MENU > Modchip turns it on; the embedder and the audit refuse an image that
@@ -76,8 +76,7 @@ in MENU > APRS before arming or transmitting.
 
 ```sh
 python3 tools/target/build_integrated.py \
-  --persistent-settings --aprs-head-panel --aprs-native-dial \
-  --link-msg --link-autoload --modchip-menu --manifest work/companion/main.toml
+  --companion --manifest work/companion/main.toml
 ```
 
 `--reuse-generated` adds optional private memory-name and regional lists. MENU >
@@ -123,7 +122,7 @@ upload them.
 
 ## 3. The link module
 
-`--link-autoload` builds link4 and embeds it; nothing needs loading. For link
+`--companion` builds link4 and embeds it; nothing needs loading. For link
 development, build it on its own and load it into RAM over the debug cable:
 
 ```sh

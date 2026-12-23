@@ -22,7 +22,7 @@ INDEX_RECORD0 = 0xFFFA8B6C          # {count, pad[3], list ptr BE, flags}
 PAGE_SLOT_MENU = 0xFFFA4FD0         # screen 1: {handler BE, class, ...}
 MENU_LIST = 0xFFFFAF00
 MENU_ITEM = bytes([1, 0x00, 0x56])
-# MENU > Modchip (--modchip-menu, notes/MENU-NATIVE.md "Slots"): one more item
+# MENU > Modchip (--companion, notes/MENU-NATIVE.md "Slots"): one more item
 # for free stock screen 36, whose empty page record (handler 0, class 1D)
 # becomes a copy of Version's: the gated platform page_entry.
 MODCHIP_SCREEN = 0x24
@@ -82,10 +82,10 @@ def main():
     ap.add_argument("--trigger", default=cfw_build.FAMILY,
                     help="updater version of this MAIN family; builds are told apart by the build record")
     ap.add_argument("--final", action="store_true", help="name the release without ' test' (needs a clean tree)")
-    ap.add_argument("--persistent-settings", action="store_true", help="stage 2: opt-in private data-flash backend; qualify UI-only stage first")
-    ap.add_argument("--aprs-head-title", action="store_true", help="mark APRS pages for the optional head title patch")
-    ap.add_argument("--aprs-head-panel", action="store_true", help="mark APRS pages with the shared head layout")
-    ap.add_argument("--aprs-native-dial", action="store_true", help="route home dial steps to the owning APRS side")
+    ap.add_argument("--companion", action="store_true",
+                    help="XIAO link module (starts quiet, remote input off until granted), phone messaging "
+                         "and MENU > Modchip, whose label needs head 1.28; without it, a standalone build "
+                         "leaves SCI4 alone")
     ap.add_argument("--manifest", type=Path, default=ROOT / "patches/platform-integrated.toml")
     ap.add_argument("--repeater-csv", type=Path, help="private Icom-format PNW repeater directory")
     ap.add_argument("--memory-file", type=Path, help="owner RT Systems ID-5100 receive labels")
@@ -93,18 +93,7 @@ def main():
     ap.add_argument("--reuse-generated", action="store_true",
                     help="link the memory-label and PNW includes already in work/integrated-build "
                          "(as 1.83 reused 1.82's) instead of regenerating them from private files")
-    ap.add_argument("--link-msg", action="store_true",
-                    help="phone APRS messaging via the XIAO link (notes/LINK.md); off = standalone CFW")
-    ap.add_argument("--modchip-menu", action="store_true",
-                    help="MENU > Modchip: its own top-MENU page for the link (requires --link-msg, "
-                         "--aprs-head-panel and head 1.28 for its label)")
-    ap.add_argument("--link-autoload", action="store_true",
-                    help="embed link4 and start it quiet after QUICK; remote input off until granted (requires --link-msg)")
     a = ap.parse_args()
-    if a.link_autoload and not a.link_msg:
-        ap.error("--link-autoload requires --link-msg")
-    if a.modchip_menu and not (a.link_msg and a.aprs_head_panel):
-        ap.error("--modchip-menu requires --link-msg and --aprs-head-panel")
     if len(a.trigger.encode("ascii")) != 8:
         ap.error("trigger must be eight ASCII bytes")
     release, commit = cfw_build.from_git(a.final)
@@ -116,12 +105,8 @@ def main():
             ap.error("--reuse-generated needs work/integrated-build/{memory_names,pnw_records}.inc "
                      "and excludes --memory-file/--repeater-csv")
         defines.extend(["-DAPRS_MEMORY_NAMES", "-DAPRS_PNW_DIRECTORY", "-I../../work/integrated-build"])
-    if a.link_msg:
-        defines.append("-DLINK_MSG")
-    if a.link_autoload:
-        defines.append("-DLINK_AUTOLOAD")
-    if a.modchip_menu:
-        defines.append("-DMODCHIP_MENU")
+    if a.companion:
+        defines.append("-DCOMPANION")
     if a.aprs_bank:
         from aprs_bank import generate as generate_bank
         if generate_bank(a.aprs_bank, ROOT / "work/integrated-build/aprs_bank.inc"):
@@ -138,14 +123,6 @@ def main():
         folder.mkdir(parents=True, exist_ok=True)
         generate(a.repeater_csv, folder / "pnw_records.inc")
         defines.extend(["-DAPRS_PNW_DIRECTORY", "-I../../work/integrated-build"])
-    if a.persistent_settings:
-        defines.append("-DAPRS_STORAGE_ENABLE")
-    if a.aprs_head_title or a.aprs_head_panel:
-        defines.append("-DAPRS_HEAD_TITLE")
-    if a.aprs_head_panel:
-        defines.append("-DAPRS_HEAD_PANEL")
-    if a.aprs_native_dial:
-        defines.append("-DAPRS_NATIVE_DIAL")
     run("make", "-B", "-C", "target/service", "-f", "firmware.mk", "EXTRA_CPPFLAGS=" + " ".join(defines),
         f"CFW_RELEASE={release}", f"CFW_COMMIT={commit}", "all")
     run("make", "-B", "-C", "target/platform", "BUILD=../../work/platform-integrated",
@@ -177,7 +154,7 @@ reason = "permanent RX, timed measured-fix TX, status and private RAM initialize
 ''')
         stock = (ROOT / "work/images/M_app.bin").read_bytes()
         page_entry = None
-        if a.modchip_menu:
+        if a.companion:
             plat = {p[2]: int(p[0], 16) for line in
                     (ROOT / "work/platform-integrated/platform.syms").read_text().splitlines()
                     if len(p := line.split()) == 3}
@@ -191,13 +168,12 @@ replace = "{value.hex(' ')}"
 role = "{role}"
 reason = "{reason}"
 ''')
-        if a.aprs_native_dial:
-            address, expected, value = hook(stock, "APRS dial", DIAL_SITE, DIAL_STOCK,
-                                            syms["_aprs_dial_entry"])
-            out.write(f'\n[[patch]]\nimage = "M_app"\nat = "0x{address:08x}"\n'
-                      f'expect = "{expected.hex(" ")}"\nreplace = "{value.hex(" ")}"\n'
-                      'role = "code-hook"\ndisplaced_in_payload = false\n'
-                      'reason = "stock dial tune call uses a gated APRS hook with stock argument replay"\n')
+        address, expected, value = hook(stock, "APRS dial", DIAL_SITE, DIAL_STOCK,
+                                        syms["_aprs_dial_entry"])
+        out.write(f'\n[[patch]]\nimage = "M_app"\nat = "0x{address:08x}"\n'
+                  f'expect = "{expected.hex(" ")}"\nreplace = "{value.hex(" ")}"\n'
+                  'role = "code-hook"\ndisplaced_in_payload = false\n'
+                  'reason = "stock dial tune call uses a gated APRS hook with stock argument replay"\n')
         for address, expected, value, reason in (
             (0xfff001e8, 0xfff2451b, 0xfffcdd00, "TPU3 refill through existing platform gate"),
             (0xfff00070, 0xfff64467, syms["_aprs_clock_irq"], "CMT0 100 Hz service clock; resident wrapper unchanged"),

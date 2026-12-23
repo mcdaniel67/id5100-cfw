@@ -17,7 +17,7 @@
  *                     the size). It runs only with no RAM module loaded, and
  *                     the resident reads this box only while a module is.
  *   0x1E800           RX state (not module memory)
- * Written by the module, consumed by the resident (INTEGRATED_BUILD + LINK_MSG). */
+ * Written by the module, consumed by the resident (INTEGRATED_BUILD + COMPANION). */
 #define LINK_MSG_BOX_ADDR 0x0001e700u
 #define LINK_MSG_BOX_MAGIC 0x4c4d4231u  /* "LMB1", written last by the module */
 #define LINK_MSG_SHADOW_END 0x0001e444u

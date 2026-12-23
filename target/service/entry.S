@@ -31,7 +31,6 @@ _integrated_menu_gate:
 1:
     bra.a _aprs_menu_page
 
-#ifdef APRS_NATIVE_DIAL
 /* FFF3B6E5 replaces movu.b r7,r1 and the call to FFF3D2F0. At the
  * call site r4 is the band and r9 is the previous raw dial counter.
  * The stock routine has already consumed the current counter.
@@ -88,4 +87,3 @@ _aprs_dial_entry_end:
 .section .bss.aprs_dial_steps, "aw", @nobits
 _aprs_dial_steps:
     .space 2
-#endif

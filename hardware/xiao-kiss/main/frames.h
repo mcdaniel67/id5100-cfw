@@ -9,10 +9,8 @@
 #define LINK_BRR (49152000u / 32u / LINK_BAUD - 1u)
 
 /* SCI4 link v0 (notes/LINK.md). Each SLIP frame carries a body and a fresh
- * CRC-16/X-25 over the body, low byte first. A body whose first byte is below
- * 0x10 is typed: [type][payload]. Anything else is a bare AX.25 frame (an
- * AX.25 address byte is an ASCII character shifted left, so it is >= 0x60);
- * that keeps the original kissrx stream valid. Only the phone-facing
+ * CRC-16/X-25 over the body, low byte first, as
+ * [type][payload]. Only the phone-facing
  * interface carries KISS (port zero, no FCS). */
 enum { MAX_AX = 328, END = 0xc0, ESC = 0xdb, MAX_WIRE = 2 * (MAX_AX + 3) + 2 };
 enum {
@@ -22,7 +20,7 @@ enum {
     LINK_T_STATS = 0x04,  /* struct link_stats, big-endian */
     LINK_T_HELLO = 0x09, /* kind, sequence u32 BE, optional BLE subscription */
     LINK_POLL = 1, LINK_REPLY = 2, LINK_RECEIPT = 3,
-    /* Phone messaging (LINK_MSG builds, notes/LINK.md "Phone messaging"):
+    /* Phone messaging (notes/LINK.md "Phone messaging"):
      * OFFER X->M: kind, poll seq u32, req_id u16 BE, then struct link_msg_req
      *   fields in order (kind, ssid, call[6], addressee[9], msgid_len, msgid[5],
      *   text_len, text[text_len]) - LINK_MSG_OFFER_FIXED + text_len bytes.
@@ -30,7 +28,7 @@ enum {
     LINK_T_MSG = 0x0A,
     LINK_MSG_OFFER = 1, LINK_MSG_RESULT = 2,
     LINK_MSG_OFFER_FIXED = 32, LINK_MSG_RESULT_LEN = 6,
-    /* Remote head input (LINK_INPUT builds, notes/LINK.md "Remote head input"):
+    /* Remote head input (notes/LINK.md "Remote head input"):
      * OFFER X->M: kind, poll seq u32, id u16 BE, class, code, hold ms u16 BE (12 B).
      * RESULT M->X: kind, id u16 BE, result (5 B). The two event bytes are what the
      * real head writes at MAIN 0x12046 (decoded by the head firmware itself). */
@@ -47,7 +45,6 @@ enum {
     LINK_T_INFO = 0x0D,
     LINK_INFO_REQUEST = 1, LINK_INFO_REPLY = 2,
     LINK_INFO_REQUEST_LEN = 6, LINK_INFO_REPLY_LEN = 18,
-    LINK_TYPED_MAX = 0x10,
     LINK_RUN_MAX = 48,
     LINK_BLOCK = 0x444, /* MAIN display block mirrored at RAM 0xC94 */
 };

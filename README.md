@@ -20,11 +20,11 @@ without running it. No Icom firmware or updater is included.
 
 | Profile | Hardware | What you get |
 |---|---|---|
-| **Companion (modchip)**, the primary path | A XIAO ESP32-C5 wired to MAIN's SCI4 (three wires) | Everything in standalone, plus received APRS to APRSdroid over BLE KISS, a Wi-Fi map and heard list, a browser mirror of the head with taps and keys during a timed grant, opt-in phone messaging and a MENU > Modchip page. The link loads itself at boot and steps up to 153,600 baud for remote control. |
+| **Companion (modchip)**, the primary path | A XIAO ESP32-C5 wired to MAIN's SCI4 (three wires) | Everything in standalone, plus received APRS to APRSdroid over BLE KISS, a Wi-Fi map and heard list, a browser mirror of the head with taps and keys during a timed grant, opt-in phone messaging and a MENU > Modchip page. The link loads itself at boot and stays quiet until something needs it. |
 | **Standalone** | None | The radio's own APRS. SCI4 untouched. |
 
 Both come from one tree; the companion profile is a build flag
-(`--link-msg --link-autoload --modchip-menu`, see [Build](docs/BUILD.md)).
+(`--companion`, see [Build](docs/BUILD.md)).
 XIAO power is the open hardware limit: with the XIAO powered, radio state
 survived a DC pull and latched an RX fault, and that path is not yet
 understood ([details](docs/COMPANION.md#power-the-alpha-limit)).

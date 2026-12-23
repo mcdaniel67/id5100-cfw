@@ -1,8 +1,8 @@
-/* Phone APRS messaging through the integrated runner (LINK_MSG), with the
+/* Phone APRS messaging through the integrated runner (COMPANION), with the
  * existing mocked RF: stock key/route predicates are host memory and the real
  * TGI3A packet ISR modulates the staged frame. No hardware is touched. */
 #define INTEGRATED_BUILD
-#define LINK_MSG
+#define COMPANION
 void aprs_run_step(void);
 #define main legacy_fixture_tests
 #include "test_beacon.c"

@@ -33,7 +33,7 @@
 #include "aprs_motion.h"
 #include "aprs_channel.h"
 #include "settings/runtime.h"
-#ifdef LINK_MSG
+#ifdef COMPANION
 #include "aprs_message.h"
 #include "link_msg.h"
 #endif
@@ -148,7 +148,7 @@ static void call(uint32_t fn) { ((void (*)(void))fn)(); }
 #ifndef BEACON_RUN_STATE_ADDR
 #define BEACON_RUN_STATE_ADDR APRS_STATE_ADDRESS
 #endif
-#ifdef LINK_MSG
+#ifdef COMPANION
 #ifdef BEACON_HOST_TEST
 #define MSG_RAM(a) (beacon_test_ram + (a))
 #else
@@ -360,7 +360,7 @@ static int pending_ready(uint32_t now)
     r->reserved = WAIT_RESOURCE;
     return 1;
 }
-#ifdef LINK_MSG
+#ifdef COMPANION
 /* Phone APRS messaging (target/link_msg.h, notes/LINK.md "Phone messaging").
  * The mailbox is module memory: read it only while a RAM module owns the
  * window. update-entry and other utilities run with no module loaded. */
@@ -544,7 +544,7 @@ static void run_fault(uint8_t fault)
     r->phase = BEACON_PHASE_FAULT;
     r->fault = fault;
     r->armed = 0;
-#ifdef LINK_MSG
+#ifdef COMPANION
     msg_finish(LINK_BOX_FAILED, LINK_MSG_CANCELLED);
     MSG_STATE->authorized = 0;   /* a fault ends phone messaging until 'M' again */
 #endif
@@ -562,7 +562,7 @@ static void interrupt_beacon(uint32_t now, int voice)
     r->flags &= (uint16_t)~(BEACON_PENDING | BEACON_CLEAR | BEACON_READY);
     r->flags |= BEACON_INTERRUPTED;
     r->reserved = voice ? WAIT_VOICE : WAIT_GPS;
-#ifdef LINK_MSG
+#ifdef COMPANION
     msg_finish(LINK_BOX_FAILED, LINK_MSG_INTERRUPTED);
 #endif
     r->started = now;
@@ -580,7 +580,7 @@ static void key_watch(uint32_t pass)
     if ((cmd == 'A' || cmd == 'D') && r->phase == BEACON_PHASE_FAULT && tx_path_idle())
         clear_fault(pass);
     if (cmd == 'D') retry_armed = 0;
-#ifdef LINK_MSG
+#ifdef COMPANION
     /* 'M' is local authorization for phone messaging: written over the debug
      * cable (tools/link0.py msg-auth) or by the radio's own MENU > Modchip
      * page, never by the link module or the phone. It lasts LINK_MSG_AUTH_MS;
@@ -643,7 +643,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
         r->reserved = 0;
         run_now = retry_since = retry_window = 0; retry_armed = retry_count = 0;
         request_owner = APRS_NONE;
-#ifdef LINK_MSG
+#ifdef COMPANION
         aprs_message_gate_reset(MSG_STATE, now_ms);   /* restart: unauthorized, nothing in flight */
 #endif
         r->rev = RUN_REV;
@@ -675,7 +675,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
     pass = now_ms;
     run_now = pass;
     key_watch(pass);
-#ifdef LINK_MSG
+#ifdef COMPANION
     msg_poll(pass);
 #endif
     if (r->phase == BEACON_PHASE_FAULT) fault_retry(pass);
@@ -710,7 +710,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
         if (tx_permitted != SERVICE_TX_ALLOWED) return;
         /* Fresh snapshot and all gates are checked again after RX acknowledges stop. */
         if (!publish_next()) {
-#ifdef LINK_MSG
+#ifdef COMPANION
             /* A message has no GPS dependency. Failed revalidation is final
              * for this request, otherwise it monopolizes the pending slot. */
             if (r->flags & BEACON_MESSAGE) {
@@ -782,7 +782,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
             r->started = pass;
             r->phase = BEACON_PHASE_RELEASE;
             if (r->frames < 0xffffu) ++r->frames;
-#ifdef LINK_MSG
+#ifdef COMPANION
             msg_finish(LINK_BOX_SENT, LINK_MSG_OK);
 #endif
             return;

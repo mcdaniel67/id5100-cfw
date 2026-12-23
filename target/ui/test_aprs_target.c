@@ -961,7 +961,7 @@ static void test_head_versions(void)
     memcpy(ram + 0x12038, "030000", 6);          /* wrong major */
     assert(!head_has_confirm() && !head_has_adl() && !head_has_menu_label());
 }
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
 /* MENU > Modchip: slot labels in the top MENU, its own screen, and the
  * companion block (grant/revoke requests) plus 'M'/'m' for messaging. */
 static void test_modchip(void)
@@ -1291,7 +1291,7 @@ int main(void)
     test_menu();
     puts("APRS target UI: deferred stock navigation, displayed explicit commands, key consumption, "
          "repeats, stock-overlay suspension/resume at exact depth and leave guards passed");
-#ifdef MODCHIP_MENU
+#ifdef COMPANION
     test_modchip();
     printf("modchip glue passed\n");
 #endif

@@ -65,13 +65,9 @@ reply or mismatched baud is not proof the radio needs another flash.
 
 ## Live APRS development
 
-The existing page and tick callbacks run after the built-in service. Build
-`make -C target/modules build/aprs-home-live.bin` and use `tools/dbg.py load`
-to overlay the home badge. The loader disables the previous hook, uploads
-and verifies the bytes, then enables the new hook. `dbg.py unload` disables
-it immediately. On 1.52, a 472-byte module ran at 1D000 and changed the F3
-label to APRSA with the existing AUTO state. The module reads settings and
-runner state and writes only the existing label and its own counter.
+The existing page and tick callbacks run after the built-in service. `tools/dbg.py load`
+disables the previous hook, uploads and verifies the bytes, then enables the
+new hook. `dbg.py unload` disables it immediately.
 
 Use the same callbacks for passive diagnostics. The 1.55 RMU1 ABI adds
 dashboard, list, detail and editor experiments. Load, unload and edit modules

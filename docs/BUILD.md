@@ -67,7 +67,6 @@ make -C target/service check
 python3 -m unittest discover -s tests
 python3 -m unittest discover -s tools -p test_wirecodec.py
 python3 tools/target/build_integrated.py \
-  --persistent-settings --aprs-head-panel --aprs-native-dial \
   --manifest work/build-check/main.toml
 python3 tools/target/audit_integrated.py work/patcher/platform-integrated-COMMIT.exe
 python3 tools/controller/build_aprs_head.py work/patcher/platform-integrated-COMMIT.exe \
@@ -75,7 +74,7 @@ python3 tools/controller/build_aprs_head.py work/patcher/platform-integrated-COM
   --head-trigger Y.YY-000 --panel --adl
 ```
 
-Add `--link-msg --link-autoload --modchip-menu` for the companion profile,
+Add `--companion` for the companion profile,
 which embeds link4 ([Companion setup](COMPANION.md)), and build the head with
 `--menu-slots`; omit them for standalone. Querying identity and flashing are separate,
 owner-coordinated actions. The builder forces a clean service/platform compile.

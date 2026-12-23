@@ -1,20 +1,8 @@
-/* Host test: companion compatibility for MAIN 1.85 startup peer discovery
- * (work/plan185/peer.md). Drives the real link0/link1/link2/link3 module
- * against the real XIAO-side interfaces (link_rx.h, link_reply, remote_in.h,
- * phone_msg.h) and a legacy silent peer. Covers the actual status reply,
- * the quiet fallback, byte-offset contracts, reply windows and cross-version
- * offers. Mechanics beyond compatibility stay in test_link.c / test_msg.c.
- *
- * Build all four configs from the repository root (isolated outputs):
- *   out="$PWD/work/plan185/host"; mkdir -p "$out"
- *   F="-std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined"
- *   cc $F                              hardware/xiao-kiss/test_peer.c -o "$out/peer0"
- *   cc $F -DLINK_DUPLEX                hardware/xiao-kiss/test_peer.c -o "$out/peer1"
- *   cc $F -DLINK_DUPLEX -DLINK_MSG     hardware/xiao-kiss/test_peer.c -o "$out/peer2"
- *   cc $F -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT \
- *                                      hardware/xiao-kiss/test_peer.c -o "$out/peer3"
- *   "$out/peer0" && "$out/peer1" && "$out/peer2" && "$out/peer3"
- */
+/* Host test: the link module against the real XIAO-side interfaces
+ * (link_rx.h, link_reply, remote_in.h, phone_msg.h) and against a silent
+ * peer: the status reply, going quiet, byte contracts, reply windows, offers
+ * and port state left by a power-off. Stream mechanics are in test_link.c,
+ * messaging in test_msg.c, the DTC in test_fast.c. */
 #define _DEFAULT_SOURCE
 #include <assert.h>
 #include <stdint.h>
@@ -37,9 +25,7 @@ static struct link_rx rx;
 static unsigned polls_seen, receipts_seen, ax_seen, in_results;
 static uint8_t poll_seq[4];
 static uint32_t now_ms;
-#ifdef LINK_MSG
 static struct pout out;
-#endif
 
 void host_tx(uint8_t b) {
     unsigned len = feed(&parser, b);
@@ -63,12 +49,10 @@ void host_tx(uint8_t b) {
         assert(parser.data[0] == LINK_T_INPUT && parser.data[1] == LINK_INPUT_RESULT && len == 5);
         in_results++;
         break;
-#ifdef LINK_MSG
     case LINK_EV_MSG_RESULT:
         assert(parser.data[0] == LINK_T_MSG && parser.data[1] == LINK_MSG_RESULT && len == 6);
         pout_result(&out, rx.msg_req_id, rx.msg_state, rx.msg_result, now_ms);
         break;
-#endif
     case LINK_EV_AX25:
         ax_seen++;
         break;
@@ -77,6 +61,7 @@ void host_tx(uint8_t b) {
     }
 }
 #include "../../target/modules/link0/link0.c"
+#include "host_dtc.h"
 
 #define BLOCK (registers + 0xc94)
 static void idle_sci(void) {
@@ -89,7 +74,6 @@ static void ticks(unsigned n) {
         now_ms = k.passes * 1000u / 1130u;
     }
 }
-#ifdef LINK_DUPLEX
 static void receiver(uint32_t wr) {
     words[0x1b700 / 4] = 0x41525831;
     registers[0x1b705] = 1;
@@ -133,9 +117,7 @@ static unsigned decode_body(uint8_t *body, const uint8_t *w, unsigned n) {
     }
     return len;
 }
-#endif
 
-#ifdef LINK_DUPLEX
 /* Port state a front-panel power-off left behind must not lock the link out.
  * Runs in children, so each case starts with an untouched module. */
 static void leftover(unsigned c) {
@@ -171,37 +153,13 @@ static void leftovers(void) {
         assert(waitpid(child, &status, 0) == child && !status);
     }
 }
-#endif
 
 int main(void) {
     srand(5100);
     idle_sci();
-    memset(SHADOW, 0x5a, LINK_BLOCK); /* garbage, as after a cold load */
     for (unsigned i = 0; i < LINK_BLOCK; i++)
         BLOCK[i] = (uint8_t)rand();
 
-#ifndef LINK_DUPLEX
-    /* --- link0 (v0): a legacy MAIN-side companion, outbound only ------------- */
-    ticks(40000);
-    assert(rx.complete && !memcmp(rx.published, BLOCK, LINK_BLOCK));
-    assert(rx.stats_seen && !rx.bad);
-    /* No HELLO poll ever, and the receiver is never enabled: a legacy module
-     * offers no active discovery hook and cannot hear any reply. */
-    assert(!rx.polls && !receipts_seen && !(SCR & 0x10));
-    /* The original untyped kissrx stream still decodes on the same peer. */
-    {
-        uint8_t f[MAX_AX], w[MAX_WIRE];
-        for (unsigned i = 0; i < 40; i++)
-            f[i] = (uint8_t)(0x82 + i);
-        unsigned n = encode(w, f, 40, 0);
-        for (unsigned i = 0; i < n; i++)
-            host_tx(w[i]);
-        assert(rx.untyped == 1 && ax_seen >= 1);
-    }
-    printf("peer0 (link0 v0) passed: %u commits, %u stats, no polls, RE off\n",
-           (unsigned)rx.commits, (unsigned)rx.stats_seen);
-    return 0;
-#else
     leftovers();
     /* --- A. Boot is quiet: nothing to discover passively --------------------- */
     ticks(20000);
@@ -284,45 +242,6 @@ int main(void) {
     ticks(200);
     assert(peer.accepted == 3 && receipts_seen == 3);
 
-#if !defined(LINK_MSG) && !defined(LINK_INPUT)
-    /* --- I. link1 vs newer peers: msg/input offers are invalid, harmless ----- */
-    {
-        struct rin rinstate = {0};
-        struct pout o = {0};
-        struct pout_entry *e;
-        uint8_t f[64], w[MAX_WIRE];
-        unsigned n = 0;                                 /* minimal UI frame for pout */
-        const char *dst = "APDR17", *src = "NOCALL";
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? dst[j] : ' ') << 1);
-        f[n++] = 0xe0;
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? src[j] : ' ') << 1);
-        f[n++] = 0x61 | 7 << 1 /* last address */;
-        f[n++] = 0x03; f[n++] = 0xf0;
-        memcpy(f + n, ":W7XYZ    :hi{1", 15); n += 15;
-        assert(pout_add_frame(&o, f, n, now_ms) == PMSG_OK);
-
-        link_mode = PROBE;
-        assert(wait_poll(2000));
-        e = pout_next(&o, now_ms);
-        assert(e);
-        xsend(w, pout_offer(w, poll_seq, &o, e, now_ms), OFFER_GAP, ~0u);
-        ticks(50);
-        assert(peer.invalid == 4 && peer.accepted == 3);
-
-        link_mode = PROBE;
-        assert(wait_poll(2000));
-        rin_key(&rinstate, 0x04, now_ms);
-        xsend(w, rin_offer(w, poll_seq, &rinstate, now_ms), OFFER_GAP, ~0u);
-        ticks(50);
-        assert(peer.invalid == 5 && !registers[0x12046] && !registers[0x12047]);
-
-        link_mode = PROBE;                              /* status still works after both */
-        assert(wait_poll(2000));
-        reply_now(1, ~0u);
-        ticks(200);
-        assert(peer.accepted == 4 && receipts_seen == 4);
-    }
-#endif
 
     /* --- J. Legacy silent peer in mirror mode: polls go unanswered ----------- */
     link_mode = MIRROR;
@@ -342,13 +261,6 @@ int main(void) {
     unsigned ax0 = ax_seen;
     ticks(2000);
     assert(ax_seen == ax0 + 1);                         /* APRS flows without any reply */
-    {
-        uint8_t w[MAX_WIRE];
-        unsigned n = encode(w, fake_slots[0].data, 40, 0);
-        for (unsigned j = 0; j < n; j++)
-            host_tx(w[j]);
-        assert(rx.untyped == 1);                        /* legacy untyped stream decodes */
-    }
     link_mode = QUIET;
     ticks(2000);
     assert(!k.on && !SCR && !(R(0x8c060) & 0x20));
@@ -362,8 +274,7 @@ int main(void) {
     assert(link_mode == QUIET && rx.polls == polls0 && k.wire_lost > lost0 && !k.on);
     registers[0x8c000] &= ~0x20u;
 
-#ifdef LINK_MSG
-    /* --- L. link2/link3: an actual phone offer lands in the mailbox ---------- */
+    /* --- L. An actual phone offer lands in the mailbox ---------- */
     {
         struct link_msg_state *mst = (struct link_msg_state *)&registers[LINK_MSG_STATE_ADDR];
         struct link_msg_box *box = (struct link_msg_box *)&registers[LINK_MSG_BOX_ADDR];
@@ -380,7 +291,7 @@ int main(void) {
 
         mst->magic = LINK_MSG_STATE_MAGIC;              /* 'M' over the debug cable */
         mst->authorized = 1;
-        assert(wait_poll(4 * STATS_TICKS));             /* quiet link2 polls only now */
+        assert(wait_poll(4 * STATS_TICKS));             /* a quiet link polls only now */
         struct pout_entry *e = pout_next(&out, now_ms);
         assert(e);
         xsend(w, pout_offer(w, poll_seq, &out, e, now_ms), OFFER_GAP, ~0u);
@@ -393,23 +304,9 @@ int main(void) {
         ticks(500);
         assert(out.sent == 1);
 
-#ifndef LINK_INPUT
-        /* link2 vs a link3 peer: an input offer is invalid, never touches RAM. */
-        {
-            struct rin rinstate = {0};
-            assert(wait_poll(4 * STATS_TICKS));
-            rin_key(&rinstate, 0x04, now_ms);
-            unsigned inv = peer.invalid;
-            xsend(w, rin_offer(w, poll_seq, &rinstate, now_ms), OFFER_GAP, ~0u);
-            ticks(50);
-            assert(peer.invalid == inv + 1 && !registers[0x12046] && !registers[0x12047]);
-        }
-#endif
     }
-#endif
 
-#ifdef LINK_INPUT
-    /* --- M. link3: the actual remote-input offer and its RESULT -------------- */
+    /* --- M. The actual remote-input offer and its RESULT -------------- */
     {
         struct rin rinstate = {0};
         uint8_t w[MAX_WIRE];
@@ -443,9 +340,7 @@ int main(void) {
         remote_grant = 1;                               /* authorization expires */
         ticks(5);
     }
-#endif
 
-#ifdef LINK_MSG
     /* --- N. Authorization gone: quiet fallback, SCI4 released ---------------- */
     {
         struct link_msg_state *mst = (struct link_msg_state *)&registers[LINK_MSG_STATE_ADDR];
@@ -456,18 +351,9 @@ int main(void) {
         ticks(10 * STATS_TICKS);
         assert(rx.polls == polls0 && !k.on);
     }
-#endif
-    printf("peer%d passed: %u polls, %u receipts, %u accepted, %u invalid, %u errors, "
+    printf("peer passed: %u polls, %u receipts, %u accepted, %u invalid, %u errors, "
            "probe roundtrip %u passes\n",
-#if defined(LINK_INPUT)
-           3,
-#elif defined(LINK_MSG)
-           2,
-#else
-           1,
-#endif
            (unsigned)rx.polls, receipts_seen, (unsigned)peer.accepted,
            (unsigned)peer.invalid, (unsigned)peer.errors, roundtrip);
     return 0;
-#endif
 }

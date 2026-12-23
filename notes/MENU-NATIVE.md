@@ -125,7 +125,7 @@ the tail for draw lists. The simulator draws MAIN's text in the cell, both
 with the row pointers patched by hand and with the packed 1.28 head
 (`work/plan187/candidate/work/release/menu-modchip-1.28.png`).
 
-- **Entry.** `--modchip-menu` appends `{1, 0x24}` (24 items) and gives free
+- **Entry.** `--companion` appends `{1, 0x24}` (24 items) and gives free
   screen 36 (record `FFFA50E8`: handler 0, class 1D) the platform `page_entry`
   word, the same handler as Version, so `page_wrap` and our page hook draw it.
   The service tells the pages apart by screen id (`13983`), not by cursor.

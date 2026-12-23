@@ -1,9 +1,8 @@
-/* Host test: link4 (link0.c -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT -DLINK_FAST)
- * against the XIAO side (link_rx.h, remote_in.h) with simulated SCI4 and an
- * asynchronous DTC. Bytes only arrive when MAIN uses LINK_BRR. The DTC model moves at most DTC_PER_PASS bytes per pass (153,600 baud is
- * ~17 bytes per ~0.9 ms pass), keeps TEND clear while it is moving, and can lose
- * an activation, start late, or stop mid-frame.
- *   cc -std=c11 -fsanitize=address,undefined -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT -DLINK_FAST -DPARSER_MAX=128 test_fast.c */
+/* Host test: the link module (link0.c) against the XIAO side (link_rx.h,
+ * remote_in.h) with simulated SCI4 and an asynchronous DTC. Bytes only arrive
+ * when MAIN uses LINK_BRR. The DTC model moves at most DTC_PER_PASS bytes per
+ * pass (153,600 baud is ~17 bytes per ~0.9 ms pass), keeps TEND clear while it
+ * is moving, and can lose an activation, start late, or stop mid-frame. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

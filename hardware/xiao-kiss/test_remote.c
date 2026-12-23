@@ -1,6 +1,5 @@
-/* Host test: remote head input across the XIAO (remote_in.h) and link3
- * (link0.c -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT) with simulated SCI4.
- *   cc -std=c11 -fsanitize=address,undefined -DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT test_remote.c */
+/* Host test: remote head input across the XIAO (remote_in.h) and the
+ * link module, with simulated SCI4. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,6 +29,7 @@ void host_tx(uint8_t b) {
     }
 }
 #include "../../target/modules/link0/link0.c"
+#include "host_dtc.h"
 
 #define EVT (&registers[0x12046])
 static void ticks(unsigned n) { while (n--) { tick(); now_ms = k.passes * 1000u / 1130u; } }

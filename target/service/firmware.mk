@@ -3,23 +3,11 @@ CC := $(RX_PREFIX)/bin/rx-elf-gcc
 OBJCOPY := $(RX_PREFIX)/bin/rx-elf-objcopy
 NM := $(RX_PREFIX)/bin/rx-elf-nm
 BUILD := ../../work/integrated-build
-FLAGS := -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -fno-pic -fno-pie -fdata-sections -ffunction-sections -Wall -Wextra -Werror -std=c99 -DBEACON_BUILD -DBEACON_AUTO -DBEACON_DYNAMIC -DBEACON_TIMED -DINTEGRATED_BUILD -DAPRS_STATE_ADDRESS=0x1c400u -MMD -MP $(EXTRA_CPPFLAGS)
+FLAGS := -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -fno-pic -fno-pie -fdata-sections -ffunction-sections -Wall -Wextra -Werror -std=c99 -DBEACON_BUILD -DBEACON_AUTO -DBEACON_DYNAMIC -DBEACON_TIMED -DINTEGRATED_BUILD -DAPRS_STORAGE_ENABLE -DAPRS_STATE_ADDRESS=0x1c400u -MMD -MP $(EXTRA_CPPFLAGS)
 OBJS := entry build_id integrated service clock beacon_run rx_target aprs_fixed aprs_packet aprs_gps receiver afsk status ui_target ui_controls ui_badge ui_view ui_dashboard ui_editor ui_geo ui_adl preferences settings_runtime journal dataflash
-# Phone APRS messaging is opt-in (EXTRA_CPPFLAGS=-DLINK_MSG); standalone CFW leaves it out.
-ifneq ($(findstring -DLINK_MSG,$(EXTRA_CPPFLAGS)),)
-OBJS += aprs_message
-endif
-# MENU > Modchip (EXTRA_CPPFLAGS=-DMODCHIP_MENU): its own top-MENU page; needs the head panel.
-ifneq ($(filter -DMODCHIP_MENU,$(EXTRA_CPPFLAGS)),)
-ifeq ($(filter -DAPRS_HEAD_PANEL,$(EXTRA_CPPFLAGS)),)
-$(error MODCHIP_MENU requires APRS_HEAD_PANEL)
-endif
-OBJS += ui_modchip
-endif
-ifneq ($(filter -DLINK_AUTOLOAD,$(EXTRA_CPPFLAGS)),)
-ifeq ($(filter -DLINK_MSG,$(EXTRA_CPPFLAGS)),)
-$(error LINK_AUTOLOAD requires LINK_MSG)
-endif
+# EXTRA_CPPFLAGS=-DCOMPANION: the XIAO link module, phone messaging and MENU > Modchip.
+ifneq ($(filter -DCOMPANION,$(EXTRA_CPPFLAGS)),)
+OBJS += aprs_message ui_modchip
 LINK_DIR := $(abspath $(BUILD))/autoload
 $(BUILD)/integrated.o: FLAGS += -I$(BUILD)
 $(BUILD)/integrated.o: $(BUILD)/link_image.inc

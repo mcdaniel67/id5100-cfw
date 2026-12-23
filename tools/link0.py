@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage link0 through link4 RAM modules over RTS05 (notes/LINK.md).
+"""Manage the XIAO link module over RTS05 (notes/LINK.md).
 
     python3 tools/link0.py status
     python3 tools/link0.py status --image target/modules/build/link4.bin
@@ -33,21 +33,20 @@ LINK4_LIMIT = 0x1E448   # link4 keeps no shadow; its transmit buffer starts here
 # I/O registers read little-endian byte-wise: MSTPCRB bit 27 (SCI4) is bit 3 of 0x80017.
 MSTPB_SCI4_BYTE, MSTPB_SCI4_BIT = 0x80017, 0x08
 SCI4_SCR = 0x88262
-# Phone messaging (target/link_msg.h; LINK_MSG resident + link2 module).
+# Phone messaging (target/link_msg.h).
 MSG_BOX, MSG_BOX_MAGIC = 0x1E700, b"LMB1"
 MSG_STATE, MSG_STATE_MAGIC = 0x1C4C0, b"MSG1"
 COMMAND = 0x1C3F8
 MSG_RESULTS = ("ok", "unauthorized", "invalid", "identity", "duplicate", "rate", "busy",
                "cancelled", "interrupted")
 MSG_BOX_STATES = ("empty", "offered", "accepted", "rejected", "sent", "failed")
-# Remote head input (link3 and link4, notes/LINK.md "Remote head input").
+# Remote head input (notes/LINK.md "Remote head input").
 HEAD_EVT = 0x12046
 PASSES_PER_S = 1130                   # main-loop passes per second (approximate)
 REMOTE_MINUTES_MAX = 240              # the module compares until-passes as signed 32-bit
 RIN_ON, RIN_ACTIVE, RIN_CLS = 28, 29, 30   # offsets in struct rin (link0.c)
 # link4 (notes/LINK.md "link4"): TXI4 drives the DTC, vector table at BASE.
 DTCST, DTCVBR, ISELR232, IR232, IER1D = 0x8740C, 0x87404, 0x871E8, 0x870E8, 0x8721D
-ISELR231, IR231, IER1C = 0x871E7, 0x870E7, 0x8721C   # RXI4: the launcher's receive ring
 MSTPA_DTC_BYTE, MSTPA_DTC_BIT = 0x80013, 0x08   # MSTPCRA bit 27, byte-wise little-endian
 SCI4_BRR = 0x88261
 LINK4_TX_ROUTING = (ISELR232, IER1D)            # set by link4 while a DTC frame is out
@@ -102,11 +101,6 @@ def installed_is(p: dbg.Port, image: Path | None) -> bool:
     if not ranges or ranges[0] != (BASE, BASE + 16) or \
             not any(lo <= tick < hi for lo, hi in ranges):
         return False
-    if data[16:20] == b"LROM":
-        if (BASE + 16, BASE + 52) not in ranges:
-            return False
-        # The immutable RAM stamp identifies the linked code in MAIN flash.
-        ranges = [(lo, hi) for lo, hi in ranges if not (0xfffcdd18 <= lo < hi <= 0xfffd0118)]
     if any(lo < BASE or hi > BASE + len(data) for lo, hi in ranges):
         return False
     if dbg.peek(p, dbg.MOD_PTR, 4) != BASE.to_bytes(4, "big"):
@@ -180,10 +174,6 @@ def stop_link4_dtc(p: dbg.Port) -> None:
     dbg.write_pool(p, IER1D, bytes([dbg.peek(p, IER1D, 1)[0] & 0xFE]))
     dbg.write_pool(p, ISELR232, b"\0")
     dbg.write_pool(p, IR232, b"\0")
-    if dbg.peek(p, ISELR231, 1) != b"\0":
-        dbg.write_pool(p, IER1C, bytes([dbg.peek(p, IER1C, 1)[0] & 0x7F]))
-        dbg.write_pool(p, ISELR231, b"\0")
-        dbg.write_pool(p, IR231, b"\0")
     dbg.write_pool(p, DTCST, b"\0")
     dbg.write_pool(p, MSTPA_DTC_BYTE, bytes([dbg.peek(p, MSTPA_DTC_BYTE, 1)[0] | MSTPA_DTC_BIT]))
     if dbg.peek(p, DTCST, 1)[0] & 1:
@@ -216,10 +206,6 @@ def unload(p: dbg.Port, image: Path | None = None) -> None:
     if release_input and not matches_link1(p, image):
         raise SystemExit("P05 owner unknown; supply the installed link1 --image")
     ptr = int.from_bytes(dbg.peek(p, dbg.MOD_PTR, 4), "big")
-    if ptr == BASE and image:
-        panel = symbol(image.with_suffix(".elf"), "_app_panel")
-        if panel and installed_is(p, image) and dbg.peek(p, panel + 26, 1) != b"\x02":
-            raise SystemExit("App display session still live. Leave Version before unload.")
     release_remote_press(p, image)
     if dbg.peek(p, MSG_BOX, 4) == MSG_BOX_MAGIC:
         # Invalidate the phone-message mailbox first: nothing may read a stale
@@ -284,7 +270,6 @@ def image_limit(path: Path) -> int:
 
 def load(p: dbg.Port, path: Path) -> None:
     image = path.read_bytes()
-    dbg.require_standalone_module(image)
     page, tick = dbg.check_module(image, BASE, p.layout)
     limit = image_limit(path)
     if BASE + len(image) > limit:
@@ -337,14 +322,6 @@ def status(p: dbg.Port, elf: Path) -> None:
         print(f"passes {u(40)}  ax sent/lost {u(56)}/{u(52)}  runs {u(60)}  commits {u(64)}  "
               f"refreshes {u(68)}  wire_lost {u(72)}  gen {raw[28]}")
 
-    panel = symbol(elf, "_app_panel")
-    if panel:
-        raw = dbg.peek(p, panel, 33)
-        state = {0: "waiting", 1: "running", 2: "stopped"}.get(raw[26], "unknown")
-        print(f"apps {state}  updates {int.from_bytes(raw[12:16], 'big')}  "
-              f"fragments {int.from_bytes(raw[16:20], 'big')}  pos {int.from_bytes(raw[20:22], 'big')}  "
-              f"marker {raw[28]}  pending {raw[29]}  queued bytes {raw[32]}")
-
     dtc = symbol(elf, "_dtc")
     if ptr == BASE and dtc:
         if symbol_size(elf, "_dtc") != 20:
@@ -376,7 +353,7 @@ MODES = {"quiet": 0, "mirror": 1, "probe": 2}
 def msg_state(p: dbg.Port) -> str:
     raw = dbg.peek(p, MSG_STATE, 48)
     if raw[:4] != MSG_STATE_MAGIC:
-        return "phone messaging: not present (MAIN without LINK_MSG, or runner not started)"
+        return "phone messaging: not present (standalone MAIN, or runner not started)"
     until = int.from_bytes(raw[4:8], "big")
     now = int.from_bytes(dbg.peek(p, 0x1C310 + 56, 4), "big")  # RUN1 now_ms
     left = (until - now) & 0xFFFFFFFF
@@ -401,7 +378,7 @@ def msg_command(p: dbg.Port, cmd: bytes) -> None:
     time.sleep(0.3)
     print(msg_state(p))
     if cmd == b"M" and ": authorized," not in msg_state(p):
-        print("not authorized: needs a LINK_MSG MAIN, APRS on a TX channel, valid station "
+        print("not authorized: needs a companion MAIN, APRS on a TX channel, valid station "
               "settings and no latched fault")
 
 

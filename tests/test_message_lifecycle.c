@@ -13,7 +13,7 @@
  *   ASAN_OPTIONS=detect_leaks=0 work/plan185/test_message_lifecycle
  */
 #define INTEGRATED_BUILD
-#define LINK_MSG
+#define COMPANION
 void aprs_run_step(void);
 #define main msg_lifecycle_fixture
 #include "../target/service/test_beacon.c"
