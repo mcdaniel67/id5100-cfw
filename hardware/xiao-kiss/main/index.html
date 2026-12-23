@@ -4,8 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ID-5100</title>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
 :root{--bg:#111418;--panel:#191d23;--line:#2a3039;--fg:#e6e8eb;--dim:#8b939e;--acc:#5fb3ff;--ok:#5fd38d;--warn:#f0b35a}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
@@ -13,7 +11,7 @@ header{display:flex;gap:14px;align-items:center;padding:8px 12px;border-bottom:1
 header b{font-size:15px;letter-spacing:.02em}.pill{color:var(--dim);font-variant-numeric:tabular-nums}.pill i{font-style:normal;color:var(--fg)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:4px}.dot.on{background:var(--ok)}
 main{display:grid;grid-template-columns:1fr 380px;height:calc(100% - 41px)}main>*{min-width:0}/* nowrap list rows must not widen the column past a phone screen */
-#map{height:100%;background:#0b0d10}
+#map{height:100%;background:#0b0d10}#map>p{margin:0;padding:16px;color:var(--dim)}
 aside{display:flex;flex-direction:column;border-left:1px solid var(--line);min-height:0;background:var(--panel)}
 nav{display:flex;border-bottom:1px solid var(--line)}nav button{flex:1;background:none;border:0;color:var(--dim);padding:9px;font:inherit;cursor:pointer;border-bottom:2px solid transparent}
 nav button.sel{color:var(--fg);border-color:var(--acc)}
@@ -67,6 +65,9 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .mem button{min-width:44px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}.mem button:disabled{opacity:.4}.mem button.on{border-color:var(--acc);color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side .go button{font-size:14px}
+.side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
+#favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+#favs button{min-width:0;min-height:48px;padding:2px 6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px/1.25 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}#favs button small{margin:0;font-weight:400}#favs button.on{border-color:var(--acc);color:var(--acc)}#favs button:disabled{opacity:.4}
 .side button:disabled{opacity:.4;cursor:default}
 .ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
 .side .tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:48px;padding:2px 4px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
@@ -96,12 +97,13 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 </header>
 <div id="radio" hidden>
   <div class="note" id="radioNote">connecting…</div>
+  <div id="favs" hidden><small id="favNote"></small><div id="favList"></div></div>
   <div class="sides off" id="sides">
-    <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="mk">Make main</button></div>
+    <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="star" aria-label="Favorite">☆</button><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
       <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
       <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
-    <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="mk">Make main</button></div>
+    <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="star" aria-label="Favorite">☆</button><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
       <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
       <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
@@ -117,7 +119,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
       <div class="remote" id="remoteState">tap the screen to control the radio</div></div>
 </div>
 <main id="aprs" hidden>
-  <div id="map" class="dark"></div>
+  <div id="map" class="dark"><p>The map needs internet. The heard list works without it.</p></div>
   <aside>
     <nav><button id="tSta" class="sel">Heard</button><button id="tRaw">Raw</button></nav>
     <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
@@ -128,8 +130,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 </main>
 <script>
 "use strict";
-/* ---------- Radio tab: a client of the Radio API (radio_api.h). Kept apart from the
- * APRS script so it works without internet, where the map library cannot load. ---------- */
+/* ---------- Radio tab: a client of the Radio API (radio_api.h). ---------- */
 (()=>{
 const $=i=>document.getElementById(i);
 function show(){
@@ -202,6 +203,7 @@ function paint(){
     for(const t of el.querySelectorAll(".tile")) paintTile(t,c,s);
     const mk=el.querySelector(".mk"); mk.textContent=main?"Main":"Make main";
     el.querySelector(".go input").disabled=!on;
+    paintStar(el.querySelector(".star"),s&&here(s));
     if(!s) continue;
     el.querySelector(".vm").textContent=s.mode==="vfo"?"Memory":"VFO";
     el.querySelector(".hz").textContent=mhz(s.hz);
@@ -209,7 +211,48 @@ function paint(){
     el.querySelector(".nm").textContent=s.name;
     el.querySelector(".bar i").style.width=Math.min(100,s.signal_raw/10.23)+"%";
   }
-  drawKeys();
+  paintFavs(); drawKeys();
+}
+/* ---- favorites: memories and VFO frequencies kept in this browser, put on the MAIN side ---- */
+const FAV="id5100.favs";
+let favs=[]; try{ favs=JSON.parse(localStorage.getItem(FAV))||[]; }catch(e){}
+const favQ=f=>f.channel===null?`tune ${f.hz}`:`memory ${f.channel}`; /* what makes two the same */
+const isFav=f=>favs.some(x=>favQ(x)===favQ(f));
+const here=s=>s.mode==="vfo"?{channel:null,hz:s.hz,name:"",memory:""}:s.mode==="memory"&&s.channel!==null?{channel:s.channel,hz:s.hz,name:s.name,memory:s.memory}:null;
+function toggleFav(f){
+  if(isFav(f)) favs=favs.filter(x=>favQ(x)!==favQ(f)); else favs.push(f);
+  saveFavs(); paint(); if(mems) for(const b of $("memList").querySelectorAll(".star")) paintStar(b,b.fav);
+}
+function saveFavs(){ try{ localStorage.setItem(FAV,JSON.stringify(favs)); }catch(e){ say("This browser will not keep favorites"); } }
+function paintStar(b,f){
+  const on=!!f&&isFav(f); b.disabled=!f; b.classList.toggle("on",on); b.textContent=on?"★":"☆"; b.setAttribute("aria-pressed",on);
+}
+let favsDrawn="";
+function paintFavs(){
+  const on=!!state?.remote, now=JSON.stringify(favs), box=$("favList"), s=on?state[state.main]:null, cur=s&&here(s);
+  $("favs").hidden=!favs.length;
+  if(now!==favsDrawn){ /* rebuilding under a thumb loses the tap */
+    favsDrawn=now; box.textContent="";
+    for(const f of favs){
+      const b=make("button","",f.name||mhz(f.hz)); b.fav=f;
+      b.append(make("small","",f.channel===null?"VFO":[f.memory||f.channel,f.name?mhz(f.hz):""].filter(Boolean).join(" · "))); box.append(b);
+    }
+  }
+  $("favNote").textContent=on?`Favorites, for side ${state.main.toUpperCase()} (main)`:"Favorites";
+  for(const b of box.children){ b.disabled=!on; b.classList.toggle("on",!!cur&&favQ(cur)===favQ(b.fav)); }
+}
+$("favList").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b||!state?.remote) return;
+  const [verb,n]=favQ(b.fav).split(" "); push(`${verb} ${state.main} ${n}`,b);
+});
+/* A memory may have been reprogrammed since it was starred: the list knows. */
+function freshenFavs(){
+  let changed=false;
+  for(const f of favs){
+    const m=f.channel!==null&&mems.find(x=>x.channel===f.channel);
+    if(m&&(m.name!==f.name||m.hz!==f.hz||m.memory!==f.memory)){ f.name=m.name; f.hz=m.hz; f.memory=m.memory; changed=true; }
+  }
+  if(changed){ saveFavs(); paint(); }
 }
 /* ---- F bar: the radio's own soft keys, asked for after a press or when something they depend on changes ---- */
 const BLOCKED={tx:["TX","can transmit"],writes_memory:["writes","would overwrite a memory"]};
@@ -319,6 +362,7 @@ async function run(){
 $("sides").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b||b.closest("form")&&b.type==="submit") return; /* every button defaults to type submit */
   const c=b.closest(".side").dataset.s;
+  if(b.classList.contains("star")){ const f=state?.[c]&&here(state[c]); if(f) toggleFav(f); return; }
   if(b.dataset.c){
     const on=b.dataset.c==="scan"?scanning(c):state?.[c]?.monitor;
     return push(`${b.dataset.c} ${c} ${on?"off":"on"}`,b,on?"Off":"On");
@@ -352,7 +396,7 @@ async function loadMemories(again){
     }
     if(mems&&from!==null){ mems=null; $("memNote").textContent="No answer from the radio"; }
   }catch(e){ mems=null; $("memNote").textContent="XIAO unreachable"; }
-  loading=false; if(mems) drawMemories();
+  loading=false; if(mems){ freshenFavs(); drawMemories(); }
 }
 function drawMemories(){
   const t=$("memQ").value.trim().toUpperCase(), box=$("memList"); box.textContent="";
@@ -361,6 +405,7 @@ function drawMemories(){
     const row=document.createElement("div"), text=document.createElement("div"), sub=document.createElement("small");
     row.className="row"; text.textContent=m.name||mhz(m.hz); sub.textContent=[m.memory||m.channel,mhz(m.hz)].join(" · ");
     text.append(sub); row.append(text);
+    const star=make("button","star"); star.setAttribute("aria-label","Favorite"); star.fav={channel:m.channel,hz:m.hz,name:m.name,memory:m.memory}; paintStar(star,star.fav); row.append(star);
     for(const c of "ab"){ const b=document.createElement("button"); b.textContent=c.toUpperCase(); b.dataset.go=`memory ${c} ${m.channel}`; b.title=`Put it on side ${b.textContent}`; row.append(b); }
     box.append(row);
   }
@@ -368,7 +413,7 @@ function drawMemories(){
   markMemories();
 }
 function markMemories(){
-  for(const b of $("memList").querySelectorAll("button")){
+  for(const b of $("memList").querySelectorAll("button[data-go]")){
     const [,c,n]=b.dataset.go.split(" "), s=state?.remote?state[c]:null;
     b.disabled=!s; b.classList.toggle("on",s?.channel===+n);
   }
@@ -376,7 +421,7 @@ function markMemories(){
 $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
-$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) push(b.dataset.go,b); });
+$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
 $("sides").addEventListener("submit",e=>{
   e.preventDefault();
   const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);
@@ -521,8 +566,26 @@ const icon = p => p&&SYM[p.sym]||"📍";
 const LS="id5100.v1";
 let st=JSON.parse(localStorage.getItem(LS)||"null")||{stations:{},log:[],lastSeq:0,boot:0};
 const save=()=>{st.log=st.log.slice(-400);localStorage.setItem(LS,JSON.stringify(st));};
-const map=L.map("map",{worldCopyJump:true}).setView([0,0],2);
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
+/* The map library comes from the internet, which the phone may not have. It is fetched when the
+ * APRS tab is first shown, without holding anything else up, and tried again while the tab is open. */
+let map=null, mapLoading=false;
+const LEAFLET="https://unpkg.com/leaflet@1.9.4/dist/leaflet.";
+const fetchTag=(tag,props)=>new Promise((ok,no)=>{const e=Object.assign(document.createElement(tag),props); e.onload=ok; e.onerror=()=>{e.remove();no();}; document.head.append(e);});
+async function loadMap(){
+  if(document.getElementById("aprs").hidden) return;
+  if(map) return map.invalidateSize();
+  if(mapLoading) return; mapLoading=true;
+  try{
+    await fetchTag("link",{rel:"stylesheet",href:LEAFLET+"css"});
+    if(!window.L) await fetchTag("script",{src:LEAFLET+"js"});
+    document.getElementById("map").textContent="";
+    map=L.map("map",{worldCopyJump:true}).setView([0,0],2);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
+    for(const [n,s] of Object.entries(st.stations)) draw(n,s);
+    render();
+  }catch(e){ setTimeout(loadMap,15000); }
+  mapLoading=false;
+}
 const markers={}, trails={}; let fitted=false, view="sta";
 
 function ago(ms){const s=Math.max(0,(Date.now()-ms)/1000|0);
@@ -544,7 +607,7 @@ function ingest(hex, when){
   }
 }
 function draw(name,s){
-  if(s.lat===undefined) return;
+  if(!map||s.lat===undefined) return;
   const html=`<span style="font-size:20px">${icon(s)}</span>`;
   const ic=L.divIcon({html,className:"",iconSize:[24,24],iconAnchor:[12,12]});
   const pop=`<b>${esc(name)}</b><br>${esc(s.comment||"")}<br><small>${s.n} heard · last ${ago(s.last)} ago${s.spd!==undefined?` · ${s.spd} km/h ${s.crs}°`:""}</small>`;
@@ -587,11 +650,11 @@ function render(){
     L2.innerHTML=st.log.filter(l=>l.t>=t0&&qOk(l.line.slice(0,l.line.indexOf(":")))).slice(-200).reverse().map(l=>`<div class="row raw"><span class="age">${ago(l.t)}</span>${esc(l.line)}</div>`).join("")||`<div class="row sub">${filtered?"No frames match the filter.":"No frames yet."}</div>`;
   }
   document.getElementById("foot").textContent=`stored in this browser · ${st.log.length} log lines`;
-  if(!fitted){const pts=names.map(n=>st.stations[n]).filter(s=>s.lat!==undefined).map(s=>[s.lat,s.lon]);
+  if(map&&!fitted){const pts=names.map(n=>st.stations[n]).filter(s=>s.lat!==undefined).map(s=>[s.lat,s.lon]);
     if(pts.length){map.fitBounds(pts,{padding:[30,30],maxZoom:12});fitted=true;}}
 }
 document.getElementById("list").addEventListener("click",e=>{const r=e.target.closest("[data-n]"); if(!r) return;
-  const s=st.stations[r.dataset.n]; if(s&&s.lat!==undefined){map.setView([s.lat,s.lon],13); markers[r.dataset.n].openPopup();}});
+  const s=st.stations[r.dataset.n]; if(map&&s&&s.lat!==undefined){map.setView([s.lat,s.lon],13); markers[r.dataset.n].openPopup();}});
 for(const [id,v] of [["tSta","sta"],["tRaw","raw"]]) document.getElementById(id).onclick=()=>{view=v;
   document.getElementById("tSta").classList.toggle("sel",v==="sta");document.getElementById("tRaw").classList.toggle("sel",v==="raw");render();};
 document.getElementById("clear").onclick=()=>{if(!confirm("Forget stored history in this browser?"))return;
@@ -628,8 +691,7 @@ async function status(){
   }catch(e){}
   setTimeout(status,10000);
 }
-for(const [n,s] of Object.entries(st.stations)) draw(n,s);
-addEventListener("aprs-shown",()=>map.invalidateSize());
+addEventListener("aprs-shown",loadMap); loadMap();
 setFilter(); poll(); status(); setInterval(render,15000);
 </script>
 </body>
