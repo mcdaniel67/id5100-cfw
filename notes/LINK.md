@@ -134,15 +134,13 @@ UART errors reset the partial frame and the next poll resynchronizes.
 A zero receipt count means there is no round-trip evidence. A receipt
 confirms serial traffic only. The phone can be disconnected.
 
-From the root, build and test in an isolated directory:
+From the root:
 
 ```sh
 make -C hardware/xiao-kiss host-check
 ```
 
-Only link4 is a module build target now; the XIAO host tests still compile
-each older generation (`LINK_DUPLEX`, `LINK_MSG`, `LINK_INPUT`) from
-`link0.c` to check peer compatibility.
+The tests run against the shipped module, at 153,600 and at 9600.
 
 The revised 2,952-byte build starts in **quiet** mode. Commands replace
 `status` above. Each uses RTS05 briefly and requires the same local image.
