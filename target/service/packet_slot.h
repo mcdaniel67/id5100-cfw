@@ -5,7 +5,7 @@
 #define APRS_SLOT_MAGIC 0x504b5431u
 #define APRS_SLOT_PACKED 0x1c500u
 #define APRS_SLOT_FRAME 0x1c600u
-/* manual_policy value of a staged phone message: no position, never accepted
+/* manual_policy value of a staged phone frame: no GPS check, never accepted
  * through the RAM-module API (aprs_dynamic_ready/begin), only the runner. */
 #define APRS_SLOT_MESSAGE 2u
 struct aprs_packet_slot {

@@ -34,7 +34,7 @@
 #include "aprs_channel.h"
 #include "settings/runtime.h"
 #ifdef COMPANION
-#include "aprs_message.h"
+#include "phone_frame.h"
 #include "link_msg.h"
 #endif
 
@@ -340,7 +340,7 @@ static int pending_ready(uint32_t now)
     else if (channel_busy()) reason = WAIT_CHANNEL;
     else if (!(r->flags & BEACON_MESSAGE) &&
              (!snapshot(&in) || aprs_position_verdict(&in, 0, &manual) != APRS_ALLOWED || manual))
-        reason = WAIT_GPS;   /* a phone message carries no position */
+        reason = WAIT_GPS;   /* the phone supplies its own position */
     if (reason) {
         r->reserved = reason;
         r->flags &= (uint16_t)~(BEACON_CLEAR | BEACON_READY);
@@ -361,7 +361,7 @@ static int pending_ready(uint32_t now)
     return 1;
 }
 #ifdef COMPANION
-/* Phone APRS messaging (target/link_msg.h, notes/LINK.md "Phone messaging").
+/* Phone KISS TNC (target/link_msg.h, notes/LINK.md "Phone KISS TNC").
  * The mailbox is module memory: read it only while a RAM module owns the
  * window. update-entry and other utilities run with no module loaded. */
 static int msg_module_loaded(void)
@@ -388,7 +388,7 @@ static void msg_finish(uint8_t state, uint8_t result)
     if (!m->active) return;
     m->active = 0;
     if (state == LINK_BOX_SENT) { if (m->sent < 0xffu) ++m->sent; }
-    else aprs_message_forget(m, m->hash);   /* its retry is not a duplicate */
+    else phone_frame_forget(m, m->hash);   /* its retry is not a duplicate */
     if (msg_box_live() && MSG_BOX->req_id == m->req_id && MSG_BOX->state == LINK_BOX_ACCEPTED) {
         MSG_BOX->result = result;
         MSG_BOX->state = state;
@@ -409,11 +409,9 @@ static void msg_poll(uint32_t now)
     volatile struct beacon_status_timed *tm = (volatile struct beacon_status_timed *)r;
     struct link_msg_state *m = MSG_STATE;
     struct link_msg_req q;
-    struct aprs_call src;
     unsigned code;
     uint32_t h;
-    if (m->magic != LINK_MSG_STATE_MAGIC) aprs_message_gate_reset(m, now);
-    if (m->authorized && !aprs_message_authorized(m, now)) m->authorized = 0; /* expired */
+    if (m->magic != LINK_MSG_STATE_MAGIC) phone_frame_gate_reset(m, now);
     if (m->active && r->phase == BEACON_PHASE_IDLE &&
         (!m->authorized || !(r->flags & BEACON_MESSAGE) || !msg_box_live() || MSG_BOX->req_id != m->req_id ||
          MSG_BOX->state != LINK_BOX_ACCEPTED)) {
@@ -428,19 +426,19 @@ static void msg_poll(uint32_t now)
         if (replaced) { msg_reject(LINK_MSG_BUSY); return; }
     }
     if (!msg_box_live() || MSG_BOX->state != LINK_BOX_OFFERED) return;
-    if (!aprs_message_authorized(m, now)) { msg_reject(LINK_MSG_UNAUTHORIZED); return; }
+    if (!phone_frame_authorized(m)) { msg_reject(LINK_MSG_UNAUTHORIZED); return; }
     msg_copy(&q);
-    if (MSG_BOX->crc != aprs_message_crc(&q)) { msg_reject(LINK_MSG_INVALID); return; }
-    code = aprs_message_validate(&q, &aprs_settings_active()->packet.source, &src);
+    if (MSG_BOX->crc != phone_frame_crc(&q)) { msg_reject(LINK_MSG_INVALID); return; }
+    code = phone_frame_validate(&q, &aprs_settings_active()->packet.source);
     if (code != LINK_MSG_OK) { msg_reject((uint8_t)code); return; }
     if (m->active || r->phase != BEACON_PHASE_IDLE ||
         (r->flags & (BEACON_PENDING | BEACON_MANUAL | BEACON_MESSAGE)) ||
         !tx_owner_valid() || !aprs_settings_tx_ok()) { msg_reject(LINK_MSG_BUSY); return; }
     if (r->frames && (uint32_t)(now - tm->last_tx_ms) < MSG_MIN_GAP_MS) { msg_reject(LINK_MSG_RATE); return; }
-    h = aprs_message_hash(&q);
-    code = aprs_message_admit(m, h, now);
+    h = phone_frame_hash(&q);
+    code = phone_frame_admit(m, h, now);
     if (code != LINK_MSG_OK) { msg_reject((uint8_t)code); return; }
-    aprs_message_remember(m, h, now);
+    phone_frame_remember(m, h, now);
     m->active = 1;
     m->hash = h;
     m->req_id = MSG_BOX->req_id;
@@ -457,16 +455,14 @@ static int publish_message(void)
 {
     struct link_msg_state *m = MSG_STATE;
     struct link_msg_req q;
-    struct aprs_config cfg;
     struct aprs_packet *p = RUN_PACKET;
     unsigned i;
     uint16_t crc;
     if (!m->active || !msg_box_live() || MSG_BOX->req_id != m->req_id ||
         MSG_BOX->state != LINK_BOX_ACCEPTED) return 0;
     msg_copy(&q);
-    if (MSG_BOX->crc != aprs_message_crc(&q) || aprs_message_hash(&q) != m->hash) return 0;
-    cfg = aprs_settings_active()->packet;
-    if (!aprs_message_build(&q, &cfg, p) || p->verdict != APRS_ALLOWED ||
+    if (MSG_BOX->crc != phone_frame_crc(&q) || phone_frame_hash(&q) != m->hash) return 0;
+    if (!phone_frame_build(&q, &aprs_settings_active()->packet.source, p) || p->verdict != APRS_ALLOWED ||
         p->frame_len < 18u || p->symbol_count == 0u) return 0;
     SLOT->magic = 0;
     SLOT->staged_pass = rd32(0x1c300u);
@@ -546,7 +542,7 @@ static void run_fault(uint8_t fault)
     r->armed = 0;
 #ifdef COMPANION
     msg_finish(LINK_BOX_FAILED, LINK_MSG_CANCELLED);
-    MSG_STATE->authorized = 0;   /* a fault ends phone messaging until 'M' again */
+    MSG_STATE->authorized = 0;   /* a fault turns the TNC off until 'M' again */
 #endif
     r->flags &= (uint16_t)~(BEACON_PENDING | BEACON_CLEAR | BEACON_READY | BEACON_MANUAL | BEACON_MESSAGE);
     r->reserved = WAIT_NONE;
@@ -581,16 +577,15 @@ static void key_watch(uint32_t pass)
         clear_fault(pass);
     if (cmd == 'D') retry_armed = 0;
 #ifdef COMPANION
-    /* 'M' is local authorization for phone messaging: written over the debug
-     * cable (tools/link0.py msg-auth) or by the radio's own MENU > Modchip
-     * page, never by the link module or the phone. It lasts LINK_MSG_AUTH_MS;
-     * 'm' (that page), DISARM, a fault or a restart ends it. */
-    if (MSG_STATE->magic != LINK_MSG_STATE_MAGIC) aprs_message_gate_reset(MSG_STATE, pass);
+    /* 'M' turns the phone KISS TNC on: written by the radio's own MENU >
+     * Modchip page or over the debug cable (tools/link0.py tnc-on), never by
+     * the link module or the phone. It stays on until 'm' (the same switch),
+     * DISARM, a fault or a restart. */
+    if (MSG_STATE->magic != LINK_MSG_STATE_MAGIC) phone_frame_gate_reset(MSG_STATE, pass);
     if (cmd == 'M' && r->phase != BEACON_PHASE_FAULT && tx_owner_valid() && aprs_settings_tx_ok()) {
         MSG_STATE->authorized = 1;
-        MSG_STATE->auth_until_ms = pass + LINK_MSG_AUTH_MS;
     }
-    if (cmd == 'D' || cmd == 'm') {   /* 'm' ends messaging and leaves AUTO as it is */
+    if (cmd == 'D' || cmd == 'm') {   /* 'm' leaves AUTO as it is */
         MSG_STATE->authorized = 0;
         if (r->phase == BEACON_PHASE_IDLE) msg_finish(LINK_BOX_FAILED, LINK_MSG_CANCELLED);
     }
@@ -644,7 +639,7 @@ void aprs_run_step_at(uint32_t now_ms, unsigned clock_ok, unsigned tx_permitted)
         run_now = retry_since = retry_window = 0; retry_armed = retry_count = 0;
         request_owner = APRS_NONE;
 #ifdef COMPANION
-        aprs_message_gate_reset(MSG_STATE, now_ms);   /* restart: unauthorized, nothing in flight */
+        phone_frame_gate_reset(MSG_STATE, now_ms);   /* restart: TNC off, nothing in flight */
 #endif
         r->rev = RUN_REV;
         ((volatile struct beacon_status_timed *)r)->now_ms = now_ms;

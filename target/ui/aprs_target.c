@@ -597,11 +597,8 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     unsigned i;
     uint32_t age, left;
     for (i = 0; i < sizeof *v; ++i) ((uint8_t *)v)[i] = 0;
-    v->messaging = 1;
-    if (rd32(LINK_MSG_STATE_ADDR) == LINK_MSG_STATE_MAGIC && rd8(MSG_AT(authorized))) {
-        uint32_t until = rd32(MSG_AT(auth_until_ms));
-        if ((int32_t)(until - now) > 0) v->msg_s = (until - now + 999u) / 1000u;
-    }
+    v->tnc = rd32(LINK_MSG_STATE_ADDR) == LINK_MSG_STATE_MAGIC && rd8(MSG_AT(authorized));
+    v->tx_ready = aprs_owner < 2u && aprs_tx_allowed(aprs_channel);
     if (!comp_live(now)) return;                 /* MODCHIP_NO_MODULE */
     i = rd8(COMP_AT(link));
     v->link = i == LINK_COMP_ACTIVE ? MODCHIP_ACTIVE : MODCHIP_QUIET;
@@ -648,8 +645,8 @@ static void modchip_act(unsigned code)
     switch (modchip_key(&modchip, &v, key)) {
     case MODCHIP_GRANT: wr32(COMP_AT(request), MODCHIP_GRANT_MIN * 60u * LINK_COMP_PASSES_PER_S); break;
     case MODCHIP_REVOKE: wr32(COMP_AT(request), LINK_COMP_REVOKE); break;
-    case MODCHIP_MSG_ON: wr8(0x1c3f8u, 'M'); break;   /* beacon_run checks TX ownership */
-    case MODCHIP_MSG_OFF: wr8(0x1c3f8u, 'm'); break;
+    case MODCHIP_TNC_ON: wr8(0x1c3f8u, 'M'); break;   /* beacon_run checks TX ownership */
+    case MODCHIP_TNC_OFF: wr8(0x1c3f8u, 'm'); break;
     default: break;
     }
 }

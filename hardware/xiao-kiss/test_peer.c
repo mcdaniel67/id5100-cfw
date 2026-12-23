@@ -1,5 +1,5 @@
 /* Host test: the link module against the real XIAO-side interfaces
- * (link_rx.h, link_reply, remote_in.h, phone_msg.h) and against a silent
+ * (link_rx.h, link_reply, remote_in.h, phone_kiss.h) and against a silent
  * peer: the status reply, going quiet, byte contracts, reply windows, offers
  * and port state left by a power-off. Stream mechanics are in test_link.c,
  * messaging in test_msg.c, the DTC in test_fast.c. */
@@ -18,7 +18,8 @@ static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
 #include "main/link_rx.h"
 #include "main/remote_in.h"
-#include "main/phone_msg.h"
+#include "main/phone_kiss.h"
+#include "../../target/test_ui_frame.h"
 
 static struct parser parser;
 static struct link_rx rx;
@@ -278,18 +279,11 @@ int main(void) {
     {
         struct link_msg_state *mst = (struct link_msg_state *)&registers[LINK_MSG_STATE_ADDR];
         struct link_msg_box *box = (struct link_msg_box *)&registers[LINK_MSG_BOX_ADDR];
-        uint8_t f[64], w[MAX_WIRE];
-        unsigned n = 0;
-        const char *dst = "APDR17", *src = "NOCALL";
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? dst[j] : ' ') << 1);
-        f[n++] = 0xe0;
-        for (unsigned j = 0; j < 6; j++) f[n++] = (uint8_t)((j < 6 ? src[j] : ' ') << 1);
-        f[n++] = 0x61 | 7 << 1 /* last address */;
-        f[n++] = 0x03; f[n++] = 0xf0;
-        memcpy(f + n, ":W7XYZ    :hello{7", 18); n += 18;
-        assert(pout_add_frame(&out, f, n, now_ms) == PMSG_OK);
+        uint8_t w[MAX_WIRE];
+        struct link_msg_req q = ui_frame("NOCALL", 7, ":W7XYZ    :hello{7");
+        assert(pout_add_frame(&out, q.frame, q.len, now_ms) == PKISS_OK);
 
-        mst->magic = LINK_MSG_STATE_MAGIC;              /* 'M' over the debug cable */
+        mst->magic = LINK_MSG_STATE_MAGIC;              /* TNC switched on */
         mst->authorized = 1;
         assert(wait_poll(4 * STATS_TICKS));             /* a quiet link polls only now */
         struct pout_entry *e = pout_next(&out, now_ms);
@@ -298,7 +292,7 @@ int main(void) {
         ticks(200);
         assert(mb.offers == 1 && box->magic == LINK_MSG_BOX_MAGIC);
         assert(box->state == LINK_BOX_OFFERED && box->crc == req_crc(&box->req));
-        assert(box->req.text_len == 5 && !memcmp(box->req.text, "hello", 5));
+        assert(!memcmp(&box->req, &q, sizeof q));
         assert(peer.phone == 1 && peer.accepted == accepted0 + 1); /* offer counts as the reply */
         box->state = LINK_BOX_SENT;                     /* resident verdict (mocked) */
         ticks(500);

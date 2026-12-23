@@ -17,7 +17,7 @@ in the [roadmap](../notes/ROADMAP.md#1-companion-modchip).
 
 | Profile | Built with | Needs | Gives you |
 |---|---|---|---|
-| **Companion** | `--companion` | XIAO; PC renderer with your head image for the mirror and taps | Received APRS and opt-in phone messaging, MENU > Modchip, and a screen mirror with web touch/HOME/DR/MENU/QUICK at 153,600 while granted |
+| **Companion** | `--companion` | XIAO; PC renderer with your head image for the mirror and taps | Received APRS and an opt-in phone KISS TNC, MENU > Modchip, and a screen mirror with web touch/HOME/DR/MENU/QUICK at 153,600 while granted |
 | **Standalone** | no flag | Nothing | APRS on the radio. SCI4 untouched. Use it when no XIAO is wired. |
 
 Remote input is off at boot. Only a debug-cable `remote-auth` or the grant on
@@ -90,7 +90,7 @@ Create your config once. `cp -n` leaves an existing `local_config.h` alone:
 
 ```sh
 cp -n hardware/xiao-kiss/main/local_config.example.h hardware/xiao-kiss/main/local_config.h
-# edit it: WIFI_SSID, WIFI_PSK, a long random OTA_TOKEN; PHONE_MSG_TX 0 keeps it receive-only
+# edit it: WIFI_SSID, WIFI_PSK, a long random OTA_TOKEN
 ```
 
 Build and test:
@@ -224,8 +224,14 @@ use QUICK. After the update, the new image's boot path decides what runs.
 
 Use a BLE-capable build: Bluetooth LE, KISS, empty init string. Service
 `00000001-ba2a-46c9-ae49-01b0961f68bb`, write `00000002-…`, notify
-`00000003-…` (same suffix). The XIAO advertises `ID5100RX`. Keep
-beaconing, iGate and frequency control off.
+`00000003-…` (same suffix). The XIAO advertises `ID5100RX`. Leave
+iGate and frequency control off.
+
+**To transmit from the phone:** use your radio's callsign (any SSID) in the app,
+start APRS on the radio, then switch on MENU > Modchip > Phone TNC. The app's
+positions, status, messages and ACKs then go on the air when the channel is clear.
+It is off after every power-up. Use either the app's beacon or the radio's AUTO,
+not both.
 
 ## Network boundary
 
@@ -249,9 +255,8 @@ trusted home LAN only.
 - Input codes captured live: MENU `01`, HOME `02`, DR `03` on Home (`03`) and
   MENU (`06`) screens; QUICK `04` on `1D`.
 - APRSdroid receive over BLE: live RF frames matched by source and payload.
-- Phone messaging TX: one authorized on-air send. Independent decode and an
-  ACK round trip remain open; keep `PHONE_MSG_TX 0` unless you are testing it
-  with authorization.
+- Phone TX: one authorized on-air message through the earlier message-only path.
+  The KISS TNC, an independent decode and an ACK round trip remain open.
 
 Design and evidence: [LINK](../notes/LINK.md#link4-ram--dtc-transmit-at-153600).
 Open checks: [roadmap](../notes/ROADMAP.md#1-companion-modchip).

@@ -20,7 +20,7 @@ without running it. No Icom firmware or updater is included.
 
 | Profile | Hardware | What you get |
 |---|---|---|
-| **Companion (modchip)**, the primary path | A XIAO ESP32-C5 wired to MAIN's SCI4 (three wires) | Everything in standalone, plus received APRS to APRSdroid over BLE KISS, a Wi-Fi map and heard list, a browser mirror of the head with taps and keys during a timed grant, opt-in phone messaging and a MENU > Modchip page. The link loads itself at boot and stays quiet until something needs it. |
+| **Companion (modchip)**, the primary path | A XIAO ESP32-C5 wired to MAIN's SCI4 (three wires) | Everything in standalone, plus received APRS to APRSdroid over BLE KISS, a Wi-Fi map and heard list, a browser mirror of the head with taps and keys during a timed grant, an opt-in KISS TNC so an app like APRSdroid can transmit and a MENU > Modchip page. The link loads itself at boot and stays quiet until something needs it. |
 | **Standalone** | None | The radio's own APRS. SCI4 untouched. |
 
 Both come from one tree; the companion profile is a build flag

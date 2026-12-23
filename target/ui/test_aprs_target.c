@@ -963,7 +963,7 @@ static void test_head_versions(void)
 }
 #ifdef COMPANION
 /* MENU > Modchip: slot labels in the top MENU, its own screen, and the
- * companion block (grant/revoke requests) plus 'M'/'m' for messaging. */
+ * companion block (grant/revoke requests) plus 'M'/'m' for the phone TNC. */
 static void test_modchip(void)
 {
     uint8_t *ram = aprs_ui_test_ram, *page = ram + 0xd1c;
@@ -1030,15 +1030,18 @@ static void test_modchip(void)
     page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
     assert(page_row(2, "> Remote control    10 min"));
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && rd32(COMP(request)) == LINK_COMP_REVOKE); release();
-    /* Down to messages: QUICK authorizes through 'M', then 'm' ends it. */
+    /* Down to the phone TNC: QUICK turns it on through 'M', then 'm' ends it. */
     press(7);
+    assert(aprs_owner == APRS_NONE);                          /* no APRS side: refused */
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && !ram[0x1c3f8]); release();
+    aprs_owner = 0; aprs_channel = 0;
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && ram[0x1c3f8] == 'M'); release();
+    aprs_owner = APRS_NONE;
     ram[0x1c3f8] = 0;
     w32(LINK_MSG_STATE_ADDR, LINK_MSG_STATE_MAGIC);
     ram[LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, authorized)] = 1;
-    w32(LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, auth_until_ms), 10000 + 90000);
     page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
-    assert(page_row(3, "> Phone messages     2 min"));
+    assert(page_row(3, "> Phone TNC             On"));
     key(0x1d, PANEL_CONFIRM_KEY); assert(!aprs_ui_action(0x21) && ram[0x1c3f8] == 'm'); release();
     /* A module that stopped counting is gone after two seconds. */
     w32(now, 13000);

@@ -28,7 +28,7 @@
 #include "freertos/task.h"
 #include "frames.h"
 #include "link_rx.h"
-#include "phone_msg.h"
+#include "phone_kiss.h"
 #include "remote_in.h"
 #include "local_config.h"
 #include "web.h"
@@ -135,17 +135,15 @@ static esp_err_t reply_json(httpd_req_t *r, const char *status, const char *body
     return httpd_resp_sendstr(r, body);
 }
 
-/* ---- phone messaging counters (bridge.c) ---- */
+/* ---- phone KISS counters (bridge.c) ---- */
 static struct pout phone_view;
 static unsigned phone_dropped_view;
-static int phone_enabled_view;
-void web_phone_msg(const struct pout *o, unsigned dropped, int enabled) {
+void web_phone(const struct pout *o, unsigned dropped) {
     if (!lock)
         return;
     xSemaphoreTake(lock, portMAX_DELAY);
     phone_view = *o;
     phone_dropped_view = dropped;
-    phone_enabled_view = enabled;
     xSemaphoreGive(lock);
 }
 
@@ -219,9 +217,9 @@ static esp_err_t get_status(httpd_req_t *r) {
              "\"return_path\":{\"polls\":%u,\"receipts\":%u,\"age_ms\":%lu},"
              "\"baud\":%u,"
              "\"fb\":{\"count\":%lu,\"age_ms\":%lu},"
-             "\"phone_msg\":{\"enabled\":%d,\"queued\":%lu,\"offered\":%lu,\"accepted\":%lu,"
+             "\"phone_kiss\":{\"queued\":%lu,\"offered\":%lu,\"accepted\":%lu,"
              "\"sent\":%lu,\"failed\":%lu,\"rejected\":%lu,\"expired\":%lu,\"dropped\":%u,"
-             "\"not_message\":%lu,\"invalid\":%lu,\"dup\":%lu,\"full\":%lu,"
+             "\"not_data\":%lu,\"bad_length\":%lu,\"dup\":%lu,\"full\":%lu,"
              "\"last_state\":%u,\"last_result\":%u},"
              "\"remote\":{\"state\":%u,\"id\":%u,\"last_id\":%u,\"last_result\":%u,\"taps\":%lu,"
              "\"keys\":%lu,\"no_target\":%lu,\"applied\":%lu,\"unauthorized\":%lu,\"busy\":%lu,"
@@ -239,16 +237,13 @@ static esp_err_t get_status(httpd_req_t *r) {
              (unsigned long)(confirmed ? now_ms() - confirmed : 0),
              LINK_BAUD,
              (unsigned long)fb_count, (unsigned long)(fb_valid ? now_ms() - fb_at_ms : 0),
-             phone_enabled_view, (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
+             (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
              (unsigned long)phone_view.accepted, (unsigned long)phone_view.sent,
              (unsigned long)phone_view.failed, (unsigned long)phone_view.rejected,
              (unsigned long)phone_view.expired, phone_dropped_view,
-             (unsigned long)(phone_view.reasons[PMSG_NOT_MESSAGE] + phone_view.reasons[PMSG_NOT_UI] +
-                             phone_view.reasons[PMSG_NOT_DATA]),
-             (unsigned long)(phone_view.reasons[PMSG_BAD_CALL] + phone_view.reasons[PMSG_BAD_ADDRESSEE] +
-                             phone_view.reasons[PMSG_BAD_TEXT] + phone_view.reasons[PMSG_BAD_ID] +
-                             phone_view.reasons[PMSG_REJ]),
-             (unsigned long)phone_view.reasons[PMSG_DUP], (unsigned long)phone_view.reasons[PMSG_FULL],
+             (unsigned long)phone_view.reasons[PKISS_NOT_DATA],
+             (unsigned long)phone_view.reasons[PKISS_BAD_LENGTH],
+             (unsigned long)phone_view.reasons[PKISS_DUP], (unsigned long)phone_view.reasons[PKISS_FULL],
              phone_view.last_state, phone_view.last_result,
              remote.state, remote.id, remote.last_id, remote.last_result, (unsigned long)remote.taps,
              (unsigned long)remote.keys, (unsigned long)remote.no_target, (unsigned long)remote.applied,

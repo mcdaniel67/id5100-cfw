@@ -25,12 +25,12 @@ $(BUILD):
 $(BUILD)/test_g3ruh_baseband: g3ruh_baseband.c g3ruh_baseband.h aprs_packet.c aprs_packet.h test_g3ruh_baseband.c | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) g3ruh_baseband.c aprs_packet.c test_g3ruh_baseband.c -o $@
 
-$(BUILD)/test_aprs_message: aprs_message.c aprs_message.h link_msg.h aprs_packet.c aprs_packet.h test_aprs_message.c | $(BUILD)
-	$(HOST_CC) $(HOST_CFLAGS) aprs_packet.c aprs_message.c test_aprs_message.c -o $@
+$(BUILD)/test_phone_frame: phone_frame.c phone_frame.h link_msg.h aprs_packet.c aprs_packet.h test_ui_frame.h test_phone_frame.c | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) aprs_packet.c phone_frame.c test_phone_frame.c -o $@
 
-host-check: $(BUILD)/test_g3ruh_baseband $(BUILD)/test_aprs_message
+host-check: $(BUILD)/test_g3ruh_baseband $(BUILD)/test_phone_frame
 	$(BUILD)/test_g3ruh_baseband
-	$(BUILD)/test_aprs_message
+	$(BUILD)/test_phone_frame
 
 check: host-check
 	python3 ../tools/target/gen_fixed_beacon.py --check

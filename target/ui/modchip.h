@@ -10,18 +10,19 @@
 #define MODCHIP_GRANT_MIN 30u     /* front-panel remote-control grant */
 
 enum modchip_link { MODCHIP_NO_MODULE, MODCHIP_QUIET, MODCHIP_ACTIVE };
-enum modchip_row { MODCHIP_REMOTE, MODCHIP_MESSAGES };
+enum modchip_row { MODCHIP_REMOTE, MODCHIP_TNC };
 enum modchip_key { MODCHIP_UP = 1, MODCHIP_DOWN, MODCHIP_OK };
-enum modchip_action { MODCHIP_NONE, MODCHIP_GRANT, MODCHIP_REVOKE, MODCHIP_MSG_ON, MODCHIP_MSG_OFF };
+enum modchip_action { MODCHIP_NONE, MODCHIP_GRANT, MODCHIP_REVOKE, MODCHIP_TNC_ON, MODCHIP_TNC_OFF };
 
 struct modchip_view {
     uint8_t link;                 /* enum modchip_link */
     uint8_t heard;                /* the XIAO has answered since the module started */
     uint8_t info;                 /* ip and build came from the XIAO */
-    uint8_t messaging;            /* this build carries phone messaging */
+    uint8_t tnc;                  /* phone KISS TNC: the phone may transmit */
+    uint8_t tx_ready;             /* an APRS side with a transmit channel is up */
     uint8_t searching;            /* polling, and too soon to call it absent */
     uint32_t heard_s;             /* seconds since the XIAO last answered */
-    uint32_t grant_s, msg_s;      /* seconds left, 0 = off */
+    uint32_t grant_s;             /* seconds left, 0 = off */
     uint8_t ip[4];
     char build[9];                /* NUL terminated, printable */
 };

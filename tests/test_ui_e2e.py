@@ -874,7 +874,7 @@ class SimulatedE2ETests(unittest.TestCase):
         ui.release()
         self.assertEqual(ui.modchip_request(), 0xFFFFFFFF)
 
-        # Down moves focus to Phone messages (second selectable row).
+        # Down moves focus to Phone TNC (second selectable row).
         ui.key(0x1D, 7)
         self.assertEqual(ui.action(0x21), 0)
         ui.release()
@@ -882,7 +882,7 @@ class SimulatedE2ETests(unittest.TestCase):
         panel = self.screen().panel()
         self.assertEqual(panel.focus, 1)
         self.assertTrue(panel.rows[1].inverted)
-        self.assertIn("Phone messages", panel.rows[1].text)
+        self.assertIn("Phone TNC", panel.rows[1].text)
 
         # BACK and MENU both return to the top MENU from the tick.
         ui.key(0x1D, 8)

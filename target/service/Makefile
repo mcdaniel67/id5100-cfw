@@ -16,8 +16,8 @@ $(BUILD)/test_status: ../modules/test_status_policy.c ../modules/status/status.c
 	$(CC) $(CFLAGS) -DMODULE_HOST_TEST ../modules/test_status_policy.c ../aprs_packet.c -o $@
 $(BUILD)/test_profile: test_profile.c runner.h service.c service.h ../beacon_run.c ../aprs_channel.h test_beacon.c ../rx_target.c ../aprs_gps.c ../aprs_gps.h ../settings/runtime.c ../settings/preferences.c ../settings/runtime.h ../settings/preferences.h | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) test_profile.c ../aprs_packet.c ../aprs_fixed.c ../aprs_gps.c ../settings/runtime.c ../settings/preferences.c -o $@
-MSG_SOURCES := ../aprs_packet.c ../aprs_fixed.c ../aprs_gps.c ../settings/runtime.c ../settings/preferences.c ../aprs_message.c
-MSG_DEPS := $(MSG_SOURCES) runner.h service.c service.h layout.h ../beacon_run.c test_beacon.c ../rx_target.c ../aprs_message.h ../link_msg.h
+MSG_SOURCES := ../aprs_packet.c ../aprs_fixed.c ../aprs_gps.c ../settings/runtime.c ../settings/preferences.c ../phone_frame.c
+MSG_DEPS := $(MSG_SOURCES) runner.h service.c service.h layout.h ../beacon_run.c test_beacon.c ../rx_target.c ../phone_frame.h ../link_msg.h
 $(BUILD)/test_msgtx: test_msgtx.c $(MSG_DEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) $< $(MSG_SOURCES) -o $@
 $(BUILD)/test_message_lifecycle: ../../tests/test_message_lifecycle.c $(MSG_DEPS) | $(BUILD)
@@ -38,7 +38,7 @@ host-check: settings-check $(BUILD)/test_service $(BUILD)/test_clock $(BUILD)/te
 	$(BUILD)/test_gps
 target-check: | $(BUILD)
 	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -DAPRS_STATE_ADDRESS=0x1c400u -c ../beacon_run.c -o $(BUILD)/timed_runner.o
-	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -c ../aprs_message.c -o $(BUILD)/aprs_message.o
+	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -c ../phone_frame.c -o $(BUILD)/phone_frame.o
 	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -c service.c -o $(BUILD)/service.o
 	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -c clock.c -o $(BUILD)/clock.o
 

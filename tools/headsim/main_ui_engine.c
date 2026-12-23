@@ -309,7 +309,7 @@ void eui_modchip_clear(void)
 }
 void eui_modchip_peer(unsigned link, unsigned heard, unsigned info, unsigned ip0, unsigned ip1,
                       unsigned ip2, unsigned ip3, const char *build, unsigned heard_s,
-                      unsigned grant_s, unsigned msg_s, unsigned now_ms)
+                      unsigned grant_s, unsigned tnc, unsigned now_ms)
 {
     /* 0x1c00c is the platform module pointer (big-endian u32). */
     aprs_ui_test_ram[0x1c00c] = 0;
@@ -332,11 +332,8 @@ void eui_modchip_peer(unsigned link, unsigned heard, unsigned info, unsigned ip0
     w32_ram(LINK_COMP_ADDR + offsetof(struct link_companion, grant_left),
             grant_s * LINK_COMP_PASSES_PER_S);
     w32_ram(LINK_MSG_STATE_ADDR, LINK_MSG_STATE_MAGIC);
-    if (msg_s) {
-        aprs_ui_test_ram[LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, authorized)] = 1;
-        w32_ram(LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, auth_until_ms),
-                now_ms + msg_s * 1000u);
-    }
+    aprs_ui_test_ram[LINK_MSG_STATE_ADDR + offsetof(struct link_msg_state, authorized)] = tnc != 0;
+    (void)now_ms;
 }
 void eui_modchip_pass(unsigned passes)
 {

@@ -10,8 +10,8 @@ builds, revoke remote control and unload using the old image. Load replaces
 the running tick module. Unload stops link4 DTC transfers and SCI4 before
 the update-entry utility can reuse the RAM. Use one serial owner at a time.
 
-remote-auth grants web head input for an approximate duration. msg-auth
-separately permits phone message transmission. msg-revoke also disarms AUTO.
+remote-auth grants web head input for an approximate duration. tnc-on
+lets the phone transmit through the KISS TNC until tnc-off, like MENU > Modchip.
 """
 from __future__ import annotations
 
@@ -33,9 +33,9 @@ LINK4_LIMIT = 0x1E448   # link4 keeps no shadow; its transmit buffer starts here
 # I/O registers read little-endian byte-wise: MSTPCRB bit 27 (SCI4) is bit 3 of 0x80017.
 MSTPB_SCI4_BYTE, MSTPB_SCI4_BIT = 0x80017, 0x08
 SCI4_SCR = 0x88262
-# Phone messaging (target/link_msg.h).
+# Phone KISS TNC (target/link_msg.h).
 MSG_BOX, MSG_BOX_MAGIC = 0x1E700, b"LMB1"
-MSG_STATE, MSG_STATE_MAGIC = 0x1C4C0, b"MSG1"
+MSG_STATE, MSG_STATE_MAGIC = 0x1C4C0, b"MSG2"
 COMMAND = 0x1C3F8
 MSG_RESULTS = ("ok", "unauthorized", "invalid", "identity", "duplicate", "rate", "busy",
                "cancelled", "interrupted")
@@ -208,7 +208,7 @@ def unload(p: dbg.Port, image: Path | None = None) -> None:
     ptr = int.from_bytes(dbg.peek(p, dbg.MOD_PTR, 4), "big")
     release_remote_press(p, image)
     if dbg.peek(p, MSG_BOX, 4) == MSG_BOX_MAGIC:
-        # Invalidate the phone-message mailbox first: nothing may read a stale
+        # Invalidate the phone frame mailbox first: nothing may read a stale
         # request from the window once a utility (update-entry) can own it.
         dbg.write_pool(p, MSG_BOX, bytes(4))
         print("message mailbox invalidated")
@@ -354,13 +354,10 @@ MODES = {"quiet": 0, "mirror": 1, "probe": 2}
 def msg_state(p: dbg.Port) -> str:
     raw = dbg.peek(p, MSG_STATE, 48)
     if raw[:4] != MSG_STATE_MAGIC:
-        return "phone messaging: not present (standalone MAIN, or runner not started)"
-    until = int.from_bytes(raw[4:8], "big")
-    now = int.from_bytes(dbg.peek(p, 0x1C310 + 56, 4), "big")  # RUN1 now_ms
-    left = (until - now) & 0xFFFFFFFF
-    auth = raw[42] and left < 0x80000000
-    text = (f"phone messaging: {'authorized, %d s left' % (left // 1000) if auth else 'not authorized'}, "
-            f"in flight {raw[43]}, tokens {raw[44]}, sent {raw[46]}, rejected {raw[47]}")
+        return "phone TNC: not present (standalone MAIN, or runner not started)"
+    # struct link_msg_state: authorized, active, tokens, dup_next, sent, rejected at 38..43
+    text = (f"phone TNC: {'on' if raw[38] else 'off'}, in flight {raw[39]}, tokens {raw[40]}, "
+            f"sent {raw[42]}, rejected {raw[43]}")
     box = dbg.peek(p, MSG_BOX, 8)
     if box[:4] == MSG_BOX_MAGIC:
         state, result = box[6], box[7]
@@ -371,15 +368,15 @@ def msg_state(p: dbg.Port) -> str:
 
 
 def msg_command(p: dbg.Port, cmd: bytes) -> None:
-    """'M' authorizes phone messages for 30 minutes; 'D' revokes (and disarms AUTO).
-    Both are the runner's own local commands; the phone or module cannot send them."""
+    """'M' lets the phone transmit until 'm'. Both are the runner's own local
+    commands; the phone or module cannot send them."""
     if dbg.peek(p, COMMAND, 1) != bytes(1):
         raise SystemExit("a runner command is still pending; retry in a moment")
     dbg.write_pool(p, COMMAND, cmd)
     time.sleep(0.3)
     print(msg_state(p))
-    if cmd == b"M" and ": authorized," not in msg_state(p):
-        print("not authorized: needs a companion MAIN, APRS on a TX channel, valid station "
+    if cmd == b"M" and "phone TNC: on" not in msg_state(p):
+        print("not on: needs a companion MAIN, APRS on a TX channel, valid station "
               "settings and no latched fault")
 
 
@@ -425,7 +422,7 @@ def set_mode(p: dbg.Port, image: Path, mode: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=("status", "load", "unload", "msg-auth", "msg-revoke",
+    ap.add_argument("action", choices=("status", "load", "unload", "tnc-on", "tnc-off",
                                        "remote-auth", "remote-revoke", *MODES))
     ap.add_argument("--port", default="/dev/ttyUSB0")
     ap.add_argument("--minutes", type=int, default=30,
@@ -437,10 +434,10 @@ def main() -> int:
     try:
         if args.action in MODES:
             set_mode(p, args.image, args.action)
-        elif args.action == "msg-auth":
+        elif args.action == "tnc-on":
             msg_command(p, b"M")
-        elif args.action == "msg-revoke":
-            msg_command(p, b"D")
+        elif args.action == "tnc-off":
+            msg_command(p, b"m")
         elif args.action in ("remote-auth", "remote-revoke"):
             remote_command(p, args.image, args.action == "remote-auth", args.minutes)
         elif args.action == "load":

@@ -38,8 +38,6 @@ int aprs_packet_build(const struct aprs_input *in, const struct aprs_config *c,
  * course 1..360, knots 1..999. Anything else builds the plain frame. */
 int aprs_packet_build_moving(const struct aprs_input *in, const struct aprs_config *c,
                              unsigned course, unsigned knots, struct aprs_packet *out);
-/* UI frame with the station's destination and path, `source` (validated by the
- * caller) and an arbitrary info field. Returns 1 with verdict APRS_ALLOWED. */
-int aprs_info_frame_build(const struct aprs_config *c, const struct aprs_call *source,
-                          const uint8_t *info, unsigned info_len, struct aprs_packet *out);
+/* FCS and symbols for a complete, already validated AX.25 frame. */
+int aprs_raw_frame_build(const uint8_t *frame, unsigned len, struct aprs_packet *out);
 #endif

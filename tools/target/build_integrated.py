@@ -83,7 +83,7 @@ def main():
                     help="updater version of this MAIN family; builds are told apart by the build record")
     ap.add_argument("--final", action="store_true", help="name the release without ' test' (needs a clean tree)")
     ap.add_argument("--companion", action="store_true",
-                    help="XIAO link module (starts quiet, remote input off until granted), phone messaging "
+                    help="XIAO link module (starts quiet, remote input off until granted), phone KISS TNC "
                          "and MENU > Modchip, whose label needs head 1.28; without it, a standalone build "
                          "leaves SCI4 alone")
     ap.add_argument("--manifest", type=Path, default=ROOT / "patches/platform-integrated.toml")

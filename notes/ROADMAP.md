@@ -48,11 +48,9 @@ Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
       power, and verify independent USB recovery and power sequencing.
 - [ ] Head framebuffer mode (FBZ, `--fb`): kept as a platform for future
       head UI. Works on the bench but slow (~6 updates/s) and tearing.
-- [ ] With separate owner authorization: dummy-load decode and an APRSdroid
-      ACK round trip for phone messaging.
-- [ ] Revisit APRSdroid functionality end to end (owner agenda): what
-      APRSdroid expects from a KISS TNC beyond received frames (TX, messaging,
-      ACKs, beacons from the phone), and what the radio side should own.
+- [ ] With separate owner authorization: dummy-load decode of a phone
+      position, status and message through the KISS TNC, then an ACK round trip.
+- [ ] APRSdroid end to end on the KISS TNC.
       Known bug: `ble-uart-profiles` null-pointer crash in
       `BluetoothLETnc.scala:342` when a beacon fires before the link is up.
 - [ ] Recorded soak and closed-case range test.
@@ -141,7 +139,7 @@ Host tests and past RF success do not replace these device checks.
 1. Receive on band B (AN0, ADC unit 0) so B can be the data side; beacon on
    B while A has focus (dummy load; voice on A always wins).
 2. Message ACK/retry and QSY. Receiving works in host tests; sending an ACK
-   needs its own authorization rules (compare [LINK](LINK.md#phone-messaging)).
+   needs its own authorization rules (compare [LINK](LINK.md#phone-kiss-tnc)).
 3. An on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
 4. APRS as a native section of the stock menu (MAIN list + descriptors, head
    labels).

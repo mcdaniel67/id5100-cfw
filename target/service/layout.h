@@ -24,7 +24,7 @@ typedef char settings_after_packet[0x1c680u+sizeof(struct aprs_packet)<=APRS_SET
 typedef char editor_after_settings[APRS_SETTINGS_ADDR+sizeof(struct aprs_settings)<=APRS_EDITOR_ADDR?1:-1];
 typedef char editor_before_module[APRS_EDITOR_ADDR+sizeof(struct aprs_editor)<=APRS_HEARD_ADDR?1:-1];
 typedef char heard_before_module[APRS_HEARD_ADDR+sizeof(struct aprs_heard)<=0x1d000u?1:-1];
-/* Phone-message state sits between the staged slot metadata and its packed symbols. */
+/* Phone TNC state sits between the staged slot metadata and its packed symbols. */
 typedef char msg_state_after_slot[
     APRS_SLOT_ADDR + sizeof(struct aprs_packet_slot) <= LINK_MSG_STATE_ADDR ? 1 : -1];
 typedef char msg_state_before_packed[

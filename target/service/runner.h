@@ -10,7 +10,7 @@
 #define BEACON_READY 0x40u
 #define BEACON_MANUAL 0x80u
 #define BEACON_INTERRUPTED 0x100u /* RELEASE without a completed packet */
-#define BEACON_MESSAGE 0x200u /* one phone message owns the opportunity (COMPANION builds) */
+#define BEACON_MESSAGE 0x200u /* one phone frame owns the opportunity (COMPANION builds) */
 enum beacon_wait { WAIT_NONE, WAIT_CHANNEL, WAIT_GPS, WAIT_FREQUENCY, WAIT_VOICE, WAIT_CLEAR, WAIT_RESOURCE, WAIT_BAND };
 #define BEACON_FAULT_CLOCK 7u
 #define BEACON_FAULT_RX 8u

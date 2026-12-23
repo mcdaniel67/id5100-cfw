@@ -1,4 +1,4 @@
-/* Phone APRS messaging through the integrated runner (COMPANION), with the
+/* The phone KISS TNC through the integrated runner (COMPANION), with the
  * existing mocked RF: stock key/route predicates are host memory and the real
  * TGI3A packet ISR modulates the staged frame. No hardware is touched. */
 #define INTEGRATED_BUILD
@@ -11,27 +11,13 @@ uint8_t aprs_channel;
 uint8_t aprs_owner;
 void aprs_run_step(void) { aprs_run_step_at(0, 1, SERVICE_TX_ALLOWED); }
 #include "service.c"
-#include <string.h>
+#include "../test_ui_frame.h"
 
 #define BOX ((volatile struct link_msg_box *)&MMIO8(LINK_MSG_BOX_ADDR))
 #define MST ((struct link_msg_state *)&MMIO8(LINK_MSG_STATE_ADDR))
 static volatile struct beacon_status *r;
 static uint16_t next_id = 1;
 
-static struct link_msg_req make(unsigned kind, const char *call, unsigned ssid, const char *to,
-                                const char *id, const char *text)
-{
-    struct link_msg_req q;
-    memset(&q, ' ', sizeof q);
-    q.kind = (uint8_t)kind; q.src_ssid = (uint8_t)ssid;
-    memcpy(q.src_call, call, strlen(call));
-    memcpy(q.addressee, to, strlen(to));
-    q.msgid_len = (uint8_t)strlen(id);
-    memset(q.msgid, 0, sizeof q.msgid); memcpy(q.msgid, id, q.msgid_len);
-    q.text_len = (uint8_t)strlen(text);
-    memset(q.text, 0, sizeof q.text); memcpy(q.text, text, q.text_len);
-    return q;
-}
 static void module_loaded(int yes)
 {
     *(uint32_t *)&MMIO8(0x1c00c) = yes ? 0x1d000u : 0u;
@@ -43,7 +29,7 @@ static void offer(struct link_msg_req q)
     unsigned i;
     BOX->magic = 0;
     for (i = 0; i < sizeof q; ++i) ((volatile uint8_t *)&BOX->req)[i] = ((uint8_t *)&q)[i];
-    BOX->crc = aprs_message_crc(&q);
+    BOX->crc = phone_frame_crc(&q);
     BOX->req_id = next_id++;
     BOX->result = 0;
     BOX->state = LINK_BOX_OFFERED;
@@ -94,7 +80,7 @@ static int info_is(const char *src, const char *info)
 
 int main(void)
 {
-    struct link_msg_req hello = make(LINK_MSG_TEXT, "N7TST", 7, "W7XYZ", "12", "hello from the truck");
+    struct link_msg_req hello = ui_frame("N7TST", 7, ":W7XYZ    :hello from the truck{12");
     uint32_t t = 10, i;
     r = RUN_STATE_HOST;
 
@@ -136,10 +122,10 @@ int main(void)
         assert(beacon_run_requests == before && !r->armed);
     }
 
-    /* Duplicate within 25 s refused; the APRS retry after 30 s goes out. */
+    /* Duplicate within 10 s refused; the APRS retry after 30 s goes out. */
     {
         uint32_t first = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
-        offer(hello); step(first + 10000);
+        offer(hello); step(first + 6000);
         assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_DUPLICATE);
         t = first + 30000;
         offer(hello); step(t++);
@@ -150,7 +136,7 @@ int main(void)
 
     /* ACK frames, and the minimum gap after our own transmission. */
     {
-        struct link_msg_req ack = make(LINK_MSG_ACK, "N7TST", 7, "W7XYZ", "A7", "");
+        struct link_msg_req ack = ui_frame("N7TST", 7, ":W7XYZ    :ackA7");
         uint32_t last = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
         offer(ack); step(last + 1000);
         assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_RATE);
@@ -163,16 +149,16 @@ int main(void)
 
     /* Rejection paths: identity, CRC, fields, busy. */
     fresh(); t = 10; authorize(t++);
-    offer(make(LINK_MSG_TEXT, "K7ABC", 7, "W7XYZ", "1", "spoof")); step(t++);
+    offer(ui_frame("K7ABC", 7, ":W7XYZ    :spoof{1")); step(t++);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_IDENTITY);
-    offer(make(LINK_MSG_TEXT, "N7TST", 7, "BLN1", "", "bulletin")); step(t++);
+    offer(ui_frame("N7TST", 7, "}K7ABC>APRS,TCPIP*:!relayed")); step(t++);
     assert(BOX->result == LINK_MSG_INVALID);
-    offer(hello); BOX->req.text[0] = 'J'; step(t++);           /* CRC no longer matches */
+    offer(hello); BOX->req.frame[40] ^= 1; step(t++);           /* CRC no longer matches */
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_INVALID);
     beacon_run_host_busy = 1;
     offer(hello); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
-    offer(make(LINK_MSG_TEXT, "N7TST", 7, "K7ABC", "3", "second")); step(t++);
+    offer(ui_frame("N7TST", 7, ":K7ABC    :second{3")); step(t++);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_BUSY);
     /* ...and the second offer replaced the mailbox: the queued one is cancelled. */
     step(t++);
@@ -246,18 +232,31 @@ int main(void)
     offer(hello); step(t++);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_UNAUTHORIZED);
 
-    /* Authorization expires after 30 minutes. */
+    /* On until switched off: a position with no radio GPS fix goes out hours
+     * later, unchanged, and 'm' stops the next one. */
     fresh(); t = 10; authorize(t);
-    offer(hello); step(t + LINK_MSG_AUTH_MS);
-    assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_UNAUTHORIZED && !MST->authorized);
+    MMIO8(0x13909) = 0; MMIO8(0x14d00) = 0;
+    t += 6u * 3600000u;
+    {
+        struct link_msg_req pos = ui_frame("N7TST", 9, "!4700.00N/12200.00W>088/036/A=000123 phone");
+        offer(pos); step(t++);
+        assert(BOX->state == LINK_BOX_ACCEPTED);
+        transmit(&t);
+        assert(BOX->state == LINK_BOX_SENT && PACKET_SLOT->frame_len == pos.len + 2u);
+        for (i = 0; i < pos.len; ++i) assert(MMIO8(APRS_SLOT_FRAME + i) == pos.frame[i]);
+    }
+    MMIO8(0x1c3f8) = 'm'; step(t++);
+    assert(!MST->authorized);
+    offer(ui_frame("N7TST", 9, ">off")); step(t += 10000);
+    assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_UNAUTHORIZED);
 
     /* No APRS TX owner (APRS side not selected): 'M' is refused and offers are busy. */
     fresh(); t = 10; aprs_owner = APRS_NONE;
     MMIO8(0x1c3f8) = 'M'; step(t++);
     assert(!MST->authorized);
 
-    puts("phone messages: off by default, local authorization, identity, CRC, busy, duplicate vs retry, "
+    puts("phone TNC: off by default, local authorization, identity, CRC, busy, duplicate vs retry, "
          "min gap, no-GPS gating, carrier wait, module-API refusal, cancel/unload/utility, PTT, fault, "
-         "expiry, no auto-beacons passed");
+         "position unchanged, off switch, no auto-beacons passed");
     return 0;
 }

@@ -3,7 +3,7 @@
  *
  * Outbound (CP322 TxD4 -> XIAO D7), in priority order:
  *   LINK_T_AX25    committed ARX1 receiver slots
- *   replies        receipts, remote-input and phone-message results
+ *   replies        receipts, remote-input and phone frame results
  *   LINK_T_HELLO   polls; everything the XIAO says is an answer to one (P05)
  *   LINK_T_RUN     changed 48-byte chunks of the 0x444-byte display block MAIN
  *                sends the head (RAM 0xC94), found by checksum
@@ -259,7 +259,7 @@ __attribute__((noinline)) static int reply_ok(const uint8_t *b, uint32_t window)
         b[2] == peer.seq[0] && b[3] == peer.seq[1] && b[4] == peer.seq[2] && b[5] == peer.seq[3];
 }
 
-/* Phone messaging transport. The module never decides anything about a message:
+/* Phone frame transport. The module never decides anything about a frame:
  * it copies a well-formed offer into the mailbox (only when the mailbox holds no
  * offered or accepted request) and reports the resident's verdicts back. */
 static struct {
@@ -281,13 +281,10 @@ static uint16_t req_crc(const volatile struct link_msg_req *q) {
         crc = update_crc(crc, ((const volatile uint8_t *)q)[i]);
     return (uint16_t)(crc ^ 0xffff);
 }
-/* b: whole body (type .. text). Returns 1 if it was a valid, current offer. */
+/* b: whole body (type .. frame). Returns 1 if it was a valid, current offer. */
 static int take_offer(const uint8_t *b, unsigned len) {
-    unsigned tl;
-    if (len < LINK_MSG_OFFER_FIXED || b[1] != LINK_MSG_OFFER || !reply_ok(b, OFFER_WINDOW))
-        return 0;
-    tl = b[31];
-    if (tl > LINK_MSG_TEXT_MAX || len != LINK_MSG_OFFER_FIXED + tl || b[25] > LINK_MSG_ID_MAX)
+    unsigned n = len - LINK_MSG_OFFER_FIXED;
+    if (len <= LINK_MSG_OFFER_FIXED || n > LINK_FRAME_MAX || b[1] != LINK_MSG_OFFER || !reply_ok(b, OFFER_WINDOW))
         return 0;
     uint16_t id = (uint16_t)(b[6] << 8 | b[7]);
     peer.pending = 0;
@@ -306,14 +303,8 @@ static int take_offer(const uint8_t *b, unsigned len) {
     }
     volatile struct link_msg_req *q = &BOX->req;
     BOX->magic = 0;
-    q->kind = b[8];
-    q->src_ssid = b[9];
-    for (unsigned i = 0; i < 6; i++) q->src_call[i] = (char)b[10 + i];
-    for (unsigned i = 0; i < 9; i++) q->addressee[i] = (char)b[16 + i];
-    q->msgid_len = b[25];
-    for (unsigned i = 0; i < LINK_MSG_ID_MAX; i++) q->msgid[i] = i < b[25] ? (char)b[26 + i] : 0;
-    q->text_len = (uint8_t)tl;
-    for (unsigned i = 0; i < LINK_MSG_TEXT_MAX; i++) q->text[i] = i < tl ? (char)b[32 + i] : 0;
+    q->len = (uint8_t)n;
+    for (unsigned i = 0; i < LINK_FRAME_MAX; i++) q->frame[i] = i < n ? b[LINK_MSG_OFFER_FIXED + i] : 0;
     BOX->crc = req_crc(q);
     BOX->req_id = id;
     BOX->result = 0;
@@ -656,7 +647,7 @@ static unsigned next_frame(void) {
         unsigned n = result_frame();
         if (n) return n;
     }
-    /* Quiet stays quiet unless the radio itself authorized phone messaging. */
+    /* Quiet stays quiet unless the phone TNC is switched on at the radio. */
     int msg_poll = msg_authorized() && k.passes - peer.last >= STATS_TICKS;
     if (remote_active() && !input.n && k.passes - peer.last >= remote_poll()) msg_poll = 1;
     if (comp.watched && k.passes - peer.last >= WATCH_POLL) msg_poll = 1; /* page open */

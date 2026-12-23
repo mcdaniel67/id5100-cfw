@@ -246,7 +246,7 @@ def enter_listener(port, utility, *, controller_version=None, qualify=False):
     legacy = trigger in LEGACY_TRIGGERS
     if not legacy:
         # 1.84 onward: the installed platform must be one proven live, and only
-        # the message-aware utility (it also refuses a pending phone message).
+        # the message-aware utility (it also refuses a pending phone frame).
         port.layout = dict(port.layout, read=32, write=32)
         platform = hashlib.sha256(dbg.peek(port, PLATFORM_AT, PLATFORM_SIZE)).hexdigest()
         if qualify and platform not in QUALIFIED_PLATFORMS:

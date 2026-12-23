@@ -1,6 +1,6 @@
 /* 1.85 messaging regression review: cancellation, stale requests and replay
  * on MAIN, host-only, through the existing mailbox/runner interfaces.
- * Complements target/service/test_msgtx.c (which stays untouched); the RF
+ * Complements target/service/test_msgtx.c; the RF
  * mock and fixtures are the same ones that suite uses. Offline; no hardware.
  *
  * Build from the repo root (same flags as the service Makefile's test_msgtx):
@@ -9,7 +9,7 @@
  *     -DBEACON_TIMED -DAPRS_STATE_ADDRESS=0x1c400u -Wno-int-to-pointer-cast \
  *     tests/test_message_lifecycle.c target/aprs_packet.c target/aprs_fixed.c \
  *     target/aprs_gps.c target/settings/runtime.c target/settings/preferences.c \
- *     target/aprs_message.c -o work/plan185/test_message_lifecycle
+ *     target/phone_frame.c -o work/plan185/test_message_lifecycle
  *   ASAN_OPTIONS=detect_leaks=0 work/plan185/test_message_lifecycle
  */
 #define INTEGRATED_BUILD
@@ -22,27 +22,13 @@ uint8_t aprs_channel;
 uint8_t aprs_owner;
 void aprs_run_step(void) { aprs_run_step_at(0, 1, SERVICE_TX_ALLOWED); }
 #include "../target/service/service.c"
-#include <string.h>
+#include "../target/test_ui_frame.h"
 
 #define BOX ((volatile struct link_msg_box *)&MMIO8(LINK_MSG_BOX_ADDR))
 #define MST ((struct link_msg_state *)&MMIO8(LINK_MSG_STATE_ADDR))
 static volatile struct beacon_status *r;
 static uint16_t next_id = 1;
 
-static struct link_msg_req make(unsigned kind, const char *call, unsigned ssid, const char *to,
-                                const char *id, const char *text)
-{
-    struct link_msg_req q;
-    memset(&q, ' ', sizeof q);
-    q.kind = (uint8_t)kind; q.src_ssid = (uint8_t)ssid;
-    memcpy(q.src_call, call, strlen(call));
-    memcpy(q.addressee, to, strlen(to));
-    q.msgid_len = (uint8_t)strlen(id);
-    memset(q.msgid, 0, sizeof q.msgid); memcpy(q.msgid, id, q.msgid_len);
-    q.text_len = (uint8_t)strlen(text);
-    memset(q.text, 0, sizeof q.text); memcpy(q.text, text, q.text_len);
-    return q;
-}
 static void module_loaded(int yes)
 {
     *(uint32_t *)&MMIO8(0x1c00c) = yes ? 0x1d000u : 0u;
@@ -54,7 +40,7 @@ static void offer_id(struct link_msg_req q, uint16_t id)
     unsigned i;
     BOX->magic = 0;
     for (i = 0; i < sizeof q; ++i) ((volatile uint8_t *)&BOX->req)[i] = ((uint8_t *)&q)[i];
-    BOX->crc = aprs_message_crc(&q);
+    BOX->crc = phone_frame_crc(&q);
     BOX->req_id = id;
     BOX->result = 0;
     BOX->state = LINK_BOX_OFFERED;
@@ -91,7 +77,7 @@ static void transmit(uint32_t *t)   /* one accepted message to RF and release */
 
 int main(void)
 {
-    struct link_msg_req hello = make(LINK_MSG_TEXT, "TEST01", 7, "W7XYZ", "12", "hello from the truck");
+    struct link_msg_req hello = ui_frame("TEST01", 7, ":W7XYZ    :hello from the truck{12");
     uint32_t t = 10, i, first;
     r = RUN_STATE_HOST;
 
@@ -104,11 +90,11 @@ int main(void)
     assert(BOX->state == LINK_BOX_SENT && MST->sent == 1);
     first = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
     BOX->state = LINK_BOX_OFFERED;                    /* the replay */
-    step(first + 10000);
+    step(first + 6000);
     assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_DUPLICATE);
     {
         unsigned before = beacon_run_requests;
-        for (i = 0; i < 5000; ++i) step(first + 10000 + i);
+        for (i = 0; i < 5000; ++i) step(first + 6000 + i);
         assert(beacon_run_requests == before && MST->sent == 1 && !r->armed);
     }
 
@@ -121,7 +107,7 @@ int main(void)
         offer(hello); step(t++);
         transmit(&t);
         first = ((volatile struct beacon_status_timed *)r)->last_tx_ms;
-        offer_id(hello, id); step(first + 10000);     /* stale id, same content */
+        offer_id(hello, id); step(first + 6000);     /* stale id, same content */
         assert(BOX->state == LINK_BOX_REJECTED && BOX->result == LINK_MSG_DUPLICATE);
     }
 
@@ -149,19 +135,19 @@ int main(void)
     offer(hello); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
     {
-        struct link_msg_req evil = make(LINK_MSG_TEXT, "TEST01", 7, "K7ABC", "12", "swapped text");
+        struct link_msg_req evil = ui_frame("TEST01", 7, ":K7ABC    :swapped text{12");
         for (i = 0; i < sizeof evil; ++i) ((volatile uint8_t *)&BOX->req)[i] = ((uint8_t *)&evil)[i];
-        BOX->crc = aprs_message_crc(&evil);           /* consistent CRC, same id/state */
+        BOX->crc = phone_frame_crc(&evil);           /* consistent CRC, same id/state */
     }
     beacon_run_host_busy = 0;
     for (i = 0; i < 5000; ++i) step(t++);
     assert(!beacon_run_requests && MST->sent == 0);   /* nothing transmits: good */
     assert(!MST->active && !(r->flags & (BEACON_MESSAGE | BEACON_PENDING)));
     assert(BOX->state == LINK_BOX_FAILED && BOX->result == LINK_MSG_INVALID);
-    offer(make(LINK_MSG_TEXT, "TEST01", 7, "W7XYZ", "13", "legit")); step(t++);
+    offer(ui_frame("TEST01", 7, ":W7XYZ    :legit{13")); step(t++);
     assert(BOX->state == LINK_BOX_ACCEPTED);
     beacon_run_host_busy = 1;
-    step(t + LINK_MSG_AUTH_MS);
+    MMIO8(0x1c3f8) = 'm'; step(t);                    /* switched off while queued */
     assert(!MST->active && !MST->authorized && !(r->flags & BEACON_MESSAGE));
     assert(BOX->state == LINK_BOX_FAILED && BOX->result == LINK_MSG_CANCELLED);
 
@@ -194,19 +180,19 @@ int main(void)
      * traffic (bounded memory wins over unlimited replay history). */
     {
         struct link_msg_state s;
-        aprs_message_gate_reset(&s, 100);
+        phone_frame_gate_reset(&s, 100);
         for (i = 0; i < LINK_MSG_DUPS + 1u; ++i)
-            aprs_message_remember(&s, 0x1000u + i, 100 + i);
+            phone_frame_remember(&s, 0x1000u + i, 100 + i);
         for (i = 1; i < LINK_MSG_DUPS + 1u; ++i)
-            assert(aprs_message_admit(&s, 0x1000u + i, 200) == LINK_MSG_DUPLICATE);
-        assert(aprs_message_admit(&s, 0x1000u, 200) == LINK_MSG_OK);   /* evicted */
-        assert(aprs_message_admit(&s, 0x1001u, 101 + LINK_MSG_DUP_MS) == LINK_MSG_OK); /* aged out */
-        aprs_message_gate_reset(&s, 300);
-        assert(aprs_message_admit(&s, 0x1001u, 300) == LINK_MSG_OK);   /* restart clears */
+            assert(phone_frame_admit(&s, 0x1000u + i, 200) == LINK_MSG_DUPLICATE);
+        assert(phone_frame_admit(&s, 0x1000u, 200) == LINK_MSG_OK);   /* evicted */
+        assert(phone_frame_admit(&s, 0x1001u, 101 + LINK_MSG_DUP_MS) == LINK_MSG_OK); /* aged out */
+        phone_frame_gate_reset(&s, 300);
+        assert(phone_frame_admit(&s, 0x1001u, 300) == LINK_MSG_OK);   /* restart clears */
     }
 
     puts("message lifecycle: sent-box replay, stale-id replay, owner-change cancel, "
-         "mutation rejection, expiry, same-ID replacement, restart staleness, "
+         "mutation rejection, switch-off, same-ID replacement, restart staleness, "
          "dup-ring eviction passed");
     return 0;
 }

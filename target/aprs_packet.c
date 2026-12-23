@@ -168,20 +168,14 @@ int aprs_packet_build_moving(const struct aprs_input *in, const struct aprs_conf
     if (!finish(p)) return 0;
     return p->verdict==APRS_ALLOWED;
 }
-/* Addressed-message frame (aprs_message.c builds and validates `info`): the
- * same header, FCS, flags, stuffing and NRZI as the position frame. */
-int aprs_info_frame_build(const struct aprs_config *c, const struct aprs_call *source,
-                          const uint8_t *info, unsigned info_len, struct aprs_packet *p)
+/* A complete AX.25 frame without FCS (phone_frame.c validates it): the same
+ * FCS, flags, stuffing and NRZI as the position frame. */
+int aprs_raw_frame_build(const uint8_t *frame, unsigned len, struct aprs_packet *p)
 {
     unsigned i;
     zero(p,sizeof *p);
-    p->verdict=APRS_BAD_CONFIG;
-    if (!aprs_config_configured(c) || !aprs_call_configured(source) || !info_len) return 0;
-    address(p,&c->destination,0x80);
-    address(p,source,c->path_count ? 0 : 1);
-    for(i=0;i<c->path_count;++i) address(p,&c->path[i],i+1==c->path_count ? 1 : 0);
-    put(p,3); put(p,0xf0);
-    for(i=0;i<info_len;++i) if(!put(p,info[i])) { p->frame_len=0; p->verdict=APRS_PACKET_FULL; return 0; }
+    if (len>APRS_FRAME_MAX-2) { p->verdict=APRS_PACKET_FULL; return 0; }
+    for(i=0;i<len;++i) put(p,frame[i]);
     p->verdict=APRS_ALLOWED;
     return finish(p);
 }

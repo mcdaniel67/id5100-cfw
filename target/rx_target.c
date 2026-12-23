@@ -239,7 +239,7 @@ static int packet_ready_kind(int check_live, int allow_message)
     unsigned i, manual_staged, manual_live;
     const uint8_t *frame=(const uint8_t *)&MMIO8(APRS_SLOT_FRAME);
     const uint8_t *packed=(const uint8_t *)&MMIO8(APRS_SLOT_PACKED);
-    /* A phone message carries no position. Only the integrated runner may start
+    /* A phone frame is not checked against our GPS. Only the integrated runner may start
      * one (it validated, authorized and gated it); the module API never can. */
     int message = 0;
 #ifdef COMPANION

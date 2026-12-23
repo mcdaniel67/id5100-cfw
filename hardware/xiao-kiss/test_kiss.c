@@ -1,5 +1,5 @@
-/* Host test: phone APRS messaging across the XIAO and the link module.
- *   phone KISS writes (fragmented, disconnected) -> phone_msg.h outbox -> offer on a
+/* Host test: the phone KISS TNC across the XIAO and the link module.
+ *   phone KISS writes (fragmented, disconnected) -> phone_kiss.h outbox -> offer on a
  *   real poll -> paced bytes into the module's SCI4 receiver -> mailbox,
  *   checked with the resident's own CRC and validation -> resident verdicts ->
  *   RESULT frames -> outbox.
@@ -15,8 +15,9 @@ static uint8_t registers[0x90000] __attribute__((aligned(16)));
 static uint32_t words[0x90000 / 4];
 static struct afsk_frame fake_slots[AFSK_SLOTS];
 #include "main/link_rx.h"
-#include "main/phone_msg.h"
-#include "../../target/aprs_message.h"
+#include "main/phone_kiss.h"
+#include "../../target/phone_frame.h"
+#include "../../target/test_ui_frame.h"
 
 static struct parser parser;
 static struct link_rx rx;
@@ -77,21 +78,7 @@ static int answer_poll(int corrupt) {
     return e ? 2 : 1;
 }
 
-/* --- phone side: an AX.25 UI frame in KISS, as APRSdroid writes it ------------- */
-static unsigned ax25(uint8_t *f, const char *src, unsigned ssid, const char *info) {
-    const char *dst = "APDR17";
-    unsigned n = 0, i;
-    for (i = 0; i < 6; i++) f[n++] = (uint8_t)((i < strlen(dst) ? dst[i] : ' ') << 1);
-    f[n++] = 0xe0;
-    for (i = 0; i < 6; i++) f[n++] = (uint8_t)((i < strlen(src) ? src[i] : ' ') << 1);
-    f[n++] = (uint8_t)(0x60 | ssid << 1);
-    const char *digi = "WIDE1";
-    for (i = 0; i < 6; i++) f[n++] = (uint8_t)((i < 5 ? digi[i] : ' ') << 1);
-    f[n++] = 0x63 | 1 << 1; /* WIDE1-1, last address */
-    f[n++] = 0x03; f[n++] = 0xf0;
-    memcpy(f + n, info, strlen(info)); n += (unsigned)strlen(info);
-    return n;
-}
+/* --- phone side ------------------------------------------------------------------- */
 static unsigned kiss(uint8_t *w, const uint8_t *f, unsigned n, uint8_t cmd) {
     unsigned m = 0;
     w[m++] = END; w[m++] = cmd;
@@ -108,28 +95,28 @@ static void phone_writes(const uint8_t *w, unsigned n, unsigned frag) {
         for (unsigned j = 0; j < c; j++) {
             const uint8_t *f; unsigned len;
             int r = pkiss_feed(&pk, w[i + j], &f, &len);
-            if (r == PMSG_OK) last_reason = pout_add_frame(&out, f, len, now_ms);
-            else if (r == PMSG_NOT_DATA) { out.reasons[PMSG_NOT_DATA]++; last_reason = PMSG_NOT_DATA; }
+            if (r == PKISS_OK) last_reason = pout_add_frame(&out, f, len, now_ms);
+            else if (r == PKISS_NOT_DATA) { out.reasons[PKISS_NOT_DATA]++; last_reason = PKISS_NOT_DATA; }
         }
         i += c;
     }
 }
 static int phone(const char *src, unsigned ssid, const char *info) {
-    uint8_t f[400], w[900];
+    uint8_t w[400];
+    struct link_msg_req q = ui_frame(src, ssid, info);
     last_reason = -1;
-    phone_writes(w, kiss(w, f, ax25(f, src, ssid, info), 0x00), 0);
+    phone_writes(w, kiss(w, q.frame, q.len, 0x00), 0);
     return last_reason;
 }
 
 /* --- the resident, reduced to its verdicts (test_msgtx.c covers the runner) --- */
 static unsigned resident_accept(void) {
     struct aprs_config c;
-    struct aprs_call src;
     aprs_config_default(&c);
     memcpy(c.source.call, "TEST01", 7);
     if (BOXP->magic != LINK_MSG_BOX_MAGIC || BOXP->state != LINK_BOX_OFFERED) return 99;
-    assert(BOXP->crc == aprs_message_crc(&BOXP->req));       /* module CRC == resident CRC */
-    unsigned code = aprs_message_validate(&BOXP->req, &c.source, &src);
+    assert(BOXP->crc == phone_frame_crc(&BOXP->req));       /* module CRC == resident CRC */
+    unsigned code = phone_frame_validate(&BOXP->req, &c.source);
     BOXP->result = (uint8_t)code;
     BOXP->state = code ? LINK_BOX_REJECTED : LINK_BOX_ACCEPTED;
     return code;
@@ -143,57 +130,52 @@ int main(void) {
     ticks(20000);
     assert(!rx.polls && !k.on);
 
-    /* --- phone-side parsing and filtering ---------------------------------------- */
-    assert(phone("TEST01", 7, "!1234.56N/00123.45E>position beacon") == PMSG_NOT_MESSAGE);
-    assert(phone("TEST01", 7, ">status text") == PMSG_NOT_MESSAGE);
-    assert(phone("TEST01", 7, ":W7XYZ    :rej12") == PMSG_REJ);
-    assert(phone("TEST01", 7, ":W7XYZ    :reply-ack{MM}AA") == PMSG_BAD_ID);
-    assert(phone("TEST01", 7, ":W7XYZ    :pipe|text{1") == PMSG_BAD_TEXT);
-    assert(phone("TEST01", 7, ":W7 XYZ   :gap{1") == PMSG_BAD_ADDRESSEE);
-    assert(phone("TEST01", 7, ":W7XYZ    :{1") == PMSG_BAD_TEXT);
-    {
-        char longmsg[100] = ":W7XYZ    :";
-        memset(longmsg + 11, 'x', 68);
-        assert(phone("TEST01", 7, longmsg) == PMSG_BAD_TEXT);
-    }
-    {   /* another KISS command (TXDELAY) is not a frame */
-        uint8_t w[8] = {END, 0x01, 0x20, END};
+    /* --- KISS from the phone ------------------------------------------------------- */
+    {   /* TXDELAY and APRSdroid's frequency command are not frames */
+        uint8_t w[8] = {END, 0x01, 0x20, END}, freq[8] = {END, 0x06, 0xea, 8, 0x9b, 0x37, 0x70, END};
         last_reason = -1; phone_writes(w, 4, 1);
-        assert(last_reason == PMSG_NOT_DATA);
+        assert(last_reason == PKISS_NOT_DATA);
+        last_reason = -1; phone_writes(freq, 8, 0);
+        assert(last_reason == PKISS_NOT_DATA);
     }
-    {   /* escaped bytes in a non-message frame decode, and do not disturb the next */
-        uint8_t f[64] = {0}, w[200];
-        unsigned n = ax25(f, "TEST01", 7, "T#001,\xc0\xdb");
-        last_reason = -1; phone_writes(w, kiss(w, f, n, 0), 3);
-        assert(last_reason == PMSG_NOT_MESSAGE);
-    }
-    assert(out.queued == 0);
-
-    /* BLE drops mid-frame: the half frame is discarded, the next one is whole. */
-    {
+    {   /* too long for one transmission, too short to be a frame */
         uint8_t f[200], w[400];
-        unsigned n = kiss(w, f, ax25(f, "TEST01", 7, ":W7XYZ    :cut off{9"), 0);
-        last_reason = -1; phone_writes(w, n / 2, 0);
+        memset(f, 'x', sizeof f);
+        last_reason = -1; phone_writes(w, kiss(w, f, LINK_FRAME_MAX + 1, 0), 0);
+        assert(last_reason == PKISS_BAD_LENGTH);
+        last_reason = -1; phone_writes(w, kiss(w, f, 16, 0), 0);
+        assert(last_reason == PKISS_BAD_LENGTH);
+    }
+    {   /* BLE drops mid-frame: the half frame is discarded, the next one is whole. */
+        uint8_t w[400];
+        struct link_msg_req q = ui_frame("TEST01", 7, ":W7XYZ    :cut off{9");
+        last_reason = -1; phone_writes(w, kiss(w, q.frame, q.len, 0) / 2, 0);
         pkiss_reset(&pk);
         assert(last_reason == -1 && out.queued == 0);
     }
-    /* Valid ones, fragmented arbitrarily; lowercase addressee normalized. */
-    assert(phone("TEST01", 7, ":w7xyz    :hello from the truck{12") == PMSG_OK);
-    assert(phone("TEST01", 7, ":W7XYZ    :hello from the truck{12") == PMSG_DUP);   /* still pending */
-    assert(phone("TEST01", 7, ":W7XYZ    :ackA7") == PMSG_OK);
-    assert(phone("K7ABC", 1, ":W7XYZ    :not my radio{3") == PMSG_OK);          /* resident refuses */
-    assert(phone("TEST01", 7, ":BLN1     :bulletin") == PMSG_OK);                /* resident refuses */
-    assert(phone("TEST01", 7, ":W7XYZ    :one too many{4") == PMSG_FULL);
-    assert(out.queued == 4 && out.e[0].q.addressee[0] == 'W' && out.e[0].q.addressee[1] == '7');
+    /* Whole frames, fragmented arbitrarily, with bytes KISS must escape. */
+    char longest[LINK_FRAME_MAX + 1];
+    memset(longest, 'y', LINK_FRAME_MAX); longest[LINK_FRAME_MAX] = 0;
+    longest[0] = '>'; longest[5] = (char)0xc0; longest[6] = (char)0xdb; longest[60] = (char)0xdc;
+    assert(phone("TEST01", 7, longest) == PKISS_OK);
+    assert(phone("TEST01", 7, longest) == PKISS_DUP);                          /* still pending */
+    assert(phone("TEST01", 7, "!4700.00N/12200.00W>phone") == PKISS_OK);
+    assert(phone("K7ABC", 1, ">not my radio") == PKISS_OK);                    /* resident refuses */
+    assert(phone("TEST01", 7, "}K7ABC>APRS:relayed") == PKISS_OK);             /* resident refuses */
+    assert(phone("TEST01", 7, ">one too many") == PKISS_FULL);
+    assert(out.queued == 4);
 
-    /* --- the radio authorizes ('M' on the debug cable sets this resident state) ---- */
+    /* --- the radio turns the TNC on ('M' on the debug cable sets this resident state) ---- */
     MST->magic = LINK_MSG_STATE_MAGIC;
     MST->authorized = 1;
 
-    /* 1st offer: the message. The resident validates the module's mailbox copy. */
+    /* 1st offer: the longest frame, whole. The resident validates the module's mailbox copy. */
     assert(answer_poll(0) == 2);
     assert(mb.offers == 1 && BOXP->state == LINK_BOX_OFFERED);
-    assert(!memcmp(BOXP->req.text, "hello from the truck", 20) && BOXP->req.msgid_len == 2);
+    {
+        struct link_msg_req want = ui_frame("TEST01", 7, longest);
+        assert(want.len == LINK_FRAME_MAX && !memcmp((void *)&BOXP->req, &want, sizeof want));
+    }
     assert(resident_accept() == LINK_MSG_OK);
     ticks(500);
     assert(out.accepted == 1 && out.e[0].state == POUT_ACCEPTED);
@@ -204,12 +186,12 @@ int main(void) {
     ticks(500);
     assert(out.sent == 1 && out.e[0].state == POUT_FREE);
 
-    /* 2nd: the ack. A corrupted offer is dropped by CRC; the same req_id is re-offered. */
+    /* 2nd: the position. A corrupted offer is dropped by CRC; the same req_id is re-offered. */
     assert(answer_poll(1) == 2);
     assert(mb.offers == 1 && BOXP->state == LINK_BOX_SENT);
     skew_ms += POUT_REOFFER_MS; now_ms += POUT_REOFFER_MS;
     assert(answer_poll(0) == 2);
-    assert(mb.offers == 2 && BOXP->req.kind == LINK_MSG_ACK);
+    assert(mb.offers == 2 && BOXP->req.frame[23] == '!');
     assert(resident_accept() == LINK_MSG_OK);
     BOXP->state = LINK_BOX_SENT;
     ticks(500);
@@ -234,7 +216,7 @@ int main(void) {
     assert(answer_poll(0) == 1);                       /* still in backoff */
     skew_ms += POUT_BACKOFF_MS; now_ms += POUT_BACKOFF_MS;
     assert(answer_poll(0) == 2);
-    assert(resident_accept() == LINK_MSG_INVALID);     /* the BLN bulletin */
+    assert(resident_accept() == LINK_MSG_INVALID);     /* the relayed frame */
     ticks(500);
     assert(out.rejected == 2);
 
@@ -242,8 +224,7 @@ int main(void) {
     {
         struct pout_entry e = {0};
         uint8_t w[MAX_WIRE], stale[4] = {1, 2, 3, 4};
-        e.q.kind = LINK_MSG_TEXT; memcpy(e.q.src_call, "TEST01", 6); e.q.src_ssid = 7;
-        memcpy(e.q.addressee, "W7XYZ    ", 9); e.q.text_len = 2; memcpy(e.q.text, "hi", 2);
+        e.q = ui_frame("TEST01", 7, ">hi");
         e.req_id = 900; e.state = POUT_QUEUED;
         unsigned inv = mb.offer_invalid;
         inject(w, pout_offer(w, stale, &out, &e, now_ms), ~0u);
@@ -252,23 +233,18 @@ int main(void) {
     }
 
     /* Expiry: a request never offered within its lifetime is dropped, not sent late. */
-    assert(phone("TEST01", 7, ":W7XYZ    :too late{55") == PMSG_OK);
+    assert(phone("TEST01", 7, ">too late") == PKISS_OK);
     skew_ms += POUT_TTL_MS; now_ms += POUT_TTL_MS;
     assert(!pout_next(&out, now_ms) && out.expired == 1);
 
-    /* Authorization removed: quiet again, no more polls. */
+    /* Switched off: quiet again, no more polls. */
     MST->authorized = 0;
     ticks(2 * STATS_TICKS);
     unsigned p = rx.polls;
     ticks(10 * STATS_TICKS);
     assert(rx.polls == p);
 
-    printf("phone messaging transport passed: %u polls, %u offers, %u results, reasons "
-           "ok=%u notmsg=%u rej=%u badid=%u badtext=%u badaddr=%u dup=%u full=%u notdata=%u\n",
-           (unsigned)rx.polls, (unsigned)mb.offers, results_seen, (unsigned)out.reasons[PMSG_OK],
-           (unsigned)out.reasons[PMSG_NOT_MESSAGE], (unsigned)out.reasons[PMSG_REJ],
-           (unsigned)out.reasons[PMSG_BAD_ID], (unsigned)out.reasons[PMSG_BAD_TEXT],
-           (unsigned)out.reasons[PMSG_BAD_ADDRESSEE], (unsigned)out.reasons[PMSG_DUP],
-           (unsigned)out.reasons[PMSG_FULL], (unsigned)out.reasons[PMSG_NOT_DATA]);
+    printf("phone KISS transport passed: %u polls, %u offers, %u results\n", (unsigned)rx.polls,
+           (unsigned)mb.offers, results_seen);
     return 0;
 }

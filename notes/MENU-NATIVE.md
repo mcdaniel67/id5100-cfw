@@ -133,8 +133,8 @@ with the row pointers patched by hand and with the packed 1.28 head
 - **Older heads.** Below 1.28 MAIN drops the item from the end of the
   working list (count `BF26`, last `BF22`, cursor `BF1E`, top `BF20`) before
   the stock builder runs, so no blank cell appears.
-- **Page.** Remote control and Phone messages (arrows choose; OK or QUICK
-  toggles; 30 minutes each), then link rate, XIAO address and XIAO build
+- **Page.** Remote control (30 minutes) and Phone TNC (arrows choose; OK or
+  QUICK toggles), then link rate, XIAO address and XIAO build
   (`notes/LINK.md` "Modchip menu"). BACK and MENU stay stock.
 - Open checks: hardware. This changes a page-handler word, so run the QUICK
   probe drill.

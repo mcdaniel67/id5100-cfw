@@ -43,10 +43,9 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
     row(page, at++, s->selected == MODCHIP_REMOTE, "Remote control", &l);
 
     l.n = 0;
-    if (!v->messaging) put(&l, "n/a");
-    else if (v->msg_s) minutes(&l, v->msg_s);
-    else put(&l, "Off");
-    row(page, at++, s->selected == MODCHIP_MESSAGES, "Phone messages", &l);
+    /* The runner refuses to switch it on without an APRS side: say so. */
+    put(&l, v->tnc ? "On" : v->tx_ready ? "Off" : "Start APRS");
+    row(page, at++, s->selected == MODCHIP_TNC, "Phone TNC", &l);
 
     l.n = 0;
     put(&l, v->link == MODCHIP_NO_MODULE ? "No module" : v->link == MODCHIP_ACTIVE ? "Active" : "Quiet");
@@ -76,7 +75,7 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
 unsigned modchip_key(struct modchip_page *s, const struct modchip_view *v, unsigned key)
 {
     if (key == MODCHIP_UP || key == MODCHIP_DOWN) {
-        s->selected = s->selected == MODCHIP_REMOTE ? MODCHIP_MESSAGES : MODCHIP_REMOTE;
+        s->selected = s->selected == MODCHIP_REMOTE ? MODCHIP_TNC : MODCHIP_REMOTE;
         return MODCHIP_NONE;
     }
     if (key != MODCHIP_OK) return MODCHIP_NONE;
@@ -84,6 +83,5 @@ unsigned modchip_key(struct modchip_page *s, const struct modchip_view *v, unsig
         if (v->link == MODCHIP_NO_MODULE) return MODCHIP_NONE;
         return v->grant_s ? MODCHIP_REVOKE : MODCHIP_GRANT;
     }
-    if (!v->messaging) return MODCHIP_NONE;
-    return v->msg_s ? MODCHIP_MSG_OFF : MODCHIP_MSG_ON;
+    return v->tnc ? MODCHIP_TNC_OFF : v->tx_ready ? MODCHIP_TNC_ON : MODCHIP_NONE;
 }

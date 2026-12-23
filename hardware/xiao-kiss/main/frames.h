@@ -10,8 +10,7 @@
 
 /* SCI4 link v0 (notes/LINK.md). Each SLIP frame carries a body and a fresh
  * CRC-16/X-25 over the body, low byte first, as
- * [type][payload]. Only the phone-facing
- * interface carries KISS (port zero, no FCS). */
+ * [type][payload]. Only the phone-facing interface carries KISS (port zero, no FCS). */
 enum { MAX_AX = 328, END = 0xc0, ESC = 0xdb, MAX_WIRE = 2 * (MAX_AX + 3) + 2 };
 enum {
     LINK_T_AX25 = 0x01,   /* AX.25 frame, no FCS */
@@ -20,14 +19,13 @@ enum {
     LINK_T_STATS = 0x04,  /* struct link_stats, big-endian */
     LINK_T_HELLO = 0x09, /* kind, sequence u32 BE, optional BLE subscription */
     LINK_POLL = 1, LINK_REPLY = 2, LINK_RECEIPT = 3,
-    /* Phone messaging (notes/LINK.md "Phone messaging"):
-     * OFFER X->M: kind, poll seq u32, req_id u16 BE, then struct link_msg_req
-     *   fields in order (kind, ssid, call[6], addressee[9], msgid_len, msgid[5],
-     *   text_len, text[text_len]) - LINK_MSG_OFFER_FIXED + text_len bytes.
-     * RESULT M->X: kind, req_id u16 BE, box state, result. */
+    /* Phone KISS TNC (notes/LINK.md "Phone KISS TNC"):
+     * OFFER X->M: kind, poll seq u32, req_id u16 BE, then the AX.25 frame, no FCS.
+     * RESULT M->X: kind, req_id u16 BE, box state, result. Kind 1 was the
+     * structured message offer. */
     LINK_T_MSG = 0x0A,
-    LINK_MSG_OFFER = 1, LINK_MSG_RESULT = 2,
-    LINK_MSG_OFFER_FIXED = 32, LINK_MSG_RESULT_LEN = 6,
+    LINK_MSG_RESULT = 2, LINK_MSG_OFFER = 3,
+    LINK_MSG_OFFER_FIXED = 8, LINK_MSG_RESULT_LEN = 6,
     /* Remote head input (notes/LINK.md "Remote head input"):
      * OFFER X->M: kind, poll seq u32, id u16 BE, class, code, hold ms u16 BE (12 B).
      * RESULT M->X: kind, id u16 BE, result (5 B). The two event bytes are what the

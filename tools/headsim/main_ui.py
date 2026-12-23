@@ -199,10 +199,10 @@ class MainUI:
     def modchip_peer(self, *, link: int = LINK_COMP_ACTIVE, heard: bool = True,
                      info: bool = True, ip: Iterable[int] = (192, 168, 1, 40),
                      build: str = "bce8a78", heard_s: int = 1, grant_s: int = 0,
-                     msg_s: int = 0, now_ms: int = 10000) -> None:
+                     tnc: bool = False, now_ms: int = 10000) -> None:
         ip = tuple(ip)
         self.lib.eui_modchip_peer(link, int(heard), int(info), *ip, build.encode(),
-                                  heard_s, grant_s, msg_s, now_ms)
+                                  heard_s, grant_s, int(tnc), now_ms)
 
     def modchip_pass(self, passes: int) -> None:
         self.lib.eui_modchip_pass(passes)

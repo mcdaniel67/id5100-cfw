@@ -89,7 +89,7 @@ $(BUILD)/update-entry.bin: $(BUILD)/update-entry.elf
 
 # link4 (rx7): the companion link, embedded by --companion builds (notes/LINK.md "link4").
 $(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
-	$(CC) $(CFLAGS) -DPARSER_MAX=128 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4.map $< -o $@
+	$(CC) $(CFLAGS) -DPARSER_MAX=140 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4.map $< -o $@
 
 # Head framebuffer-mode bench test (needs head 1.29): streams a moving frame ~30 s.
 $(BUILD)/fbtest.elf: fbtest/fbtest.c fbtest/fbtest.h ../ui/fbz.c ../ui/fbz.h ../platform/plat.h module.ld | $(BUILD)

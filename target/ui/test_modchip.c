@@ -41,24 +41,24 @@ int main(void)
     struct modchip_page s = {0};
     struct modchip_view v = {0};
 
-    /* No module: nothing to grant; messages still reflect the build. */
+    /* No module: nothing to grant; the TNC needs an APRS side. */
     fresh();
-    v.messaging = 1;
     modchip_render(&s, &v, page);
     assert(line_is(0, "Modchip                   "));
     assert(row_is(2, 1, "Remote control", "--"));
+    assert(row_is(3, 0, "Phone TNC", "Start APRS"));
     assert(row_is(4, 0, "Link", "No module"));
     assert(row_is(5, 0, "XIAO", "--"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_NONE);
 
     /* Linked, identity known, nothing granted. */
-    v.link = MODCHIP_ACTIVE; v.heard = 1; v.heard_s = 1; v.info = 1;
+    v.link = MODCHIP_ACTIVE; v.tx_ready = 1; v.heard = 1; v.heard_s = 1; v.info = 1;
     v.ip[0] = 192; v.ip[1] = 168; v.ip[2] = 1; v.ip[3] = 40;
     strcpy(v.build, "bce8a78");
     fresh();
     modchip_render(&s, &v, page);
     assert(row_is(2, 1, "Remote control", "Off"));
-    assert(row_is(3, 0, "Phone messages", "Off"));
+    assert(row_is(3, 0, "Phone TNC", "Off"));
     assert(row_is(4, 0, "Link", "Active"));
     assert(row_is(5, 0, "XIAO", "192.168.1.40"));
     assert(row_is(6, 0, "XIAO build", "bce8a78"));
@@ -69,23 +69,21 @@ int main(void)
     assert(row_is(2, 1, "Remote control", "30 min"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_REVOKE);
 
-    /* The other row: phone messaging. */
-    assert(modchip_key(&s, &v, MODCHIP_DOWN) == MODCHIP_NONE && s.selected == MODCHIP_MESSAGES);
-    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_MSG_ON);
-    v.msg_s = 61;
+    /* The other row: the phone KISS TNC. */
+    assert(modchip_key(&s, &v, MODCHIP_DOWN) == MODCHIP_NONE && s.selected == MODCHIP_TNC);
+    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_TNC_ON);
+    v.tnc = 1;
     fresh();
     modchip_render(&s, &v, page);
     assert(row_is(2, 0, "Remote control", "30 min"));
-    assert(row_is(3, 1, "Phone messages", "2 min"));
-    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_MSG_OFF);
-    assert(modchip_key(&s, &v, MODCHIP_UP) == MODCHIP_NONE && s.selected == MODCHIP_REMOTE);
-
-    /* A standalone build has no messaging to switch. */
-    v.messaging = 0; s.selected = MODCHIP_MESSAGES;
-    fresh();
-    modchip_render(&s, &v, page);
-    assert(row_is(3, 1, "Phone messages", "n/a"));
+    assert(row_is(3, 1, "Phone TNC", "On"));
+    /* Off always works, even after the APRS side went away. */
+    v.tx_ready = 0;
+    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_TNC_OFF);
+    v.tnc = 0;
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_NONE);
+    v.tx_ready = 1;
+    assert(modchip_key(&s, &v, MODCHIP_UP) == MODCHIP_NONE && s.selected == MODCHIP_REMOTE);
 
     /* An older XIAO: no identity, only when it was last heard. */
     v.info = 0; v.heard_s = 7;
@@ -102,6 +100,6 @@ int main(void)
     ui_panel_mark(page, PANEL_LIST);
     page[5] |= PANEL_SELECT;
     assert(ui_panel_kind(page) == PANEL_LIST && adl_panel(page, record));
-    printf("modchip passed: rows, cursor, grant/revoke, messaging, older XIAO, panel record\n");
+    printf("modchip passed: rows, cursor, grant/revoke, phone TNC, older XIAO, panel record\n");
     return 0;
 }

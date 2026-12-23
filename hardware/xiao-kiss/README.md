@@ -9,7 +9,7 @@ head-screen mirror and web input, and it updates itself over Wi-Fi.
 
 | MAIN side | Link | What this app does with it |
 |---|---|---|
-| link4 (`--companion` build) | 153,600 (`LINK_BAUD`) | Frames, display block, status, grant flag, web input, phone-message offers |
+| link4 (`--companion` build) | 153,600 (`LINK_BAUD`) | Frames, display block, status, grant flag, web input, phone frame offers |
 | Standalone build | none | Nothing; leave the XIAO unwired |
 
 ## Data path
@@ -28,9 +28,9 @@ phone with a stale key triggers repeat pairing. Any nearby client can take
 the slot and see received frames. UART congestion or a slow phone can drop
 packets; the USB log reports queueing, not phone delivery.
 
-Phone writes are discarded unless `PHONE_MSG_TX` is 1. Then addressed
-messages and ACKs are offered to MAIN, which still refuses them unless the
-radio was locally authorized ([phone messaging](../../notes/LINK.md#phone-messaging)).
+KISS data frames from the phone are offered to MAIN, which refuses them until
+Phone TNC is switched on at the radio
+([KISS TNC](../../notes/LINK.md#phone-kiss-tnc)).
 Boot messages may appear on D6 during reset.
 
 Use the APRSdroid BLE KISS profile with service
@@ -118,6 +118,7 @@ These checks cover the XIAO alone:
 2. A received station appears in APRSdroid with the same callsign and
    payload as the radio's record.
 3. Disconnect and resubscribe; check slow-client drops and range with the
-   cover installed. With `PHONE_MSG_TX 0`, phone writes never reach MAIN.
+   cover installed. With Phone TNC off, nothing the phone writes is
+   transmitted.
 4. OTA: the new slot reports valid. A deliberately broken Wi-Fi config
    rolls back at the next reset.

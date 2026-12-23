@@ -18,13 +18,9 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "rom/ets_sys.h"
 #include "freertos/stream_buffer.h"
 #include "local_config.h"
-#include "phone_msg.h"
-/* Phone -> radio messaging is a build-time opt-in (local_config.h). Off: phone
- * writes are counted and discarded, exactly as before. On: MAIN still refuses
- * every request until the radio is locally authorized ('M'). */
-#ifndef PHONE_MSG_TX
-#define PHONE_MSG_TX 0
-#endif
+#include "phone_kiss.h"
+/* Phone -> radio KISS. MAIN refuses every frame until the TNC is switched on at
+ * the radio (MENU > Modchip). */
 static StreamBufferHandle_t phone_rx;
 static atomic_uint phone_dropped;
 #include "soc/gpio_sig_map.h"
@@ -42,7 +38,7 @@ int bridge_subscribed(void) { return (uint16_t)atomic_load(&session) != BLE_HS_C
 static int access_cb(uint16_t c, uint16_t a, struct ble_gatt_access_ctxt *ctx, void *arg) {
     if (ctx->op != BLE_GATT_ACCESS_OP_WRITE_CHR)
         return BLE_ATT_ERR_READ_NOT_PERMITTED;
-    if (PHONE_MSG_TX && phone_rx) {
+    if (phone_rx) {
         uint8_t buf[512];
         uint16_t n = OS_MBUF_PKTLEN(ctx->om);
         if (n > sizeof buf || ble_hs_mbuf_to_flat(ctx->om, buf, sizeof buf, &n) ||
@@ -179,15 +175,15 @@ static void reply_to_main(const struct link_rx *r) {
     }
     if (last && now - last < 500000) return;   /* routine replies stay sparse */
     last = now;
-    struct pout_entry *e = PHONE_MSG_TX ? pout_next(&outbox, ms_now()) : 0;
+    struct pout_entry *e = pout_next(&outbox, ms_now());
     if (e) {
         unsigned n = pout_offer(wire, r->challenge, &outbox, e, ms_now());
-        printf("phone msg: offer req %u (%s)\n", e->req_id, e->q.kind == LINK_MSG_ACK ? "ack" : "text");
+        printf("phone kiss: offer req %u, %u bytes\n", e->req_id, e->q.len);
         send_to_main(wire, n, 2500);
     } else {
         send_to_main(wire, link_reply(wire, r, bridge_subscribed()), 2500);
     }
-    web_phone_msg(&outbox, atomic_load(&phone_dropped), PHONE_MSG_TX);
+    web_phone(&outbox, atomic_load(&phone_dropped));
 }
 static struct pkiss pk;
 static void phone_bytes(void) {
@@ -198,12 +194,12 @@ static void phone_bytes(void) {
             const uint8_t *f;
             unsigned len;
             int r = pkiss_feed(&pk, buf[i], &f, &len);
-            if (r == PMSG_OK) {
+            if (r == PKISS_OK) {
                 r = pout_add_frame(&outbox, f, len, ms_now());
-                printf("phone msg: frame %u bytes -> %d\n", len, r);
-                web_phone_msg(&outbox, atomic_load(&phone_dropped), PHONE_MSG_TX);
-            } else if (r == PMSG_NOT_DATA) {
-                outbox.reasons[PMSG_NOT_DATA]++;
+                printf("phone kiss: frame %u bytes -> %d\n", len, r);
+                web_phone(&outbox, atomic_load(&phone_dropped));
+            } else if (r == PKISS_NOT_DATA) {
+                outbox.reasons[PKISS_NOT_DATA]++;
             }
         }
     }
@@ -215,7 +211,7 @@ static void phone_reset(void) {
 }
 
 void app_main(void) {
-    if (PHONE_MSG_TX) phone_rx = xStreamBufferCreate(2048, 1);
+    phone_rx = xStreamBufferCreate(2048, 1);
     ESP_ERROR_CHECK(gpio_set_direction(11, GPIO_MODE_DISABLE));
     ESP_ERROR_CHECK(gpio_set_pull_mode(11, GPIO_FLOATING));
     uart_config_t cfg = {.baud_rate = LINK_BAUD,
@@ -271,7 +267,7 @@ void app_main(void) {
             }
         }
         unsigned id = atomic_load(&session);
-        if (PHONE_MSG_TX) phone_bytes();
+        phone_bytes();
         if (prev != id) {
             p.active = 0;
             phone_reset();
@@ -312,9 +308,9 @@ void app_main(void) {
                 break;
             case LINK_EV_MSG_RESULT:
                 pout_result(&outbox, link.msg_req_id, link.msg_state, link.msg_result, ms_now());
-                printf("phone msg: req %u state %u result %u\n", link.msg_req_id, link.msg_state,
+                printf("phone kiss: req %u state %u result %u\n", link.msg_req_id, link.msg_state,
                        link.msg_result);
-                web_phone_msg(&outbox, atomic_load(&phone_dropped), PHONE_MSG_TX);
+                web_phone(&outbox, atomic_load(&phone_dropped));
                 break;
             case LINK_EV_RECEIPT:
                 web_receipt(&link);

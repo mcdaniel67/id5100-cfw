@@ -191,116 +191,74 @@ This implicates activity outside the D6 reply alone. The coupling path,
 audibility during mirror-only operation and behavior with phone connected
 remain unresolved. Avoid continuous debug polling during listening tests.
 
-## Phone messaging
+## Phone KISS TNC
 
-APRSdroid addressed messages and acks reach RF through MAIN's existing
-runner. Every layer is opt-in and each layer re-checks the request. Code:
-`hardware/xiao-kiss/main/phone_msg.h`, `link0.c`
-(`link2.bin`), `target/link_msg.h`, `target/aprs_message.c`, and
-`beacon_run.c` built with `-DCOMPANION`.
+An APRS app on the phone gets a normal KISS TNC over BLE: received frames go to
+it, and the frames it writes (positions, status, messages, ACKs) go on the
+air unchanged. Code: `hardware/xiao-kiss/main/phone_kiss.h`, `link0.c`,
+`target/link_msg.h`, `target/phone_frame.c`, `beacon_run.c`.
 
-**Opt-ins.** Off at each of these layers means nothing is offered or sent.
+**Switch.** MENU > Modchip > Phone TNC, or `tools/link0.py tnc-on` / `tnc-off`
+over the debug cable (runner commands `M` / `m`). Off at every power-up. On
+until switched off, DISARM or a fault; there is no timer. It needs an APRS side
+with a transmit channel, a saved callsign and no latched fault. The phone, the
+XIAO and the module cannot switch it. Off, the module does not poll and MAIN
+refuses every frame. Receiving does not depend on it.
 
-| Layer | Off by default | On |
-|---|---|---|
-| XIAO build | `PHONE_MSG_TX` 0: phone writes are counted and discarded | Offers parsed messages on MAIN polls |
-| MAIN build | Without `--companion`, standalone CFW has no mailbox reader and no message frames | The runner consumes the mailbox |
-| Radio, local | Never authorized at boot or after DISARM, a fault or 30 minutes | `tools/link0.py msg-auth` queues runner command `M` over RTS05 |
+**Path.** The XIAO takes KISS data frames on port 0, 17 to 126 bytes without
+FCS, and ignores every other command (TXDELAY, frequency). A BLE session change
+resets the parser. It holds four frames for at most 60 s, drops a frame that is
+already waiting, and answers a poll (every ~2 s) with one offer, paced at about
+3.5 ms per byte. With no result it offers the same `req_id` again after 3 s;
+after BUSY or RATE it waits 5 s. One frame is in flight at a time, in order.
 
-The phone, the XIAO and the module cannot authorize. Quiet link2 polls only
-while the resident reports authorization. Without it, SCI4 carries APRS
-only.
+The module accepts an offer only within 3,000 passes of its own poll, with the
+poll sequence echoed, a legal length and a CRC. It never overwrites an offered or
+accepted frame in the mailbox (`0x1E700`, `struct link_msg_box`); it answers
+BUSY itself. It reports each verdict as a RESULT.
 
-**Path.** The phone writes KISS. The XIAO accepts a port 0 data frame with
-an AX.25 UI header and `:ADDRESSEE:text{id` or `:ADDRESSEE:ackid`. It drops
-positions, status, telemetry, `rej`, `{MM}AA` reply acks, non-printable
-text, `| ~ {`, more than 67 characters, other KISS commands and partial
-frames. A BLE session change resets the parser. The outbox holds four
-entries for at most 120 s and drops duplicate pending entries. It answers a
-poll with one OFFER, structured fields only and never a frame, paced at
-about 3.5 ms per byte. With no RESULT it offers the same `req_id` again
-after 3 s. After BUSY or RATE it backs off 5 s. One request is in flight at
-a time.
+**Resident checks**, every step, reading the mailbox only while `MOD_PTR` is
+`0x1D000` with an `RMOD`/`RMU1` header:
 
-The module accepts an OFFER only within 3,000 passes of its own poll and
-with the poll sequence echoed, an exact length and a CRC. It writes the
-mailbox (`0x1E700`, `struct link_msg_box`) only if the mailbox holds no
-offered or accepted request. Otherwise it answers BUSY itself. It reports
-each resident verdict as a RESULT.
+1. The TNC is on and the mailbox CRC matches.
+2. The frame is AX.25 UI, PID F0, 2 to 10 well-formed addresses, no
+   digipeater marked as used, and not third-party traffic (`}`).
+3. The source is this station's base call, with any SSID.
+4. The runner is idle, with an APRS TX owner and valid settings.
+5. At least 5 s since our last transmission; the same frame not accepted in
+   the last 10 s; a burst of 5, refilled one per 10 s.
 
-**Resident checks.** The resident runs these checks every step. It reads
-the mailbox only while `MOD_PTR` is `0x1D000` with an `RMOD`/`RMU1`
-header, so never while `update-entry` owns the window.
+An accepted frame sets `BEACON_MESSAGE` on the single pending opportunity and
+passes every existing gate except GPS: band, frequency, voice, carrier on both
+bands, clear qualification, coordinator RX stop, re-check at ROUTE, the 1.8 s
+burst bound and release. It is staged with `manual_policy` 2, which only
+`aprs_dynamic_begin_fresh` (the runner) accepts; the RAM-module API refuses it.
 
-1. Local authorization is current.
-2. The mailbox CRC matches.
-3. Fields validate. The source is this station's base call with any SSID,
-   so ACKs reach the phone's call. The addressee is 1–9 characters of
-   `A-Z 0-9 -`, not `BLN*`/`NWS*` and not ourselves. The msgid is 0–5
-   alphanumerics. Text is 1–67 characters of printable ASCII without `| ~ {`.
-   An ack has an id and no text.
-4. The runner is idle with no pending, manual or message work, and it has
-   a valid APRS TX owner and settings.
-5. At least 5 s have passed since our last transmission.
-6. The same request was not accepted in the last 25 s. APRS retries
-   arrive after at least 30 s and pass.
-7. The token bucket allows it: a burst of 3, refilled one per 20 s.
+**Outcomes.** SENT or FAILED (cancelled, interrupted, faulted). The radio never
+retries. A queued frame is cancelled by switching off, DISARM, unload, a mailbox
+overwrite, an owner or band change, or a fault; a fault also switches the TNC
+off. APRSdroid's `BLE OK` only means the XIAO took the bytes: `/api/status`
+(`phone_kiss`) and the serial log show what happened next.
 
-Accepted requests set `BEACON_MESSAGE` on the single pending opportunity.
-They pass every existing gate except GPS: band, frequency, voice, carrier on
-both bands, clear qualification, coordinator RX stop, re-check at ROUTE,
-the 1.8 s burst bound and release. The frame uses the station's tocall and
-path with the validated source. It is staged with `manual_policy` 2, which
-only `aprs_dynamic_begin_fresh` (the runner) accepts. The RAM-module API
-refuses it.
+**With the radio's own beacon.** Independent: with AUTO on, both beacon. Each
+phone frame restarts AUTO's interval. Let one of them send positions.
 
-**Outcomes.** Results are SENT or FAILED (cancelled, interrupted or
-faulted). There is no retry inside the radio: the phone's APRS retry
-decides, and a failed request is forgotten for duplicate purposes. A queued
-message is cancelled by DISARM, unload, a mailbox overwrite (the replacing
-offer is refused too), an owner or band change, or a fault. A fault also
-revokes authorization. `M` is refused without a TX owner. The coordinator
-`tx_due`, the UI quiescent check and `update-entry` treat a pending message
-like a manual beacon.
+**BLE.** Writes need no pairing. One client connects at a time, so a connected
+phone holds the slot; with none connected, a nearby device could send frames under
+this station's call while the TNC is on.
 
-**Range.** Resident state is 48 bytes at `0x1C4C0`, between slot metadata
-and packed symbols (asserted in `layout.h`). The mailbox at `0x1E700` is
-checked against the display shadow, the `update-entry` budget
-`0x1E400–0x1E5FF` (enforced by its build) and the window end.
-`tools/link0.py unload` invalidates the mailbox before clearing the module
-pointer.
+**State.** `0x1C4C0`, magic `MSG2` (`MSG1` had a 30-minute expiry), checked in
+`layout.h`. The mailbox is checked against the `update-entry` budget
+`0x1E400-0x1E5FF` and the window end. `link0.py unload` invalidates it before
+clearing the module pointer.
 
-**Delivery status.** APRSdroid's `BLE OK` means the XIAO took the bytes.
-The XIAO web status (`phone_msg`) and serial log show offered, accepted,
-sent, failed, rejected and reasons. Only a returning ACK proves delivery.
+**Tests** (host only): `target/test_phone_frame.c` (frames decoded back from
+NRZI), `target/service/test_msgtx.c` and `tests/test_message_lifecycle.c`
+(runner, mocked RF, the real TGI3A ISR), `hardware/xiao-kiss/test_kiss.c` (KISS to
+mailbox and results back).
 
-**Tests (host only; no device, RF or flash):**
-- `target/test_aprs_message.c`: validation and identity, frames decoded
-  back from NRZI, duplicate vs retry, rate, and the unchanged position
-  frame.
-- `target/service/test_msgtx.c`: the runner and coordinator with mocked RF
-  and the real TGI3A ISR. Covers off by default, authorization and
-  expiry, carrier wait without GPS, module-API refusal, cancel, unload,
-  utility ownership, PTT, fault, minimum gap and no auto-beacons.
-- `hardware/xiao-kiss/test_msg.c` (`-DLINK_DUPLEX -DLINK_MSG`): phone KISS
-  through the outbox and link2 into the mailbox, checked by the resident's
-  CRC and validation, with RESULT back. Covers corruption, stale window,
-  BUSY backoff, expiry and the quiet stop.
-- `tests/test_link_loader.py`: mailbox invalidation order.
-
-**Builds:**
-- link2 was a 3,624-byte module ending at `1DE28` (no longer a build target).
-- `firmware.mk EXTRA_CPPFLAGS=-DLINK_MSG` builds the resident at 57,456
-  bytes against 54,780 without it. RX `.bss` is unchanged.
-- ESP-IDF builds the XIAO firmware with `PHONE_MSG_TX` 0 and 1.
-
-**Remaining live checks:**
-- Offer pacing against the real foreground loop rate (UART errors and
-  `offer_invalid`).
-- An authorized message on the dummy load, decoded by Dire Wolf.
-- An ACK round trip with a second station.
-- DISARM and PTT cancellation on the radio.
-- `update-entry` after `unload` with the mailbox live.
+**Open, on hardware:** a frame of each kind on a dummy load decoded by Dire Wolf,
+an ACK round trip with a second station, PTT and switch-off cancellation.
 
 ## Boot-loaded link
 
@@ -454,8 +412,8 @@ MENU > Modchip (`notes/MENU-NATIVE.md` "Slots") is the front-panel switch
 for the XIAO. Its page lists:
 
 - **Remote control**: OK or QUICK grants 30 minutes, or revokes.
-- **Phone messages**: `M`/`m` through the service command byte; beacon_run
-  still checks TX ownership.
+- **Phone TNC**: On, Off, or "Start APRS" when no APRS side can transmit;
+  `M`/`m` through the service command byte ([above](#phone-kiss-tnc)).
 - **Link**: No module, Quiet or Active (SCI4 running).
 - **XIAO**: the station IP, "No Wi-Fi", or when the XIAO was last heard.
 - **XIAO build**.
@@ -489,7 +447,7 @@ of `test_fast.c`.
 | `1D3A0–1D3A3` | TXI4 DTC vector (DTCVBR = `1D000`; RXI4 at `1D39C` unused) |
 | `1D3A4–1E447` | code; the limit is `1E448` |
 | `1E448–1E6DF` | transmit buffer (DTC source) |
-| `1E700–1E767` | phone-message mailbox (resident ABI) |
+| `1E700–1E789` | phone frame mailbox (resident ABI) |
 | `1E7C0–1E7FF` | companion block (rx7, `link_companion.h`) |
 
 `tools/link0.py unload` clears the module pointer first, then stops the DTC
