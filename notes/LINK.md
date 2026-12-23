@@ -257,6 +257,11 @@ NRZI), `target/service/test_msgtx.c` and `tests/test_message_lifecycle.c`
 (runner, mocked RF, the real TGI3A ISR), `hardware/xiao-kiss/test_kiss.c` (KISS to
 mailbox and results back).
 
+**Live, TNC off, no RF:** `tools/ble_kiss.py` stood in for the phone from a
+Linux PC. Three frames went phone, XIAO, module, mailbox and were each refused
+`unauthorized`; nothing keyed. With APRS receiving on A, off-air packets arrived
+over BLE with their digipeater paths, escaped bytes included in a planted frame.
+
 **Open, on hardware:** a frame of each kind on a dummy load decoded by Dire Wolf,
 an ACK round trip with a second station, PTT and switch-off cancellation.
 

@@ -23,6 +23,15 @@ and accumulates the signed result in the owner's mailbox. UI tick
 drains the mailbox. The other side retains its stock acceleration and
 memory or VFO actions.
 
+**Turning a dial from software.** Adding to the counter at `12049 + band` acts as
+the physical dial: stock consumes it (`12005 + band` follows), applies its own
+guards and saves as usual. Live, disarmed, over the debug port: A in VFO mode
+stepped 144.390 to 144.400 and back in 5 kHz clicks; B in memory mode walked
+three memories out and back (`12337 + 2 * band` is the memory number). Send
+memory clicks one at a time: a change of -2 moved one memory. The running APRS
+side takes its dial as described above. Whether a real click in between is lost
+is untested.
+
 ## Tuner
 
 The active stock record starts at `122A1 + 39h × band` and accepts
