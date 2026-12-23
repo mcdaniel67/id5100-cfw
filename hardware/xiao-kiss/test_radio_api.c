@@ -26,8 +26,16 @@ int main(void) {
     radio_state(&v, s, 1000);
     ask("status\n", 1100);
     HAS("\"remote\":1"); HAS("\"main\":\"b\""); HAS("\"aprs\":{\"on\":1,\"side\":\"a\",\"beacon\":0}");
-    HAS("\"a\":{\"hz\":144390000,\"mode\":\"vfo\",\"name\":\"\",\"memory\":\"\",\"channel\":null,\"busy\":0,\"signal_raw\":496}");
+    HAS("\"a\":{\"hz\":144390000,\"mode\":\"aprs\",\"name\":\"N AMERICA\",\"memory\":\"\",\"channel\":null,\"busy\":0,\"signal_raw\":496}");
     HAS("\"b\":{\"hz\":442625000,\"mode\":\"memory\",\"name\":\"WB7\\\"DOB\\\\       ?\",\"memory\":\"A73\",\"channel\":89,\"busy\":1");
+
+    /* APRS started from a memory: its own channel shows, not the memory underneath. */
+    { struct radio_view w = v; uint8_t *p = w.s + LINK_STATE_SIDES;
+      p[4] = 0x27; memcpy(p, "\x08\x9a\x9b\x30", 4); memcpy(p + 8, "WA7SRT          A03   \x00\x03", 24);
+      assert(radio_status(&w, &r, out, sizeof out, 1100));
+      HAS("\"a\":{\"hz\":144350000,\"mode\":\"aprs\",\"name\":\"PUGET VHF\",\"memory\":\"\",\"channel\":null");
+      w.s[LINK_STATE_FLAGS] = LINK_STATE_MAIN_B; radio_status(&w, &r, out, sizeof out, 1100);
+      HAS("\"mode\":\"memory\",\"name\":\"WA7SRT"); }
 
     /* The longest possible reply still fits. */
     { struct radio_view w = v; memset(w.s + 2, 0xff, LINK_STATE_LEN - 2);
@@ -59,6 +67,9 @@ int main(void) {
     assert(radio_api(&v, &r, (const uint8_t *)"main a\0", 7, out, sizeof out, 5100)); HAS("bad_request");
     assert(r.state == RIN_EMPTY);
     ask("tune a 146520000", 5100); HAS("aprs_side"); assert(r.state == RIN_EMPTY);
+    ask("tone a off", 5100); HAS("aprs_side"); ask("oper a fm", 5100); HAS("aprs_side"); assert(r.state == RIN_EMPTY);
+    { static const char *const ok[] = {"power a low", "volume a 9", "squelch a 0"}; /* still the user's */
+      for (unsigned i = 0; i < 3; i++) { ask(ok[i], 5100); HAS("\"ok\":1"); assert(r.set); r.state = RIN_EMPTY; } }
     s[LINK_STATE_FLAGS] = LINK_STATE_MAIN_B; radio_state(&v, s, 5100);
     static const struct { const char *q; uint8_t what, side; uint32_t value; } sets[] = {
         {"tune a 146520000", 1, 0, 146520000}, {"tune b 446006250\n", 1, 1, 446006250}, {"memory b 89", 2, 1, 89},

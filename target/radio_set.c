@@ -244,7 +244,9 @@ static int scan_stop_busy(void)
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
 {
     if (side > 1u) return RADIO_SET_REFUSED;
-    if (RD8(0x1c3c8u) == 1u && RD8(0x1c3c9u) && RD8(0x1c3cau) == side) return RADIO_SET_REFUSED; /* APRS has it */
+    /* APRS owns that side's frequency, mode and tone; its power and levels are still the user's. */
+    if (RD8(0x1c3c8u) == 1u && RD8(0x1c3c9u) && RD8(0x1c3cau) == side &&
+        what != RADIO_SET_POWER && what != RADIO_SET_VOLUME && what != RADIO_SET_SQUELCH) return RADIO_SET_REFUSED;
     if (what == RADIO_SET_SCAN && (!value || scanning(side)))
         return scan_stop_busy() ? RADIO_SET_BUSY : set_scan(side, value);
     if (stock_busy(side)) return RADIO_SET_BUSY;

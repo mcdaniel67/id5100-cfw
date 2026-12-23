@@ -172,8 +172,10 @@ int main(void)
         assert(radio_set(w, 0, 1) == RADIO_SET_BUSY && radio_set(w, 1, 0) == RADIO_SET_BUSY);
     m[0x12422] = 0; m[0x13ed6] = 9; assert(radio_set(RADIO_SET_SCAN, 0, 0) == RADIO_SET_BUSY); m[0x13ed6] = 0;
     m[0x1c3c8] = 1; m[0x1c3c9] = 1; m[0x1c3ca] = 0;
-    for (unsigned w = RADIO_SET_POWER; w <= RADIO_SET_MONITOR; w++) assert(radio_set(w, 0, 0) == RADIO_SET_REFUSED);
+    for (unsigned w = RADIO_SET_POWER + 1; w <= RADIO_SET_TONE_VALUE; w++)
+        if (w != RADIO_SET_VOLUME && w != RADIO_SET_SQUELCH && w != 11) assert(radio_set(w, 0, 0) == RADIO_SET_REFUSED);
     assert(writes == before);
+    assert(!radio_set(RADIO_SET_POWER, 0, 2) && !radio_set(RADIO_SET_VOLUME, 0, 7) && !radio_set(RADIO_SET_SQUELCH, 0, 3)); /* still the user's */
     m[0x1c3c9] = 0; mode[0] = 2; mode[1] = 2;
 
     /* Volume and squelch: any level, by one stock step. */

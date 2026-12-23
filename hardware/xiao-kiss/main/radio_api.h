@@ -33,6 +33,7 @@
 #include <string.h>
 #include "frames.h"
 #include "remote_in.h"
+#include "../../../target/aprs_channel.h"
 #include "../../../target/radio_set.h"
 
 #define RADIO_API_V 1
@@ -95,6 +96,10 @@ static inline void radio_state(struct radio_view *v, const uint8_t *body, uint32
     v->at_ms = now;
     v->seen++;
     v->live = 1;
+}
+static inline int radio_aprs(const struct radio_view *v, unsigned side) { /* APRS runs on that side */
+    unsigned f = v->s[LINK_STATE_FLAGS];
+    return (f & LINK_STATE_APRS) && side == ((f & LINK_STATE_APRS_B) ? 1u : 0u);
 }
 static inline int radio_live(const struct radio_view *v, uint32_t now) {
     return v->live && now - v->at_ms < RADIO_FRESH_MS;
@@ -213,14 +218,16 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
         if (radio_v3(v)) n += (unsigned)snprintf(out + n, size - n, ",\"scan\":%s", scans[v->s[LINK_STATE_SCAN] & 3]);
         for (unsigned i = 0; i < 2; i++) {
             const uint8_t *s = radio_side(v, i);
-            int memory = radio_memory(s);
+            uint32_t hz = (uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3];
+            int aprs = radio_aprs(v, i), memory = !aprs && radio_memory(s); /* under APRS the memory is only where it started */
             char name[33] = "", label[13] = "", channel[8] = "null";
             if (memory) snprintf(channel, sizeof channel, "%u", s[30] << 8 | s[31]);
             if (memory) { radio_text(name, s + 8, 16); radio_text(label, s + 24, 6); } /* stale in VFO */
+            for (unsigned c = 0; aprs && c < APRS_CHANNELS; c++)
+                if (aprs_tuned(c, hz)) snprintf(name, sizeof name, "%s", aprs_profiles[c].name);
             n += (unsigned)snprintf(out + n, size - n, ",\"%c\":{\"hz\":%lu,\"mode\":\"%s\",\"name\":\"%s\","
                 "\"memory\":\"%s\",\"channel\":%s,\"busy\":%d,\"signal_raw\":%u", 'a' + (int)i,
-                (unsigned long)((uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]),
-                radio_vfo(s) ? "vfo" : memory ? "memory" : "other", name, label, channel, s[5] & 1, s[6] << 8 | s[7]);
+                (unsigned long)hz, aprs ? "aprs" : radio_vfo(s) ? "vfo" : memory ? "memory" : "other", name, label, channel, s[5] & 1, s[6] << 8 | s[7]);
             if (radio_v3(v)) n += radio_side_extra(v, i, out + n, size - n);
             n += (unsigned)snprintf(out + n, size - n, "}");
         }
@@ -451,11 +458,10 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     if (r->state != RIN_EMPTY) return radio_error(out, size, "busy"); /* one action at a time */
     uint16_t id;
     if (what) {
-        unsigned f = v->s[LINK_STATE_FLAGS];
-        if ((f & LINK_STATE_APRS) && side == ((f & LINK_STATE_APRS_B) ? 1u : 0u)) return radio_error(out, size, "aprs_side");
+        if (radio_aprs(v, side) && what != RADIO_SET_POWER && what != RADIO_SET_VOLUME && what != RADIO_SET_SQUELCH) return radio_error(out, size, "aprs_side");
         id = rin_set(r, (uint8_t)what, (uint8_t)side, value, now);
     } else if (dial) {
-        if (!radio_vfo(radio_side(v, side)) && steps != 1 && steps != -1)
+        if (!radio_aprs(v, side) && !radio_vfo(radio_side(v, side)) && steps != 1 && steps != -1)
             return radio_error(out, size, "one_step_only");
         id = rin_key_on(r, (uint8_t)(LINK_IN_DIAL | side), (uint8_t)(int8_t)steps, now);
     } else {

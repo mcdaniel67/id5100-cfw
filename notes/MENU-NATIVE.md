@@ -35,12 +35,13 @@ marked otherwise. Nothing here has been patched or run.
   MANAGE MEMORY, SCAN, VOICE MEMO, VOICE TX, GPS, CALL SIGN, RX HISTORY, DV
   MEMORY, MY STATION, DV SET, SPEECH, DTMF, QSO/RX LOG, FUNCTION, DISPLAY,
   SOUNDS, TIME SET, SD CARD, BLUETOOTH SET, OTHERS (21 shown; 71 is hidden).
-- Setting id s in 146..247 uses record s-146 of the head table at
-  `08074A2C` (102 x 32 bytes: options pointer, max index, flags, English
+- Setting id s uses record s-146 of the head table at `08074A2C`; the table
+  starts at id 0, before that address (32 bytes each: options pointer, max index, flags, English
   label, ..., Japanese label); 100 of 102 option ranges match MAIN's
   descriptors. Example: Units (screen 66, index record 59) = settings 172–178; Altitude/Distance
   is 173, value byte `138FB` (0 m, 1 ft/mi). The bench radio reads `01`
-  (live). Setting ids below 146 use other head tables, not yet mapped.
+  (live). In 1.32 a record's options pointer is the first word
+  of the next record.
 
 ## Head side (simulator, 2026-12-10)
 

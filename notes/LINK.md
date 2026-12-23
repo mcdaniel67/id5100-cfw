@@ -23,7 +23,7 @@ The body type is its first byte.
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
 | `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then that memory, if any: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
-| `05` STATE | version 3 (2 from the all-RAM bench form and older MAIN), screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. Version 3 adds, per side, working record bytes 4-14, monitor and skip, then TX power (VHF, UHF), scanning and pop-up (layout in `frames.h`). About 5 a second while remote control is on, half that while the CPU carries the link ([Radio API](#radio-api)) |
+| `05` STATE | version 4 (3 from older flash builds, 2 from the all-RAM bench form and older MAIN), screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. Version 3 adds, per side, working record bytes 4-14, monitor and skip, then TX power (VHF, UHF), scanning and pop-up (layout in `frames.h`). Version 4 adds, per side, the DTCS index and the volume and squelch steps. About 5 a second while remote control is on, half that while the CPU carries the link ([Radio API](#radio-api)) |
 
 ## Display mirror
 
@@ -411,11 +411,20 @@ action answers `{"v":1,"ok":1,"id":N}`, or id 0 when there was nothing to do.
 It is done when `status` shows `last.id` = N; `result` is then `applied`,
 `busy`, `refused` or `remote_off`. Refused at once: `{"v":1,"ok":0,"error":E}`
 with `bad_request`, `remote_off`, `busy` (an action is still under way),
-`one_step_only`, `not_home` or `aprs_side` (APRS is using that side). Clients must ignore keys they do not know; `v`
+`one_step_only`, `not_home`, `old_firmware` (MAIN lacks it) or `aprs_side` (see below). Clients must ignore keys they do not know; `v`
 changes only when an existing key changes meaning.
 
 There is no transmit request. MAIN itself checks the MENU > Modchip > Remote
 control grant for every action.
+
+While APRS runs on a side, that side reports `mode` `aprs` with the APRS channel
+as its `name`, whatever VFO or memory it started from. `dial` steps the APRS
+channel; `power`, `volume` and `squelch` still work, and everything else for
+that side answers `aprs_side`. Other `mode` values are `vfo`, `memory` and `other`.
+
+With STATE version 4 each side also has `oper`, `volume`, `squelch` and `dtcs`.
+Names and options for the `settings` values are served at `/settings.json`:
+groups of `[id, label, options or a number format]`.
 
 With STATE version 3 each side also has `power`, `duplex`, `offset_hz`, `tone`,
 `tone_hz` (tone and tsql), `skip` (memory mode) and `monitor`, and the reply has

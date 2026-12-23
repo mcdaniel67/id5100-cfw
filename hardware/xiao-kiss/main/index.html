@@ -59,13 +59,14 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;width:0;background:var(--dim)}.busy .bar i{background:var(--ok)}.txing .hz{color:#ff6b5f}
 .btns{display:flex;gap:6px}.side button{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
 .side .top button{flex:none;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
-.go{margin-top:8px}.go input{flex:2;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
+.go{margin-top:0}.go input{flex:2;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
 .mem{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.mem summary{padding:12px;font-weight:600;cursor:pointer}
 .mem .find{display:flex;gap:6px;padding:0 12px 8px}.mem input{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
 .mem button{min-width:44px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}.mem button:disabled{opacity:.4}.mem button.on{border-color:var(--acc);color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
-.side .go button{font-size:14px}
-#cfg{margin-bottom:12px}#cfgList h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b{flex:none;max-width:55%;text-align:right;overflow-wrap:anywhere}
+.side .go [data-n]{flex:0 0 52px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.side .go .send{flex:0 0 52px;font-size:14px}
+.mem .find{flex-wrap:wrap}#memQ{flex:1 0 100%}#memB{flex:1}.mem select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 8px}
+#cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b{flex:none;max-width:55%;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
 #favs button{min-width:0;min-height:48px;padding:2px 6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px/1.25 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}#favs button small{margin:0;font-weight:400}#favs button.on{border-color:var(--acc);color:var(--acc)}#favs button:disabled{opacity:.4}
@@ -102,12 +103,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
   <div class="sides off" id="sides">
     <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="star" aria-label="Favorite">☆</button><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
-      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
-      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
+      <form class="btns go"><button type="button" data-n="-1" aria-label="Down. Hold to go faster">−</button><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button type="button" data-n="1" aria-label="Up. Hold to go faster">+</button><button class="send">Go</button></form></section>
     <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="star" aria-label="Favorite">☆</button><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
-      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
-      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
+      <form class="btns go"><button type="button" data-n="-1" aria-label="Down. Hold to go faster">−</button><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button type="button" data-n="1" aria-label="Up. Hold to go faster">+</button><button class="send">Go</button></form></section>
   </div>
   <div id="dock"><div class="note" id="toast" role="status" hidden></div>
     <div id="fbar" hidden><div class="fkeys" id="fkeys"></div><small id="fnote"></small></div></div>
@@ -115,7 +114,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <div class="find"><input id="cfgQ" type="search" aria-label="Find a setting" placeholder="beep, GPS, units…" autocomplete="off" spellcheck="false"><button id="cfgNew" title="Read them from the radio again">Reload</button></div>
     <p id="cfgNote"></p><div id="cfgList"></div></details>
   <details class="mem" id="mem"><summary>Memories</summary>
-    <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><button id="memNew" title="Read them from the radio again">Reload</button></div>
+    <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><select id="memB" aria-label="Bank"><option value="">All banks</option></select><button id="memNew" title="Read them from the radio again">Reload</button></div>
     <p id="memNote"></p><div id="memList"></div></details>
     <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
@@ -166,7 +165,7 @@ const CTCSS="67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 1
 const DTCS="023 025 026 031 032 036 043 047 051 053 054 065 071 072 073 074 114 115 116 122 125 131 132 134 143 145 152 155 156 162 165 172 174 205 212 223 225 226 243 244 245 246 251 252 255 261 263 265 266 271 274 306 311 315 325 331 332 343 346 351 356 364 365 371 411 412 413 423 431 432 445 446 452 454 455 462 464 465 466 503 506 516 523 526 532 546 565 606 612 624 627 631 632 654 662 664 703 712 723 731 732 734 743 754".split(" ");
 const make=(tag,cls,text)=>{const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;};
 for(const c of "ab"){
-  const row=make("div","ctl");
+  const row=make("div","ctl"), vm=make("button","tile vm"); vm.append(make("small","","VFO / Mem"),make("b")); vm.title="Switch between VFO and memory"; row.append(vm);
   for(const [k,name,opt] of CTL){
     const t=make(opt===undefined?"button":"div",opt===0?"tile lvl":"tile"); t.dataset.c=k; t.hidden=true;
     t.append(make("small","",name),make("b"));
@@ -182,8 +181,9 @@ for(const c of "ab"){
   $("side"+c).append(row);
 }
 const scanning=c=>[1,true,"on",c].includes(state.scan);
+const APRS_OK=["power","volume","squelch"]; /* the rest of that side is APRS's */
 function paintTile(t,c,s){
-  const k=t.dataset.c, has=!!s&&(k==="scan"?"scan" in state:k==="tonevalue"?"oper" in s&&(s.tone==="dtcs"?!!s.dtcs:s.tone!=="off"&&!!s.tone_hz):k in s)&&(k!=="skip"||s.mode==="memory");
+  const k=t.dataset.c, has=!!s&&(s.mode!=="aprs"||APRS_OK.includes(k))&&(k==="scan"?"scan" in state:k==="tonevalue"?"oper" in s&&(s.tone==="dtcs"?!!s.dtcs:s.tone!=="off"&&!!s.tone_hz):k in s)&&(k!=="skip"||s.mode==="memory");
   t.hidden=!has; if(!has) return;
   const v=k==="scan"?scanning(c):k!=="tonevalue"?s[k]:s.tone==="dtcs"?s.dtcs:Number(s.tone_hz).toFixed(1), opt=CTL.find(x=>x[0]===k)[2], sel=t.querySelector("select"), r=t.querySelector("input");
   let text=opt?opt[v]||String(v):opt===0?String(v):v?"On":"Off";
@@ -193,7 +193,7 @@ function paintTile(t,c,s){
     if(sel.kind!==s.tone){ sel.kind=s.tone; sel.textContent=""; for(const x of s.tone==="dtcs"?DTCS:CTCSS) sel.add(new Option(x)); }
     t.querySelector("small").textContent=s.tone==="dtcs"?"DTCS code":"Tone freq";
   }
-  if(k==="tone"&&(v==="tone"||v==="tsql")&&s.tone_hz) text+=" "+Number(s.tone_hz).toFixed(1);
+  if(k==="tone"&&(v==="tone"||v==="tsql")&&s.tone_hz&&!("oper" in s)) text+=" "+Number(s.tone_hz).toFixed(1);
   if(!t.drag) t.querySelector("b").textContent=t.waits?`→ ${t.want}…`:text;
   t.classList.toggle("on",opt===undefined&&!!v);
   if(sel){ if(sel.value!==String(v)) sel.value=v; sel.disabled=!!t.waits; }
@@ -211,15 +211,15 @@ function paint(){
   for(const c of "ab"){
     const el=$("side"+c), s=on?state[c]:null, main=on&&state.main===c;
     el.classList.toggle("main",main); el.classList.toggle("busy",!!s?.busy); el.classList.toggle("txing",main&&!!state.tx);
-    for(const b of el.querySelectorAll(".btns button,.mk")) b.disabled=!on||(Math.abs(b.dataset.n||0)>1&&s.mode!=="vfo");
-    for(const t of el.querySelectorAll(".tile")) paintTile(t,c,s);
+    for(const b of el.querySelectorAll(".btns button,.mk,.vm")) b.disabled=!on||(s.mode==="aprs"&&b.matches(".send,.vm"));
+    for(const t of el.querySelectorAll(".tile[data-c]")) paintTile(t,c,s);
     const mk=el.querySelector(".mk"); mk.textContent=main?"Main":"Make main";
-    el.querySelector(".go input").disabled=!on;
+    el.querySelector(".go input").disabled=!on||s.mode==="aprs";
     paintStar(el.querySelector(".star"),s&&here(s));
     if(!s) continue;
-    el.querySelector(".vm").textContent=s.mode==="vfo"?"Memory":"VFO";
+    el.querySelector(".vm b").textContent={vfo:"VFO",memory:"Memory",aprs:"APRS"}[s.mode]||"Other";
     el.querySelector(".hz").textContent=mhz(s.hz);
-    el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:"")+(state.aprs.on&&state.aprs.side===c?" · APRS":"")+(s.busy?" · BUSY":"")+(main&&state.tx?" · TX":"");
+    el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:s.mode==="aprs"?"APRS":"")+(s.busy?" · BUSY":"")+(main&&state.tx?" · TX":"");
     el.querySelector(".nm").textContent=s.name;
     el.querySelector(".bar i").style.width=Math.min(100,s.signal_raw/10.23)+"%";
   }
@@ -364,7 +364,7 @@ async function run(){
     if(/^(press |back)/.test(q)){ keysStale=true; settle=3; }
     if(why==="not_shown"||why==="not_home") keysStale=true;
     if(why){
-      for(const j of queue.splice(0)) mark(j,-1);
+      letGo(); for(const j of queue.splice(0)) mark(j,-1);
       say(why==="refused"&&/^(tune|memory) /.test(q)?"The radio has no such frequency or memory":WHY[why]||why);
     }else paint();
     await loadKeys();
@@ -373,6 +373,7 @@ async function run(){
 }
 $("sides").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b||b.closest("form")&&b.type==="submit") return; /* every button defaults to type submit */
+  if(b.long){ b.long=false; return; } /* the end of a hold, already sent */
   const c=b.closest(".side").dataset.s;
   if(b.classList.contains("star")){ const f=state?.[c]&&here(state[c]); if(f) toggleFav(f); return; }
   if(b.dataset.c){
@@ -381,6 +382,20 @@ $("sides").addEventListener("click",e=>{
   }
   push(b.dataset.n?`dial ${c} ${b.dataset.n}`:b.classList.contains("vm")?`mode ${c} ${state?.[c]?.mode==="vfo"?"memory":"vfo"}`:`main ${c}`,b);
 });
+/* Holding − or + repeats, faster in VFO the longer it lasts. Never more than one step waits, so it stops where you let go. */
+let held=null;
+function letGo(){ clearTimeout(held?.t); held=null; }
+function holdStep(){
+  if(!held) return;
+  const b=held.b, c=b.closest(".side").dataset.s, s=state?.remote?state[c]:null;
+  if(!s||b.disabled) return letGo();
+  if(!running){ b.long=true; const n=held.n++, by=s.mode!=="vfo"||n<5?1:n<12?5:20; push(`dial ${c} ${b.dataset.n*by}`,b); }
+  held.t=setTimeout(holdStep,40);
+}
+$("sides").addEventListener("pointerdown",e=>{ const b=e.target.closest("[data-n]"); letGo(); if(b&&!b.disabled&&!e.button){ b.long=false; held={b,n:0,t:setTimeout(holdStep,400)}; } });
+for(const e of ["pointerup","pointercancel","blur"]) addEventListener(e,()=>{ letGo(); setTimeout(()=>{ for(const b of document.querySelectorAll("[data-n]")) b.long=false; },50); }); /* after the click a release brings */
+document.addEventListener("visibilitychange",letGo);
+$("sides").addEventListener("contextmenu",e=>{ if(e.target.closest("[data-n]")) e.preventDefault(); });
 /* paint puts the changed control back to what status says until the radio confirms. */
 $("sides").addEventListener("change",e=>{
   const x=e.target, t=x.closest(".tile"); if(!t) return;
@@ -411,10 +426,17 @@ async function loadMemories(again){
   }catch(e){ mems=null; $("memNote").textContent="XIAO unreachable"; }
   loading=false; if(mems){ freshenFavs(); drawMemories(); }
 }
+const bankOf=m=>/^[A-Z]\d/.test(m.memory)?m.memory[0]:"-", bankName=b=>b==="-"?"No bank":"Bank "+b;
 function drawMemories(){
+  const count={}, sel=$("memB"); for(const m of mems||[]) count[bankOf(m)]=(count[bankOf(m)]||0)+1;
+  const banks=Object.keys(count).sort((a,b)=>(a==="-")-(b==="-")||a.localeCompare(b)), was=sel.value;
+  if(!loading){ sel.textContent=""; sel.add(new Option("All banks","")); for(const b of banks) sel.add(new Option(`${bankName(b)} (${count[b]})`,b)); sel.value=banks.includes(was)?was:""; }
+  const only=sel.value;
   const t=$("memQ").value.trim().toUpperCase(), box=$("memList"); box.textContent="";
-  const hit=(mems||[]).filter(m=>!t||m.name.toUpperCase().includes(t)||m.memory.startsWith(t)||mhz(m.hz).startsWith(t)||String(m.channel)===t);
+  const hit=(mems||[]).filter(m=>(!only||bankOf(m)===only)&&(!t||m.name.toUpperCase().includes(t)||m.memory.startsWith(t)||mhz(m.hz).startsWith(t)||String(m.channel)===t)).sort((a,b)=>banks.indexOf(bankOf(a))-banks.indexOf(bankOf(b))||(a.memory||"").localeCompare(b.memory||"")||a.channel-b.channel);
+  let bank="";
   for(const m of hit){
+    if(bankOf(m)!==bank) box.append(make("h3","",bankName(bank=bankOf(m))));
     const row=document.createElement("div"), text=document.createElement("div"), sub=document.createElement("small");
     row.className="row"; text.textContent=m.name||mhz(m.hz); sub.textContent=[m.memory||m.channel,mhz(m.hz)].join(" · ");
     text.append(sub); row.append(text);
@@ -433,6 +455,7 @@ function markMemories(){
 }
 $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
+$("memB").addEventListener("change",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
 $("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
 /* ---- the radio's menu settings: values from the radio, names from settings.json. Read only. ---- */

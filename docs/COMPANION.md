@@ -224,13 +224,17 @@ use QUICK. After the update, the new image's boot path decides what runs.
 
 ## Radio tab
 
-Open `http://id5100.local/` on a LAN with multicast DNS, or use the XIAO’s DHCP address. The web page opens on the Radio tab. It works from a phone without the
+Open `http://id5100.local/` on a LAN with multicast DNS, or use the XIAO’s DHCP
+address. The web page opens on the Radio tab. It works from a phone without the
 renderer and without internet, while remote control is on (MENU > Modchip >
 Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
 
 - **Sides A and B:** frequency, memory, signal and busy. **Make main** picks
-  the MAIN side. Below: knob steps, a box for a frequency or memory, and
-  VFO/Memory.
+  the MAIN side. Below: − and + turn the knob one step, or repeat while held,
+  faster in VFO. Type a frequency or memory between them and tap **Go**.
+  **VFO / Mem** switches between the two.
+- **APRS side:** shows the APRS channel and its name. − and + pick the channel;
+  power, volume and squelch still work. The rest is APRS's until it is off.
 - **Side controls:** power, duplex, tone mode, CTCSS frequency or DTCS code,
   skip (memory mode), scan and monitor. Volume and squelch use steps 0–32.
   Operating mode offers FM/FM-N or air-band AM/AM-N where supported.
@@ -241,7 +245,8 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
 - **F bar:** the radio's own F key and soft keys, at the bottom of the screen.
   They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
   If a key opens another screen on the radio, the page offers **Back to Home**.
-- **Memories:** search the programmed memories and put one on either side.
+- **Memories:** search the programmed memories, or pick one bank from the
+  list, and put one on either side.
 - **Favorites:** ☆ on a side or in the memory list keeps that memory or VFO
   frequency at the top of the page. Tapping one puts it on the MAIN side. They
   are stored in that browser, not in the radio.

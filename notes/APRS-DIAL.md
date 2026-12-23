@@ -59,8 +59,18 @@ read back; the settings returned to their old values.
 
 Following direct calls from these routines and from the allowed soft-key
 handlers (action table `FFFA9880`, label rows `FFFBE862`) reaches no path to
-the PTT request `FFF44506`. Indirect calls were not followed. Volume and squelch
-have no request: no software setter was identified.
+the PTT request `FFF44506`. Indirect calls were not followed.
+
+| Setting | Stock routine | RAM |
+|---|---|---|
+| Volume, squelch | one step: `FFF3DFF0`, `FFF3E936` `(0 down or 1 up, side)`; raw level per step: `FFF25A7A(step)`, table `FFFC9C91`, 33 entries | `13D79 + side`, `13D7B + side` |
+| Mode | allowed when `FFF3C91C(mode, hz)` = 0, then `FFF3C85D(mode, side)`: 0 FM, 1 FM-N, 3 AM, 4 AM-N | reader `FFF2723A(side)` |
+| TONE, TSQL, DTCS value | index in stock's lists, then `FFF27A46(side)`, `FFF46FAB(side)` | record byte 13 bits 2-7; byte 13 bits 0-1 with byte 14 high nibble; byte 15 |
+
+To reach a level, write the neighbouring raw level and take one stock step. DV
+is not offered: with GPS Auto TX set it can transmit by itself. Levels, FM/FM-N
+and tone values were run from RAM on a radio; AM was refused outside the air
+band and is untested inside it.
 
 `10364` holds one bit per memory, set when empty. the low five bits of `104DC + 2n` are the bank and
 `104DD + 2n` the channel in it.
