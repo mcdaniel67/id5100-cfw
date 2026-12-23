@@ -140,7 +140,7 @@ int main(void) {
         ask("keys", 20000); HAS("\"error\":\"busy\"");                 /* no screen yet */
         v.block = block;
         ask("status", 20000);
-        HAS("\"scan\":1,\"a\":{"); HAS("\"power\":\"high\",\"duplex\":\"minus\",\"offset_hz\":600000,\"tone\":\"tone\",\"tone_hz\":88.5,\"monitor\":0}");
+        HAS("\"scan\":\"a\",\"a\":{"); HAS("\"power\":\"high\",\"duplex\":\"minus\",\"offset_hz\":600000,\"tone\":\"tone\",\"tone_hz\":88.5,\"monitor\":0}");
         HAS("\"power\":\"low\",\"duplex\":\"plus\",\"offset_hz\":5000000,\"tone\":\"tsql\",\"tone_hz\":100.0,\"skip\":\"pskip\",\"monitor\":1}}");
         { struct radio_view w = v; memset(w.s + 4, 0xff, LINK_STATE3_LEN - 4);
           uint8_t *p = w.s + LINK_STATE_SIDES;
@@ -179,6 +179,16 @@ int main(void) {
         ask("keys", 22000); HAS("not_home"); ask("press F", 22000); HAS("not_home");
         t[LINK_STATE_OVERLAY] = 0; t[LINK_STATE_SCREEN] = 6; radio_state(&v, t, 22000);
         ask("keys", 22000); HAS("not_home"); ask("press F", 22000); HAS("not_home"); ask("press MW", 22000); HAS("writes_memory");
+        /* back: the arrow on a pop-up, MENU on an entry screen or another page, nothing on Home. */
+        static const struct { uint8_t overlay, screen, cls, code; } leave[] = {{1, 4, 1, 0x77}, {2, 4, 4, 1}, {0, 6, 6, 1}, {0, 0x1d, 0x1d, 1}};
+        for (unsigned i = 0; i < 4; i++) {
+            r.state = RIN_EMPTY; v.keyed = 0;
+            t[LINK_STATE_OVERLAY] = leave[i].overlay; t[LINK_STATE_SCREEN] = leave[i].screen; radio_state(&v, t, 22000);
+            ask("back", 22000); HAS("\"ok\":1"); assert(r.cls == leave[i].cls && r.code == leave[i].code && r.state == RIN_READY);
+            ask("back", 22000); HAS("busy");
+        }
+        r.state = RIN_EMPTY; v.keyed = 0; t[LINK_STATE_OVERLAY] = 0; t[LINK_STATE_SCREEN] = 4; radio_state(&v, t, 22000);
+        ask("back", 22000); HAS("\"id\":0}"); assert(r.state == RIN_EMPTY); ask("back x", 22000); HAS("bad_request");
 
         t[LINK_STATE_SCREEN] = 3; radio_state(&v, t, 23000);
         static const struct { const char *q; uint8_t what, side; uint32_t value; } more[] = {

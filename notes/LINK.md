@@ -391,7 +391,8 @@ against one works on the other.
 | `duplex <a\|b> <off\|minus\|plus>` | VFO, memory or call mode; temporary on a memory |
 | `tone <a\|b> <off\|tone\|tsql\|dtcs>` | The same, FM and FM-N only |
 | `skip <a\|b> <off\|skip\|pskip>` | Memory mode. **The radio stores it** |
-| `scan <a\|b> <on\|off>` | Start or stop a scan |
+| `scan <a\|b> <on\|off>` | Start a scan of the kind last chosen on that side, or stop it |
+| `back` | Leave a pop-up or another screen without choosing |
 | `monitor <a\|b> <on\|off>` | Open or close the squelch |
 
 ```json
@@ -414,7 +415,7 @@ control grant for every action.
 
 With STATE version 3 each side also has `power`, `duplex`, `offset_hz`, `tone`,
 `tone_hz` (tone and tsql), `skip` (memory mode) and `monitor`, and the reply has
-a top-level `scan`. A key is absent when unknown.
+a top-level `scan`: 0, `"a"`, `"b"`, or 1 for both. A key is absent when unknown.
 
 **Soft keys.** `keys` answers
 `{"v":1,"ok":1,"page":"F-3","keys":[{"label":"DUP","slot":2,"press":1},...]}`,
@@ -427,11 +428,11 @@ open) and `busy` (also within 0.5 s of the last key, while the mirrored bar may
 be old). MAIN's module checks the same thing again: a touch on a soft-key
 position (classes 1-4, codes `13`-`17`) is refused unless stock's own label
 routine `FFF39B15` names an allowed key there, so mirrored-screen taps are
-covered too. Taps on other screen classes are not filtered. SCAN, V/M, CALL,
-MONI and REC act at once; SKIP, DUP, TONE, SCOPE and LOW open a pop-up or entry
-screen; GPS opens its screen. There is no request that closes those without
-choosing: use the hard keys (`/api/key`). The key behaviour comes from static
-analysis and has not been checked on a radio.
+covered too. Taps on other screen classes are not filtered. V/M, CALL, MONI
+and REC act at once (static). Seen live: SCAN (its list, with a memory shown),
+SKIP, DUP, TONE and SCOPE open a pop-up; LOW and GPS open an entry screen.
+`back` leaves either without choosing: touch `01 77`, the pop-up's arrow, or
+MENU. On Home it does nothing (id 0).
 
 `dial` adds to the head's click counter
 ([APRS-DIAL](APRS-DIAL.md)), so stock applies its own guards and saves the new

@@ -42,8 +42,7 @@ keypad's own finishers, from the foreground loop:
 | Bank mode | first `FFF2732C(bank, side)` and `FFF27308(channel, bank, side)`, or stock reopens the bank on its old channel |
 | VFO or memory mode | `FFF3C690(0 or 1, side)`; `FFF26E87(side)` reads it (1 VFO, 2 memory) |
 
-The settings below are **static analysis with host-model tests only**; none has
-been run on a radio. Addresses in the last column are what to read to confirm.
+Settings, called the same way:
 
 | Setting | Stock routine or record | RAM |
 |---|---|---|
@@ -51,9 +50,12 @@ been run on a radio. Addresses in the last column are what to read to confirm.
 | Duplex | record byte 12 bits 2-3 (1 minus, 2 plus), then `FFF27A46(side)`; offset Hz at record 4 | `122A1 + 57*side` |
 | Tone | record byte 14 low nibble (0 off, 1 TONE, 3 TSQL, 5 DTCS), `FFF27A46`, `FFF46FAB(side)` | same record |
 | Skip | `FFF27492(0, 1 skip or 2 PSKIP; memory)`; stock writes EEPROM | `103E2` skip, `1045F` PSKIP bitmaps |
-| Scan | `FFF50328(side)` start (0 = started), `FFF502F2(side)` stop | u16 `0A92` nonzero while scanning |
+| Scan | `FFF502F2(side)` start with the kind last chosen, `FFF4F1B2(side)` stop; `FFF50328(side)` opens the scan list (`0A92` bit 4) | `1397D + side` bit 7 while scanning |
 | Monitor | `FFF39F24(0, side)` on, `FFF3A0C7(side)` off | `1397F + side` bit 6 |
-| Pop-up or entry screen open | read only | `0B44`, `13ED6` nonzero |
+| Pop-up, entry screen open | read only | `0B44`, `13ED6` nonzero |
+
+Power, duplex, tone, skip, scan and monitor were run from RAM on a radio and
+read back; the settings returned to their old values.
 
 Following direct calls from these routines and from the allowed soft-key
 handlers (action table `FFFA9880`, label rows `FFFBE862`) reaches no path to

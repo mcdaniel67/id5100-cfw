@@ -236,7 +236,7 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
   shows fewer.
 - **F bar:** the radio's own F key and soft keys, at the bottom of the screen.
   They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
-  If a key opens another screen on the radio, the page offers **Home**.
+  If a key opens another screen on the radio, the page offers **Back to Home**.
 - **Memories:** search the programmed memories and put one on either side.
 
 A tapped control shows as pending until the radio reports the result. The

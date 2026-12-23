@@ -13,6 +13,7 @@
  *   memories reload   read them from the radio again
  *   keys              the Home screen's soft-key bar as shown
  *   press <label>     press that key if it is on the bar; `press F` turns the page
+ *   back              leave a pop-up or another screen without choosing
  *   power <a|b> <low|mid|high>
  *   duplex <a|b> <off|minus|plus>
  *   tone <a|b> <off|tone|tsql|dtcs>
@@ -39,6 +40,8 @@
  * 5-byte labels, slots 2-6. Home touch codes 0x12 (F) to 0x17, left to right. */
 #define RADIO_FBAR 0x194u
 #define RADIO_KEY_F 0x12u
+#define RADIO_POPUP_BACK 0x77u /* touch class 1: the return arrow of a stock pop-up */
+#define RADIO_KEY_MENU 0x01u   /* leaves entry screens, menus and our pages */
 #define RADIO_KEY_SETTLE_MS 500u /* the bar in the mirror is not trusted sooner after a key */
 
 /* The radio's programmed memories, in number order, as LINK_T_MEMORIES brings
@@ -177,7 +180,8 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
             "\"aprs\":{\"on\":%d,\"side\":\"%c\",\"beacon\":%d}",
             (unsigned long)(now - v->at_ms), f & LINK_STATE_MAIN_B ? 'b' : 'a', !!(f & LINK_STATE_TX),
             !!(f & LINK_STATE_APRS), f & LINK_STATE_APRS_B ? 'b' : 'a', !!(f & LINK_STATE_ARMED));
-        if (radio_v3(v)) n += (unsigned)snprintf(out + n, size - n, ",\"scan\":%d", !!v->s[LINK_STATE_SCAN]);
+        static const char *const scans[] = {"0", "\"a\"", "\"b\"", "1"}; /* 1: both sides */
+        if (radio_v3(v)) n += (unsigned)snprintf(out + n, size - n, ",\"scan\":%s", scans[v->s[LINK_STATE_SCAN] & 3]);
         for (unsigned i = 0; i < 2; i++) {
             const uint8_t *s = radio_side(v, i);
             int memory = radio_memory(s);
@@ -200,7 +204,7 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 /* Is this one of ours? Another KISS program's command 06 gets no answer. */
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
     static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode ", "memories ",
-        "keys", "press ", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor "};
+        "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor "};
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
         if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
     return 0;
@@ -292,6 +296,18 @@ static inline unsigned radio_press(struct radio_view *v, struct rin *r, const ch
     uint16_t id = rin_key_on(r, v->s[LINK_STATE_SCREEN], (uint8_t)(RADIO_KEY_F + slot - 1u), now);
     return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":%u}", RADIO_API_V, id);
 }
+static inline unsigned radio_back(struct radio_view *v, struct rin *r, char *out, unsigned size, uint32_t now) {
+    if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
+    if (radio_home(v)) return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":0}", RADIO_API_V);
+    rin_expire(r, now);
+    if (r->state != RIN_EMPTY || (v->keyed && now - v->key_ms < RADIO_KEY_SETTLE_MS))
+        return radio_error(out, size, "busy");
+    v->keyed = 1;
+    v->key_ms = now;
+    int popup = radio_v3(v) && v->s[LINK_STATE_OVERLAY] == 1;
+    uint16_t id = popup ? rin_key_on(r, 1, RADIO_POPUP_BACK, now) : rin_key_on(r, v->s[LINK_STATE_SCREEN], RADIO_KEY_MENU, now);
+    return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":%u}", RADIO_API_V, id);
+}
 /* Handles one request (not NUL-terminated); returns the reply length. */
 static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint8_t *b, unsigned len,
                                  char *out, unsigned size, uint32_t now) {
@@ -302,6 +318,7 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     q[len] = 0;
     if (!strcmp(q, "status")) return radio_status(v, r, out, size, now);
     if (!strcmp(q, "keys")) return radio_keys(v, out, size, now);
+    if (!strcmp(q, "back")) return radio_back(v, r, out, size, now);
     if (!strncmp(q, "press ", 6)) return radio_press(v, r, q + 6, out, size, now);
     if (!strncmp(q, "memories ", 9)) return radio_list(v, r, q + 9, out, size, now);
     /* "<verb> <a|b>" and, except for main, " <argument>" */

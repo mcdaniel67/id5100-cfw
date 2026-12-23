@@ -14,6 +14,7 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
 {
     calls++;
     if (fn == busy_fn) return 1;
+    if (fn == 0xfff4e6edu) return radio_test_ram[0x1397d + a] >> 7; /* stock: is this side scanning */
     switch (fn) {
     case MODE_OF: return mode[a];
     case BANK_MODE: return bank_mode[a];
@@ -36,8 +37,8 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
         if (a == 2) radio_test_ram[PSKIP_MAP + b / 8] |= bit;
         return 0;
     }
-    case SCAN_START: writes++; if (scan_fails) return 1; radio_test_ram[0xa92] = 0x10; return 0;
-    case SCAN_STOP: writes++; radio_test_ram[0xa92] = 0; return 0;
+    case SCAN_START: writes++; if (!scan_fails) radio_test_ram[0x1397d + a] |= 0x80; return 0;
+    case SCAN_STOP: writes++; radio_test_ram[0x1397d + a] &= 0x7f; return 1;
     case MONITOR_ON: writes++; assert(!a && b < 2); radio_test_ram[0x1397f + b] |= 0x40; return 0;
     case MONITOR_OFF: writes++; radio_test_ram[0x1397f + a] &= (uint8_t)~0x40; return 0;
     case OPEN_BANK: writes++; radio_test_ram[0x12335 + b] = (uint8_t)a; return 0;
@@ -134,11 +135,11 @@ int main(void)
     assert(!radio_set(RADIO_SET_MONITOR, 0, 0) && !(m[0x1397f] & 0x40));
     assert(radio_set(RADIO_SET_MONITOR, 0, 2) == RADIO_SET_REFUSED);
     scan_fails = 1; assert(radio_set(RADIO_SET_SCAN, 0, 1) == RADIO_SET_REFUSED); scan_fails = 0;
-    assert(!radio_set(RADIO_SET_SCAN, 0, 1) && m[0xa92]);
+    assert(!radio_set(RADIO_SET_SCAN, 0, 1) && m[0x1397d] == 0x80 && !m[0x1397e]);
     before = writes;
     assert(!radio_set(RADIO_SET_SCAN, 0, 1) && writes == before);
     assert(radio_set(RADIO_SET_DUPLEX, 0, 1) == RADIO_SET_BUSY && radio_set(RADIO_SET_TONE, 0, 1) == RADIO_SET_BUSY);
-    busy_fn = 0xfff117ad; assert(!radio_set(RADIO_SET_SCAN, 0, 0) && !m[0xa92]); busy_fn = 0; /* stop anyway */
+    busy_fn = 0xfff117ad; assert(!radio_set(RADIO_SET_SCAN, 0, 0) && !m[0x1397d]); busy_fn = 0; /* stop anyway */
     before = writes;
     assert(!radio_set(RADIO_SET_SCAN, 0, 0) && writes == before);
     m[0x12422] = 0x80;

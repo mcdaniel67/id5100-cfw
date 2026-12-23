@@ -213,7 +213,7 @@ function paint(){
 }
 /* ---- F bar: the radio's own soft keys, asked for after a press or when something they depend on changes ---- */
 const BLOCKED={tx:["TX","can transmit"],writes_memory:["writes","would overwrite a memory"]};
-let keys=null, keysStale=true, noKeys=false, keysWhy="", sig="", drawn="", settle=0, ticks=0, homing=false;
+let keys=null, keysStale=true, noKeys=false, keysWhy="", sig="", drawn="", settle=0, ticks=0;
 async function loadKeys(){
   if(noKeys||!keysStale||!state?.remote) return;
   keysStale=false;
@@ -227,7 +227,7 @@ async function loadKeys(){
   drawKeys();
 }
 function drawKeys(){
-  const show=!noKeys&&!!state?.remote&&!!(keys||keysWhy), hold=homing||[...queue,job].some(j=>j?.q.startsWith("press "));
+  const show=!noKeys&&!!state?.remote&&!!(keys||keysWhy), jobs=[...queue,job], homing=jobs.some(j=>j?.q==="back"), hold=jobs.some(j=>/^(press |back)/.test(j?.q));
   $("fbar").hidden=!show; if(!show) return;
   const now=JSON.stringify([keys,keysWhy,hold,job?.q,homing]);
   if(now===drawn) return; /* rebuilding under a thumb loses the tap */
@@ -239,9 +239,9 @@ function drawKeys(){
     box.append(b); return b;
   };
   if(!keys){
-    const away=keysWhy==="not_home", b=add("1 / -1",away?(homing?"Going Home…":"Home"):"Reload F keys",homing);
+    const away=keysWhy==="not_home", b=add("1 / -1",away?(homing?"Going back…":"Back to Home"):"Reload F keys",homing);
     b.dataset.again=away?"home":"load"; if(homing) b.className="wait";
-    $("fnote").textContent=away?"The radio is on another screen.":WHY[keysWhy]||keysWhy; return;
+    $("fnote").textContent=away?"The radio has another screen open. Choose there, or go back.":WHY[keysWhy]||keysWhy; return;
   }
   const key=(slot,label,off,sub)=>{ const b=add(slot,label,off||hold,sub), q=`press ${label}`; b.dataset.q=q; if(job?.q===q) b.className="wait"; };
   key(1,"F",false,keys.page);
@@ -253,18 +253,10 @@ function drawKeys(){
   const why=Object.entries(blocked).map(([r,l])=>`${l.join(", ")} ${r}`).join("; ");
   $("fnote").textContent="These keys act on the MAIN side."+(why?` Greyed: ${why}.`:"");
 }
-async function goHome(){
-  homing=true; drawKeys();
-  try{
-    const j=await getJson("/api/key?k=home",{method:"POST"}), res=j.id?await watchResult(j.id):undefined;
-    if(res!==0) say(WHY[res===undefined?"no_answer":["","remote_off","busy","refused"][res]]||WHY.refused);
-  }catch(e){ say(WHY.offline); }
-  homing=false; keysStale=true; settle=3; await loadKeys(); drawKeys();
-}
 $("fkeys").addEventListener("click",e=>{
   const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.q) push(b.dataset.q);
-  else if(b.dataset.again==="home") goHome();
+  else if(b.dataset.again==="home") push("back");
   else { keysStale=true; loadKeys(); }
 });
 async function refresh(){
@@ -310,11 +302,11 @@ async function run(){
       }else await refresh();
     }catch(e){ why="offline"; state=null; }
     /* MAIN's bar is not trusted for half a second after a key: a sooner press gets "busy". */
-    if(job.q.startsWith("press ")) await new Promise(r=>setTimeout(r,500));
+    if(/^(press |back)/.test(job.q)) await new Promise(r=>setTimeout(r,500));
     const {el,q}=job, cls=why?"no":"ok";
     mark(job,-1); job=null;
     if(el){ el.classList.add(cls); setTimeout(()=>el.classList.remove(cls),1500); }
-    if(q.startsWith("press ")){ keysStale=true; settle=3; }
+    if(/^(press |back)/.test(q)){ keysStale=true; settle=3; }
     if(why==="not_shown"||why==="not_home") keysStale=true;
     if(why){
       for(const j of queue.splice(0)) mark(j,-1);

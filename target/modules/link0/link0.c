@@ -757,11 +757,9 @@ static uint8_t *state_extra(uint8_t *p) {
         *p++ = n >= 1000 ? 0 : R(0x1045fu + n / 8u) & bit ? 2 : R(0x103e2u + n / 8u) & bit ? 1 : 0;
     }
     p = copy_ram(p, 0x1396bu, 2);                  /* TX power: VHF, UHF */
-    p = copy_ram(p, 0xa92u, 2);                    /* scanning: a halfword */
-    p -= 2;
-    p[0] = p[0] || p[1];
-    copy_ram(++p, 0xb44u, 1);
-    *p = *p || R(0x13ed6u);                        /* pop-up or entry screen */
+    *p++ = R(0x1397du) >> 7 | (R(0x1397eu) >> 7) << 1; /* scanning: bit 0 A, bit 1 B */
+    copy_ram(p, 0xb44u, 1);
+    *p = *p ? 1 : R(0x13ed6u) ? 2 : 0;             /* pop-up, or entry screen */
     return p + 1;
 }
 #define STATE_BODY_LEN LINK_STATE3_LEN

@@ -27,8 +27,8 @@ enum {
     LINK_STATE_ARMED = 16,
     /* Version 3 appends to version 2: for A and B, bytes 4-14 of the stock working
      * record (11 B), monitor 0/1, memory skip 0/1/2 (off, skip, PSKIP); then TX
-     * power for VHF and for UHF (0 low, 1 mid, 2 high), scanning 0/1, and 1 while
-     * a pop-up or entry screen covers Home. */
+     * power for VHF and for UHF (0 low, 1 mid, 2 high), scanning (bit 0 A, bit 1 B), and what
+     * covers Home: 1 a pop-up, 2 an entry screen (power, GPS). */
     LINK_STATE_V3 = 3, LINK_STATE_EXT_SIDE_LEN = 13,
     LINK_STATE_POWER = LINK_STATE_LEN + 2 * LINK_STATE_EXT_SIDE_LEN,
     LINK_STATE_SCAN = LINK_STATE_POWER + 2, LINK_STATE_OVERLAY = LINK_STATE_SCAN + 1,

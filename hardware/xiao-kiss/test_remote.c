@@ -236,10 +236,11 @@ int main(void) {
         assert(rx.state[LINK_STATE_POWER] == 2 && rx.state[LINK_STATE_POWER + 1] == 1);
         assert(!rx.state[LINK_STATE_SCAN] && !rx.state[LINK_STATE_OVERLAY]);
         registers[0x10460] = 2;
-        registers[0x1397f + 1] |= 0x40; registers[0xa93] = 1; registers[0x13ed6] = 9;
+        registers[0x1397f + 1] |= 0x40; registers[0x1397e] |= 0x80; registers[0x13ed6] = 9;
         ticks(600);
-        assert(x[11] == 1 && x[12] == 2 && rx.state[LINK_STATE_SCAN] == 1 && rx.state[LINK_STATE_OVERLAY] == 1);
-        registers[0x1397f + 1] &= (uint8_t)~0x40; registers[0xa93] = 0; registers[0x13ed6] = 0;
+        assert(x[11] == 1 && x[12] == 2 && rx.state[LINK_STATE_SCAN] == 2 && rx.state[LINK_STATE_OVERLAY] == 2);
+        registers[0xb44] = 0x1d; ticks(600); assert(rx.state[LINK_STATE_OVERLAY] == 1); registers[0xb44] = 0;
+        registers[0x1397f + 1] &= (uint8_t)~0x40; registers[0x1397e] &= 0x7f; registers[0x13ed6] = 0;
     }
 
     /* Home soft keys: only listed labels reach stock; MW, DTMF, VOICE and
