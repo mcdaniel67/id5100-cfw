@@ -330,7 +330,8 @@ def status(p: dbg.Port, elf: Path) -> None:
             raw = dbg.peek(p, dtc, 20)
             u = lambda o: int.from_bytes(raw[o:o + 4], "big")  # noqa: E731
             brr = dbg.peek(p, SCI4_BRR, 1)[0]
-            print(f"link4 {1536000 // (brr + 1)} baud, sent by {'DTC' if raw[16] else 'CPU'}  "
+            state = f"{1536000 // (brr + 1)} baud, sent by {'DTC' if raw[16] else 'CPU'}" if brr else "asleep"
+            print(f"link4 {state}  "
                   f"DTC frames {u(4)}  stalls {u(12)}  refused {u(8)}")
             snap = symbol(elf, "_stall")
             if u(12) and snap and symbol_size(elf, "_stall") == 24:
