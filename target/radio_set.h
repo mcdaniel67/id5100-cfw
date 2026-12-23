@@ -7,7 +7,14 @@
 /* On the wire too (LINK_T_INPUT kind 3): never renumber. */
 enum radio_set_what { RADIO_SET_HZ = 1, RADIO_SET_MEMORY = 2, RADIO_SET_MODE = 3,
                       RADIO_SET_BANK = 4, /* bank << 8 | channel in it */
-                      RADIO_SET_LIST = 5  /* send every programmed memory from this one on */ };
+                      RADIO_SET_LIST = 5, /* send every programmed memory from this one on */
+                      RADIO_SET_POWER = 6,   /* 0 low, 1 mid, 2 high */
+                      RADIO_SET_DUPLEX = 7,  /* 0 off, 1 minus, 2 plus */
+                      RADIO_SET_TONE = 8,    /* enum below */
+                      RADIO_SET_SKIP = 9,    /* 0 off, 1 skip, 2 PSKIP; memory mode */
+                      RADIO_SET_SCAN = 10,   /* 0 stop, 1 start */
+                      RADIO_SET_MONITOR = 11 /* 0 off, 1 on */ };
+enum { RADIO_TONE_OFF = 0, RADIO_TONE_TONE = 1, RADIO_TONE_TSQL = 2, RADIO_TONE_DTCS = 3 };
 enum { RADIO_MODE_VFO = 0, RADIO_MODE_MEMORY = 1 };
 /* The values of LINK_IN_* (hardware/xiao-kiss/main/frames.h). */
 enum { RADIO_SET_APPLIED = 0, RADIO_SET_UNAUTHORIZED = 1, RADIO_SET_BUSY = 2, RADIO_SET_REFUSED = 3 };

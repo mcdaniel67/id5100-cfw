@@ -42,6 +42,24 @@ keypad's own finishers, from the foreground loop:
 | Bank mode | first `FFF2732C(bank, side)` and `FFF27308(channel, bank, side)`, or stock reopens the bank on its old channel |
 | VFO or memory mode | `FFF3C690(0 or 1, side)`; `FFF26E87(side)` reads it (1 VFO, 2 memory) |
 
+The settings below are **static analysis with host-model tests only**; none has
+been run on a radio. Addresses in the last column are what to read to confirm.
+
+| Setting | Stock routine or record | RAM |
+|---|---|---|
+| TX power | `FFF2802A(0 low, 1 mid, 2 high; side)`; reader `FFF28008(side)` | `1396B` VHF, `1396C` UHF |
+| Duplex | record byte 12 bits 2-3 (1 minus, 2 plus), then `FFF27A46(side)`; offset Hz at record 4 | `122A1 + 57*side` |
+| Tone | record byte 14 low nibble (0 off, 1 TONE, 3 TSQL, 5 DTCS), `FFF27A46`, `FFF46FAB(side)` | same record |
+| Skip | `FFF27492(0, 1 skip or 2 PSKIP; memory)`; stock writes EEPROM | `103E2` skip, `1045F` PSKIP bitmaps |
+| Scan | `FFF50328(side)` start (0 = started), `FFF502F2(side)` stop | u16 `0A92` nonzero while scanning |
+| Monitor | `FFF39F24(0, side)` on, `FFF3A0C7(side)` off | `1397F + side` bit 6 |
+| Pop-up or entry screen open | read only | `0B44`, `13ED6` nonzero |
+
+Following direct calls from these routines and from the allowed soft-key
+handlers (action table `FFFA9880`, label rows `FFFBE862`) reaches no path to
+the PTT request `FFF44506`. Indirect calls were not followed. Volume and squelch
+have no request: no software setter was identified.
+
 `10364` holds one bit per memory, set when empty. the low five bits of `104DC + 2n` are the bank and
 `104DD + 2n` the channel in it.
 

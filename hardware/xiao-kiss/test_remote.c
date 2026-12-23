@@ -118,13 +118,28 @@ int main(void) {
     EVT[0] = EVT[1] = 0;
 
     /* A press is released only if the bytes are still ours. */
-    rin_key(&xin, 0x04, now_ms);                     /* QUICK */
+    rin_key(&xin, 0x01, now_ms);                     /* MENU */
     assert(answer() == 2); ticks(5);
-    assert(EVT[0] == 0x1d && EVT[1] == 0x04);
+    assert(EVT[0] == 0x1d && EVT[1] == 0x01);
     EVT[0] = 0x03; EVT[1] = 0x06;                    /* the real head took over */
     ticks(400);
     assert(EVT[0] == 0x03 && EVT[1] == 0x06 && !rin.active);
     EVT[0] = EVT[1] = 0;
+
+    /* On screen 1D (our APRS and Modchip pages) only MENU: QUICK and the Auto and
+     * Beacon buttons can arm TX. A stale or wrong class in the offer is no way in. */
+    {
+        static const uint8_t arms[][2] = {{0x1d, 0x04}, {0x1d, 0x0a}, {0x1d, 0x0c}, {0x03, 0x04}, {0x06, 0x0a}, {0x03, 0x12}};
+        unsigned was = xin.refused;
+        registers[0xce9] = 0x1d;
+        for (unsigned i = 0; i < 6; i++) {
+            rin_key_on(&xin, arms[i][0], arms[i][1], now_ms);
+            assert(answer() == 2); ticks(5); assert(!EVT[0] && !EVT[1]);
+            ticks(600); assert(xin.refused == was + i + 1);
+        }
+        rin_key(&xin, 0x01, now_ms); assert(answer() == 2); ticks(5); assert(EVT[0] == 0x1d && EVT[1] == 0x01);
+        ticks(600); registers[0xce9] = 0;
+    }
 
     /* Hard keys on the shown screen: HOME on Home (03 02), DR on MENU (06 03). */
     rin_key_on(&xin, 0x03, 0x02, now_ms);
@@ -206,6 +221,50 @@ int main(void) {
         c->list_len = 28; ticks(600);
         assert(listed == 1 && listed_len == 28 && !c->list_len && !memcmp(listed_body, &registers[LINK_LIST_ADDR], 28));
         ticks(600); assert(listed == 1);
+    }
+
+    /* STATE version 3: raw record bytes, monitor, skip, power, scan, overlay. */
+    {
+        uint8_t *rec = &registers[0x122a1 + 57];
+        rec[4] = 0; rec[5] = 0x09; rec[6] = 0x27; rec[7] = 0xc0; rec[12] = 0x08; rec[14] = 0xa3;
+        registers[0x1233a] = 9; registers[0x12339] = 0; /* side B, memory 9 */
+        registers[0x13982] = 0x27;                 /* memory mode, no bank */
+        registers[0x103e3] = 2; registers[0x1396b] = 2; registers[0x1396c] = 1;
+        ticks(600);
+        const uint8_t *x = rx.state + LINK_STATE_LEN + LINK_STATE_EXT_SIDE_LEN;
+        assert(rx.state[1] == LINK_STATE_V3 && !memcmp(x, rec + 4, 11) && !x[11] && x[12] == 1);
+        assert(rx.state[LINK_STATE_POWER] == 2 && rx.state[LINK_STATE_POWER + 1] == 1);
+        assert(!rx.state[LINK_STATE_SCAN] && !rx.state[LINK_STATE_OVERLAY]);
+        registers[0x10460] = 2;
+        registers[0x1397f + 1] |= 0x40; registers[0xa93] = 1; registers[0x13ed6] = 9;
+        ticks(600);
+        assert(x[11] == 1 && x[12] == 2 && rx.state[LINK_STATE_SCAN] == 1 && rx.state[LINK_STATE_OVERLAY] == 1);
+        registers[0x1397f + 1] &= (uint8_t)~0x40; registers[0xa93] = 0; registers[0x13ed6] = 0;
+    }
+
+    /* Home soft keys: only listed labels reach stock; MW, DTMF, VOICE and
+     * anything unknown are refused, whatever asked for the tap. */
+    {
+        uint8_t *keys = &registers[HOST_HOME_KEYS];
+        static const uint8_t ok[] = {0, 1, 2, 4, 5, 6, 9, 10, 11, 12, 14, 15, 21};
+        static const uint8_t no[] = {3, 7, 8, 13, 16, 18, 22, 24, 33, 255};
+        unsigned applied = xin.applied, refused = xin.refused;
+        for (unsigned i = 0; i < sizeof no; i++) {
+            memset(keys, 1, 5); keys[i % 5] = no[i];
+            rin_key_on(&xin, (uint8_t)(1 + i % 4), (uint8_t)(0x13 + i % 5), now_ms);
+            assert(answer() == 2); ticks(600);
+            assert(!EVT[0] && !EVT[1] && xin.refused == ++refused);
+        }
+        for (unsigned i = 0; i < sizeof ok; i++) {
+            memset(keys, 7, 5); keys[i % 5] = ok[i];
+            rin_key_on(&xin, 3, (uint8_t)(0x13 + i % 5), now_ms);
+            assert(answer() == 2); ticks(5); assert(EVT[0] == 3 && EVT[1] == 0x13 + i % 5);
+            ticks(600); assert(!EVT[0] && xin.applied == ++applied);
+        }
+        memset(keys, 7, 5);                            /* the F key and swap-main are not soft keys */
+        rin_key_on(&xin, 3, 0x12, now_ms); assert(answer() == 2); ticks(600);
+        rin_key_on(&xin, 4, 0x20, now_ms); assert(answer() == 2); ticks(600);
+        assert(xin.applied == applied + 2);
     }
 
     /* Expiry: unauthorized again, inputs refused, polls stop, display stops. */

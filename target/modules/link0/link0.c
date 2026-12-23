@@ -364,11 +364,51 @@ static unsigned remote_poll(void) {
     return REMOTE_POLL;
 }
 static int radio_tx(void) { return (R(0x12422u) & 0x80u) || R(0x11fddu); }
-/* Screen touches (any class but the hard-key class 1D) and two hard keys. */
+/* The flash form (and the host model) has room for STATE version 3 and for the
+ * label check; the all-RAM bench form has 12 bytes to spare and has neither. */
+#if defined(LINK_TAG) || defined(MODULE_HOST_TEST)
+#define LINK_FULL 1
+#endif
+/* Home soft keys (touch classes 1-4, codes 13..17 left to right): only keys
+ * that cannot transmit or write a memory may be pressed from outside. FFF39B15
+ * is what stock itself asks which five keys a press would land on; the numbers
+ * are its label indices: blank, V/M, CALL, SCAN, MONI, SKIP, LOW, GPS, DUP,
+ * TONE, REC, SCOPE, SKIP (scan pages). Not MW (3), DTMF (7), VOICE (8). */
+#ifdef LINK_FULL
+#ifdef MODULE_HOST_TEST
+#define HOST_HOME_KEYS 0x8f000u /* the model's five label indices */
+#define HOME_KEYS(p) __builtin_memcpy(p, &registers[HOST_HOME_KEYS], 5)
+#else
+#define HOME_KEYS(p) (((void (*)(uint8_t *))0xfff39b15u)(p))
+#endif
+#define SOFTKEY_OK (1u << 0 | 1u << 1 | 1u << 2 | 1u << 4 | 1u << 5 | 1u << 6 | 1u << 9 | \
+                    1u << 10 | 1u << 11 | 1u << 12 | 1u << 14 | 1u << 15 | 1u << 21)
+static int softkey_allowed(uint8_t cls, uint8_t code) {
+    if (cls > 4 || (uint8_t)(code - 0x13u) > 4) return 1;
+    uint8_t label[8]; /* stock clears it a word at a time off the Home screen */
+    HOME_KEYS(label);
+    uint8_t n = label[code - 0x13u];
+    return n < 32 && (SOFTKEY_OK >> n & 1);
+}
+#endif
+/* noipa: GCC takes a constant address below 4 KB for a null pointer. */
+static __attribute__((noipa)) uint8_t *copy_ram(uint8_t *p, uint32_t from, unsigned n) {
+    while (n--) *p++ = R(from++);
+    return p;
+}
+/* Screen touches, and on screen class 1D only MENU: our APRS and Modchip pages
+ * live there, where QUICK or a touch can arm the beacon or the phone TNC. The
+ * radio's own screen decides, whatever class the offer names. */
 static int input_allowed(uint8_t cls, uint8_t code) {
+#ifdef LINK_FULL
+    uint8_t shown;
     if (!cls || !code) return 0;
-    if (cls != 0x1d) return cls < 0x20;
-    return code == 0x04 /* QUICK */ || code == 0x01 /* MENU */;
+    copy_ram(&shown, BLOCK_ADDR + 0x55u, 1);
+    if (cls != 0x1d && shown != 0x1d) return cls < 0x20;
+#else
+    if (cls != 0x1d) return 0; /* all-RAM bench form: no screen touches */
+#endif
+    return code == 0x01;
 }
 static void input_release(void) {
     if (!rin.active) return;
@@ -440,7 +480,11 @@ static int take_input(const uint8_t *b, unsigned len) {
         return 1;
     }
     if ((b[8] & 0xfeu) == LINK_IN_DIAL) { rin.result = LINK_IN_APPLIED; return 1; } /* re-offer */
-    if (!input_allowed(b[8], b[9]) || hold < HOLD_MIN_MS || hold > HOLD_MAX_MS) {
+    if (!input_allowed(b[8], b[9]) || hold < HOLD_MIN_MS || hold > HOLD_MAX_MS
+#ifdef LINK_FULL
+        || (id != rin.id && !softkey_allowed(b[8], b[9])) /* a re-offer keeps its answer */
+#endif
+    ) {
         rin.result = LINK_IN_REFUSED; rin.refused++; return 1;
     }
     /* Never talk over the real head: only when its event pair is idle. */
@@ -701,15 +745,35 @@ static unsigned stats_frame(void) {
  * display block, so they are what the head shows (stale while in VFO mode). */
 #define STATE_TICKS 226u /* ~0.2 s */
 static uint32_t last_state;
-/* noipa: GCC takes a constant address below 4 KB for a null pointer. */
-static __attribute__((noipa)) uint8_t *copy_ram(uint8_t *p, uint32_t from, unsigned n) {
-    while (n--) *p++ = R(from++);
-    return p;
+#ifdef LINK_FULL
+/* What STATE version 3 adds (frames.h): raw working record bytes, the XIAO
+ * decodes them. */
+static uint8_t *state_extra(uint8_t *p) {
+    for (unsigned side = 0; side < 2; side++) {
+        p = copy_ram(p, 0x122a5u + 57u * side, 11);
+        *p++ = R(0x1397fu + side) >> 6 & 1;
+        uint32_t q = (R(0x13981u + side) & 4u ? 0x12337u : 0x1233bu) + 2u * side;
+        unsigned n = (unsigned)R(q) << 8 | R(q + 1), bit = 1u << (n & 7u);
+        *p++ = n >= 1000 ? 0 : R(0x1045fu + n / 8u) & bit ? 2 : R(0x103e2u + n / 8u) & bit ? 1 : 0;
+    }
+    p = copy_ram(p, 0x1396bu, 2);                  /* TX power: VHF, UHF */
+    p = copy_ram(p, 0xa92u, 2);                    /* scanning: a halfword */
+    p -= 2;
+    p[0] = p[0] || p[1];
+    copy_ram(++p, 0xb44u, 1);
+    *p = *p || R(0x13ed6u);                        /* pop-up or entry screen */
+    return p + 1;
 }
+#define STATE_BODY_LEN LINK_STATE3_LEN
+#define STATE_VERSION LINK_STATE_V3
+#else
+#define STATE_BODY_LEN LINK_STATE_LEN
+#define STATE_VERSION LINK_STATE_V
+#endif
 static unsigned state_frame(void) {
-    uint8_t s[LINK_STATE_LEN - 1], *p = s;
+    uint8_t s[STATE_BODY_LEN - 1], *p = s;
     uint8_t aprs = R(0x1c3c8u) == 1 && R(0x1c3c9u) == 1;
-    *p++ = LINK_STATE_V;
+    *p++ = STATE_VERSION;
     p = copy_ram(p, BLOCK_ADDR + 0x55u, 1);
     *p++ = (R(0x1397bu) & 0x40u ? LINK_STATE_MAIN_B : 0) | (radio_tx() ? LINK_STATE_TX : 0) |
         (aprs ? LINK_STATE_APRS : 0) | (aprs && R(0x1c3cau) ? LINK_STATE_APRS_B : 0) |
@@ -725,6 +789,9 @@ static unsigned state_frame(void) {
         p = copy_ram(p, BLOCK_ADDR + 0xa6u + 0x84u * side, 22);
         p = copy_ram(p, (R(0x13981u + side) & 4u ? 0x12337u : 0x1233bu) + 2u * side, 2); /* bank mode has its own */
     }
+#ifdef LINK_FULL
+    p = state_extra(p);
+#endif
     last_state = k.passes;
     return encode_typed(WIRE, LINK_T_STATE, s, sizeof s, 0, 0);
 }
@@ -763,7 +830,9 @@ static unsigned next_frame(void) {
     }
     if (rin.stats_due) return stats_frame();
     if (mode != MIRROR && !remote_active()) return 0; /* remote control needs the live screen */
-    if (remote_active() && k.passes - last_state >= STATE_TICKS) return state_frame();
+    /* Half as often while the CPU carries the link (one byte per pass), so the
+     * longer version 3 body does not crowd out the screen. */
+    if (remote_active() && k.passes - last_state >= (dtc.on ? STATE_TICKS : STATE_TICKS * 2u)) return state_frame();
     if (COMP->list_len) return list_frame();
     if (k.passes - k.last_stats >= STATS_TICKS)
         return stats_frame();

@@ -38,6 +38,18 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define VFO_CHANGED   0xfff60f17u /* (side, 1) */
 #define VFO_SAVE      0xfff27a46u /* (side) */
 #define REDRAW        0xfff1415fu
+#define TX_POWER      0xfff2802au /* (0 low | 1 mid | 2 high, side): stored per VHF/UHF */
+#define OPER_MODE     0xfff2723au /* (side): 0 FM, 1 FM-N */
+#define TONE_CHANGED  0xfff46fabu /* (side) */
+#define MEMORY_NUMBER 0xfff2728bu /* (side) */
+#define SKIP_SET      0xfff27492u /* (0 off | 1 skip | 2 PSKIP, memory): stock stores it */
+#define SCAN_START    0xfff50328u /* (side): 0 = started */
+#define SCAN_STOP     0xfff502f2u /* (side) */
+#define MONITOR_ON    0xfff39f24u /* (0, side) */
+#define MONITOR_OFF   0xfff3a0c7u /* (side) */
+#define WORK          0x122a1u    /* working record, 57 bytes per side */
+#define SKIP_MAP      0x103e2u    /* bit set: memory skipped */
+#define PSKIP_MAP     0x1045fu
 #define MEMORIES      1000u
 #define BANKS         26u
 #define EMPTY_MAP     0x10364u    /* bit set: memory not programmed */
@@ -105,11 +117,93 @@ static uint8_t set_bank(unsigned side, uint32_t value)
     return RADIO_SET_REFUSED;
 }
 
+static int scanning(void) { return RD8(0xa92u) || RD8(0xa93u); }
+
+/* Duplex and tone: the same bits the stock quick pop-ups write, then their save
+ * (which only keeps VFO settings; in memory mode it is temporary, as stock). */
+static uint8_t set_record(unsigned what, unsigned side, uint32_t value)
+{
+    static const uint8_t tone[] = {0, 1, 3, 5}; /* stock: off, TONE, TSQL, DTCS */
+    uint32_t rec = WORK + 57u * side, mode = CALL(MODE_OF, side, 0, 0);
+    if (mode != 1u && mode != 2u && mode != 4u) return RADIO_SET_REFUSED;  /* VFO, memory, call */
+    if (what == RADIO_SET_DUPLEX) {
+        if (value > 2u) return RADIO_SET_REFUSED;
+        WR8(rec + 12u, (uint8_t)((RD8(rec + 12u) & ~0x0cu) | value << 2));
+        CALL(VFO_SAVE, side, 0, 0);
+    } else {
+        if (value > RADIO_TONE_DTCS || CALL(OPER_MODE, side, 0, 0) > 1u) return RADIO_SET_REFUSED; /* FM only */
+        WR8(rec + 14u, (uint8_t)((RD8(rec + 14u) & 0xf0u) | tone[value]));
+        CALL(VFO_SAVE, side, 0, 0);
+        CALL(TONE_CHANGED, side, 0, 0);
+    }
+    CALL(REDRAW, 0, 0, 0);
+    return RADIO_SET_APPLIED;
+}
+
+static uint8_t set_skip(unsigned side, uint32_t value)
+{
+    uint32_t n, at, bit, now;
+    if (value > 2u || CALL(MODE_OF, side, 0, 0) != 2u) return RADIO_SET_REFUSED;
+    n = CALL(MEMORY_NUMBER, side, 0, 0) & 0xffffu;
+    if (n >= MEMORIES || (RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u)) return RADIO_SET_REFUSED;
+    at = n / 8u;
+    bit = 1u << (n & 7u);
+    now = RD8(PSKIP_MAP + at) & bit ? 2u : RD8(SKIP_MAP + at) & bit ? 1u : 0u;
+    if (now != value) {                /* stock writes it to EEPROM: only on a change */
+        CALL(SKIP_SET, value, n, 0);
+        CALL(REDRAW, 0, 0, 0);
+    }
+    return RADIO_SET_APPLIED;
+}
+
+static uint8_t set_monitor(unsigned side, uint32_t value)
+{
+    if (value > 1u) return RADIO_SET_REFUSED;
+    if ((uint32_t)!!(RD8(0x1397fu + side) & 0x40u) != value) {
+        if (value) CALL(MONITOR_ON, 0, side, 0);
+        else CALL(MONITOR_OFF, side, 0, 0);
+    }
+    return (uint32_t)!!(RD8(0x1397fu + side) & 0x40u) == value ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+}
+
+static uint8_t set_scan(unsigned side, uint32_t value)
+{
+    if (value > 1u) return RADIO_SET_REFUSED;
+    if (!value) {
+        if (scanning()) CALL(SCAN_STOP, side, 0, 0);
+        return scanning() ? RADIO_SET_REFUSED : RADIO_SET_APPLIED;
+    }
+    if (scanning()) return RADIO_SET_APPLIED;
+    if (CALL(SCAN_START, side, 0, 0) || !scanning()) return RADIO_SET_REFUSED;
+    return RADIO_SET_APPLIED;
+}
+
+/* Stopping a scan must not wait for the checks a scan may itself trip: only
+ * TX, the Home screen and no pop-up or entry screen over it. */
+static int scan_stop_busy(void)
+{
+    return (RD8(0x12422u) & 0x80u) || RD8(0x11fddu) || (RD8(0xce9u) != 3u && RD8(0xce9u) != 4u) ||
+           RD8(0xb44u) || RD8(0x13ed6u);
+}
+
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
 {
     if (side > 1u) return RADIO_SET_REFUSED;
     if (RD8(0x1c3c8u) == 1u && RD8(0x1c3c9u) && RD8(0x1c3cau) == side) return RADIO_SET_REFUSED; /* APRS has it */
+    if (what == RADIO_SET_SCAN && !value) return scan_stop_busy() ? RADIO_SET_BUSY : set_scan(side, value);
     if (stock_busy(side)) return RADIO_SET_BUSY;
+    if (what == RADIO_SET_SCAN) return set_scan(side, value);
+    if (what == RADIO_SET_MONITOR) return set_monitor(side, value);
+    if (what == RADIO_SET_POWER) {
+        if (value > 2u) return RADIO_SET_REFUSED;
+        CALL(TX_POWER, value, side, 0);
+        CALL(REDRAW, 0, 0, 0);
+        return RADIO_SET_APPLIED;
+    }
+    if (what == RADIO_SET_DUPLEX || what == RADIO_SET_TONE || what == RADIO_SET_SKIP) {
+        if (scanning()) return RADIO_SET_BUSY;
+        return what == RADIO_SET_SKIP ? set_skip(side, value) : set_record(what, side, value);
+    }
     if (what == RADIO_SET_HZ) return set_hz(side, value);
     if (what == RADIO_SET_MEMORY) return set_memory(side, value);
     if (what == RADIO_SET_BANK) return set_bank(side, value);

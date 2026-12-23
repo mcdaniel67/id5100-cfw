@@ -20,7 +20,7 @@ struct link_rx {
     uint32_t msg_results;
     uint16_t in_id;            /* last LINK_T_INPUT RESULT */
     uint8_t in_result;
-    uint8_t state[LINK_STATE_LEN]; /* last LINK_T_STATE body */
+    uint8_t state[LINK_STATE3_LEN]; /* last LINK_T_STATE body; version 2 leaves the rest zero */
 };
 
 enum { LINK_EV_NONE, LINK_EV_AX25, LINK_EV_COMMIT, LINK_EV_STATS, LINK_EV_POLL, LINK_EV_RECEIPT,
@@ -99,8 +99,10 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
         r->msg_results++;
         return LINK_EV_MSG_RESULT;
     case LINK_T_STATE:
-        if (len != LINK_STATE_LEN || body[1] != LINK_STATE_V) break;
-        memcpy(r->state, body, LINK_STATE_LEN);
+        if (!(len == LINK_STATE_LEN && body[1] == LINK_STATE_V) &&
+            !(len == LINK_STATE3_LEN && body[1] == LINK_STATE_V3)) break;
+        memset(r->state, 0, sizeof r->state);
+        memcpy(r->state, body, len);
         return LINK_EV_STATE;
     case LINK_T_MEMORIES: /* handled in place: ax/ax_len describe the body after the type */
         *ax = body + 1;

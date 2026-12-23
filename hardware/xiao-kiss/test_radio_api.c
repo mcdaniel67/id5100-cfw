@@ -124,5 +124,83 @@ int main(void) {
         f[0] = f[1] = f[2] = 0; f[3] = 8; radio_memories(&book, f, sizeof f, 11000);
         ask("memories 0", 11000); HAS("[],\"next\":null,\"truncated\":1}"); assert(r.state == RIN_EMPTY);
     }
+    /* Version 3 STATE, the soft-key bar, the new settings. */
+    {
+        static uint8_t block[LINK_BLOCK];
+        uint8_t t[LINK_STATE3_LEN] = {LINK_T_STATE, LINK_STATE_V3, 3, 0};
+        memcpy(t + LINK_STATE_SIDES, a, 2 * LINK_STATE_SIDE_LEN);
+        uint8_t *xa = t + LINK_STATE_LEN, *xb = xa + LINK_STATE_EXT_SIDE_LEN;
+        memcpy(xa, "\x00\x09\x27\xc0\x00\x00\x00\x00\x04\x20\x01", 11);        /* -600 kHz, TONE 88.5 */
+        memcpy(xb, "\x00\x4c\x4b\x40\x00\x00\x00\x00\x08\x00\xc3", 11); xb[11] = 1; xb[12] = 2; /* +5 MHz, TSQL */
+        t[LINK_STATE_POWER] = 2; t[LINK_STATE_POWER + 1] = 0; t[LINK_STATE_SCAN] = 1;
+        memcpy(block + RADIO_FBAR, "F-3  DUP  TONE REC  SCOPEAPRS ", 30);
+        v = (struct radio_view){.book = v.book}; r = (struct rin){0};
+        ask("keys", 20000); HAS("remote_off");
+        radio_state(&v, t, 20000);
+        ask("keys", 20000); HAS("\"error\":\"busy\"");                 /* no screen yet */
+        v.block = block;
+        ask("status", 20000);
+        HAS("\"scan\":1,\"a\":{"); HAS("\"power\":\"high\",\"duplex\":\"minus\",\"offset_hz\":600000,\"tone\":\"tone\",\"tone_hz\":88.5,\"monitor\":0}");
+        HAS("\"power\":\"low\",\"duplex\":\"plus\",\"offset_hz\":5000000,\"tone\":\"tsql\",\"tone_hz\":100.0,\"skip\":\"pskip\",\"monitor\":1}}");
+        { struct radio_view w = v; memset(w.s + 4, 0xff, LINK_STATE3_LEN - 4);
+          uint8_t *p = w.s + LINK_STATE_SIDES;
+          for (int i = 0; i < 2; i++, p += LINK_STATE_SIDE_LEN) { p[4] = 0x27; memset(p + 8, '"', 22); }
+          for (int i = 0; i < 2; i++) { uint8_t *x = w.s + LINK_STATE_LEN + 13 * i; x[5] = 0; x[8] = 4; x[9] = 49 << 2; x[10] = 1; x[12] = 2; }
+          struct rin q = {.last_id = 65535, .last_result = 1};
+          assert(radio_status(&w, &q, out, sizeof out, 20000) == strlen(out) && strlen(out) < sizeof out - 1); }
+
+        ask("keys", 20000);
+        assert(!strcmp(out, "{\"v\":1,\"ok\":1,\"page\":\"F-3\",\"keys\":[{\"label\":\"DUP\",\"slot\":2,\"press\":1},"
+            "{\"label\":\"TONE\",\"slot\":3,\"press\":1},{\"label\":\"REC\",\"slot\":4,\"press\":1},"
+            "{\"label\":\"SCOPE\",\"slot\":5,\"press\":1},{\"label\":\"APRS\",\"slot\":6,\"press\":1}]}"));
+        static const char *const txk[] = {"press DTMF", "press VOICE", "press T-CALL"}, *const off[] = {"press PTT", "press DSQL", "press dup"};
+        for (unsigned i = 0; i < 3; i++) { ask(txk[i], 20000); HAS("\"error\":\"tx_key\""); }
+        for (unsigned i = 0; i < 3; i++) { ask(off[i], 20000); HAS("\"error\":\"blocked\""); }
+        ask("press MW", 20000); HAS("writes_memory");
+        ask("press V/M", 20000); HAS("not_shown");
+        ask("press ", 20000); HAS("bad_request"); ask("press", 20000); HAS("bad_request");
+        assert(r.state == RIN_EMPTY);
+        ask("press DUP", 20000); HAS("\"id\":1"); assert(r.cls == 3 && r.code == 0x13 && !r.set);
+        r.state = RIN_EMPTY;
+        ask("press F", 20100); HAS("busy");                               /* the bar may be old */
+        ask("press F", 20500); HAS("\"id\":2"); assert(r.code == 0x12); r.state = RIN_EMPTY;
+        ask("press APRS", 21000); HAS("\"id\":3"); assert(r.code == 0x17); r.state = RIN_EMPTY;
+
+        memcpy(block + RADIO_FBAR, "F-1  V/M  CALL MW   SCAN MONI ", 30);
+        ask("keys", 21000); HAS("{\"label\":\"MW\",\"slot\":4,\"press\":0,\"why\":\"writes_memory\"}");
+        memcpy(block + RADIO_FBAR, "F-2  SKIP DTMF VOICE     \xf2 \xf1  ", 30);
+        ask("keys", 21000); HAS("{\"label\":\"DTMF\",\"slot\":3,\"press\":0,\"why\":\"tx\"}");
+        HAS("\"VOICE\",\"slot\":4,\"press\":0,\"why\":\"tx\""); assert(!strstr(out, "\"slot\":5")); HAS("\"slot\":6,\"press\":0");
+        assert(radio_touch_allowed(&v, 3, 0x13) && !radio_touch_allowed(&v, 4, 0x14) && !radio_touch_allowed(&v, 1, 0x15));
+        assert(radio_touch_allowed(&v, 3, 0x16) && !radio_touch_allowed(&v, 3, 0x17) && radio_touch_allowed(&v, 3, 0x12));
+        assert(radio_touch_allowed(&v, 6, 0x14) && radio_touch_allowed(&v, 3, 0x20));
+
+        t[LINK_STATE_OVERLAY] = 1; radio_state(&v, t, 22000);
+        ask("keys", 22000); HAS("not_home"); ask("press F", 22000); HAS("not_home");
+        t[LINK_STATE_OVERLAY] = 0; t[LINK_STATE_SCREEN] = 6; radio_state(&v, t, 22000);
+        ask("keys", 22000); HAS("not_home"); ask("press F", 22000); HAS("not_home"); ask("press MW", 22000); HAS("writes_memory");
+
+        t[LINK_STATE_SCREEN] = 3; radio_state(&v, t, 23000);
+        static const struct { const char *q; uint8_t what, side; uint32_t value; } more[] = {
+            {"power a low", RADIO_SET_POWER, 0, 0}, {"power b high", RADIO_SET_POWER, 1, 2},
+            {"duplex a minus", RADIO_SET_DUPLEX, 0, 1}, {"duplex b off", RADIO_SET_DUPLEX, 1, 0},
+            {"tone a dtcs", RADIO_SET_TONE, 0, 3}, {"tone b tsql", RADIO_SET_TONE, 1, 2},
+            {"skip a pskip", RADIO_SET_SKIP, 0, 2}, {"scan a on", RADIO_SET_SCAN, 0, 1},
+            {"monitor b off", RADIO_SET_MONITOR, 1, 0}};
+        for (unsigned i = 0; i < sizeof more / sizeof *more; i++) {
+            ask(more[i].q, 23000); HAS("\"ok\":1,\"id\":");
+            assert(r.set && r.cls == more[i].what && r.code == more[i].side && r.value == more[i].value);
+            assert(radio_is_request((const uint8_t *)more[i].q, (unsigned)strlen(more[i].q)));
+            r.state = RIN_EMPTY;
+        }
+        static const char *const no[] = {"power a", "power a max", "power c low", "duplex a on", "tone a tsql-r",
+            "skip a on", "scan a 1", "monitor a", "volume a 10", "squelch a 10", "keys x"};
+        for (unsigned i = 0; i < sizeof no / sizeof *no; i++) { ask(no[i], 23000); HAS("bad_request"); }
+        assert(radio_is_request((const uint8_t *)"keys", 4) && radio_is_request((const uint8_t *)"press F", 7));
+        /* An older MAIN: none of the new keys, and no scan. */
+        radio_state(&v, s, 24000);
+        ask("status", 24000); assert(!strstr(out, "power") && !strstr(out, "scan") && !strstr(out, "monitor"));
+        HAS("\"signal_raw\":496},\"b\":{");
+    }
     puts("radio api: ok");
 }

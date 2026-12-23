@@ -89,6 +89,7 @@ void web_head(const struct link_rx *r) {
         head_complete != r->complete) {
         memcpy(head_block, r->published, LINK_BLOCK);
         head_complete = r->complete;
+        radio.block = head_complete ? head_block : NULL; /* for `keys` and `press` */
         head_seq++;
         head_at_ms = now_ms();
     }
@@ -559,6 +560,8 @@ static esp_err_t post_input(httpd_req_t *r) {
     if (!token_ok(r)) return reply_json(r, "403 Forbidden", "{\"error\":\"token\"}");
     uint32_t id = query_u32(r, "id", 0), cls = query_u32(r, "cls", 0), code = query_u32(r, "code", 0);
     xSemaphoreTake(lock, portMAX_DELAY);
+    if (cls <= 0xff && code <= 0xff && !radio_touch_allowed(&radio, (uint8_t)cls, (uint8_t)code))
+        cls = code = 0; /* a soft key that can transmit or write a memory: as a tap on nothing */
     int ok = id <= 0xffff && cls <= 0xff && code <= 0xff &&
              rin_decoded(&remote, (uint16_t)id, (uint8_t)cls, (uint8_t)code, now_ms());
     xSemaphoreGive(lock);

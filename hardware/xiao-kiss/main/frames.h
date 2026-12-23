@@ -25,6 +25,14 @@ enum {
     LINK_STATE_SIDE_LEN = 32, LINK_STATE_LEN = LINK_STATE_SIDES + 2 * LINK_STATE_SIDE_LEN,
     LINK_STATE_MAIN_B = 1, LINK_STATE_TX = 2, LINK_STATE_APRS = 4, LINK_STATE_APRS_B = 8,
     LINK_STATE_ARMED = 16,
+    /* Version 3 appends to version 2: for A and B, bytes 4-14 of the stock working
+     * record (11 B), monitor 0/1, memory skip 0/1/2 (off, skip, PSKIP); then TX
+     * power for VHF and for UHF (0 low, 1 mid, 2 high), scanning 0/1, and 1 while
+     * a pop-up or entry screen covers Home. */
+    LINK_STATE_V3 = 3, LINK_STATE_EXT_SIDE_LEN = 13,
+    LINK_STATE_POWER = LINK_STATE_LEN + 2 * LINK_STATE_EXT_SIDE_LEN,
+    LINK_STATE_SCAN = LINK_STATE_POWER + 2, LINK_STATE_OVERLAY = LINK_STATE_SCAN + 1,
+    LINK_STATE3_LEN = LINK_STATE_OVERLAY + 1,
     LINK_T_HELLO = 0x09, /* kind, sequence u32 BE, optional BLE subscription */
     LINK_POLL = 1, LINK_REPLY = 2, LINK_RECEIPT = 3,
     /* Phone KISS TNC (notes/LINK.md "Phone KISS TNC"):

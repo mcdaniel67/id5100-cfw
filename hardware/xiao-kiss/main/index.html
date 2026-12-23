@@ -60,13 +60,23 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .nm{color:var(--dim);min-height:1.4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;width:0;background:var(--dim)}.busy .bar i{background:var(--ok)}.txing .hz{color:#ff6b5f}
 .btns{display:flex;gap:6px}.side button{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
-.side .top button{flex:none;min-height:36px;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.side .top button{flex:none;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .go{margin-top:8px}.go input{flex:2;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
 .mem{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.mem summary{padding:12px;font-weight:600;cursor:pointer}
 .mem .find{display:flex;gap:6px;padding:0 12px 8px}.mem input{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
 .mem button{min-width:44px;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}.mem button:disabled{opacity:.4}.mem button.on{border-color:var(--acc);color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
+.side .go button{font-size:14px}
 .side button:disabled{opacity:.4;cursor:default}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.side .tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:48px;padding:2px 4px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.tile small{color:var(--dim);font:11px/1.2 system-ui,sans-serif}.tile b{max-width:100%;overflow-wrap:anywhere;text-align:center;font:600 14px/1.3 system-ui,sans-serif}.tile.on b{color:var(--acc)}
+.tile select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}.tile:focus-within{outline:2px solid var(--acc)}
+.side .lvl{grid-column:1/-1;flex-direction:row;gap:8px;padding:0 8px}.lvl b{min-width:3ch}.lvl input{flex:1;min-width:0;height:44px}
+#radio .wait{border:1px dashed var(--warn)}#radio .ok{border-color:var(--ok)}#radio .no{border-color:#ff6b5f}
+#dock{position:sticky;bottom:0;z-index:2;background:var(--bg);padding:4px 0}#dock .note{margin:0 0 4px}
+#fbar small{display:block;color:var(--dim);font-size:11px}.fkeys{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.fkeys button{grid-row:1;min-width:0;min-height:48px;padding:2px;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 12px/1.2 system-ui,sans-serif;cursor:pointer}.fkeys button:disabled{opacity:.45;cursor:default}
 #radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media (max-width:560px){.sides{grid-template-columns:1fr}}
 </style>
@@ -90,12 +100,14 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
       <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
-      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52, A73 or 89" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
+      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
     <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
       <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
-      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52, A73 or 89" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
+      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52 or A73" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
   </div>
+  <div id="dock"><div class="note" id="toast" role="status" hidden></div>
+    <div id="fbar" hidden><div class="fkeys" id="fkeys"></div><small id="fnote"></small></div></div>
   <details class="mem" id="mem"><summary>Memories</summary>
     <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><button id="memNew" title="Read them from the radio again">Reload</button></div>
     <p id="memNote"></p><div id="memList"></div></details>
@@ -128,58 +140,203 @@ function show(){
 }
 addEventListener("hashchange",show); show();
 const visible=()=>!document.hidden&&!$("radio").hidden;
-const api=async q=>(await fetch("/api/radio",q?{method:"POST",headers:{"X-Radio":"1"},body:q}:{cache:"no-store"})).json();
-const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control",busy:"The radio is busy",
-  refused:"The radio has no such frequency or memory",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
-  aprs_side:"APRS is using that side"};
+/* The XIAO serves one request at a time, so each waits for the one before it. */
+let last=Promise.resolve();
+const getJson=(url,o)=>{
+  const r=last.then(async()=>(await fetch(url,{signal:AbortSignal.timeout(8000),...o})).json());
+  last=r.catch(()=>{}); return r;
+};
+const api=q=>getJson("/api/radio",q?{method:"POST",headers:{"X-Radio":"1"},body:q}:{cache:"no-store"});
+const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control",busy:"The radio is busy, try again",
+  refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
+  aprs_side:"APRS is using that side",not_shown:"That key is no longer on the radio's bar",tx_key:"That key can transmit, so this page will not press it",
+  writes_memory:"That key overwrites a memory, so this page will not press it",
+  blocked:"This page will not press that key",bad_request:"The radio's firmware does not know that request",no_answer:"No answer from the radio",offline:"XIAO unreachable"};
+/* Settings under each side. A tile shows only when status carries its key, and only ever shows what status says. */
+const CTL=[["power","Power",{low:"Low",mid:"Mid",high:"High"}],["duplex","Duplex",{off:"Off",minus:"Minus",plus:"Plus"}],
+  ["tone","Tone",{off:"Off",tone:"Tone",tsql:"TSQL",dtcs:"DTCS"}],["skip","Skip",{off:"Off",skip:"Skip",pskip:"P-skip"}],
+  ["scan","Scan"],["monitor","Monitor"],["volume","Volume",0],["squelch","Squelch",0]];
+const make=(tag,cls,text)=>{const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;};
+for(const c of "ab"){
+  const row=make("div","ctl");
+  for(const [k,name,opt] of CTL){
+    const t=make(opt===undefined?"button":"div",opt===0?"tile lvl":"tile"); t.dataset.c=k; t.hidden=true;
+    t.append(make("small","",name),make("b"));
+    const label=`${name}, side ${c.toUpperCase()}`;
+    if(opt){ const sel=make("select"); sel.setAttribute("aria-label",label); for(const [v,l] of Object.entries(opt)) sel.add(new Option(l,v)); t.append(sel); }
+    else if(opt===0){
+      const r=make("input"); r.type="range"; r.max=100; r.setAttribute("aria-label",label); t.append(r);
+      r.addEventListener("input",()=>{t.drag=true; t.querySelector("b").textContent=r.value;});
+      for(const e of ["pointerup","pointercancel","blur"]) r.addEventListener(e,()=>setTimeout(()=>{t.drag=false; paint();},0));
+    }
+    row.append(t);
+  }
+  $("side"+c).append(row);
+}
+const scanning=c=>[1,true,"on",c].includes(state.scan);
+function paintTile(t,c,s){
+  const k=t.dataset.c, has=!!s&&(k==="scan"?"scan" in state:k in s)&&(k!=="skip"||s.mode==="memory");
+  t.hidden=!has; if(!has) return;
+  const v=k==="scan"?scanning(c):s[k], opt=CTL.find(x=>x[0]===k)[2], sel=t.querySelector("select"), r=t.querySelector("input");
+  let text=opt?opt[v]||String(v):opt===0?String(v):v?"On":"Off";
+  if(k==="duplex"&&v!=="off"&&s.offset_hz) text=(v==="minus"?"−":"+")+(Math.abs(s.offset_hz)/1e6).toFixed(3);
+  if(k==="tone"&&(v==="tone"||v==="tsql")&&s.tone_hz) text+=" "+Number(s.tone_hz).toFixed(1);
+  if(!t.drag) t.querySelector("b").textContent=t.waits?`→ ${t.want}…`:text;
+  t.classList.toggle("on",opt===undefined&&!!v);
+  if(sel){ if(sel.value!==String(v)) sel.value=v; sel.disabled=!!t.waits; }
+  else if(r){ if(!t.drag) r.value=v; r.disabled=!!t.waits; }
+  else t.disabled=!!t.waits;
+}
 let state=null, says="", saysAt=0;
 const say=t=>{says=t;saysAt=Date.now();paint();};
 const mhz=h=>{const s=String(h).padStart(9,"0");return s.slice(0,-6)+"."+s.slice(-6,-3)+(s.slice(-3)==="000"?"":s.slice(-3));};
 function paint(){
-  const on=!!state?.remote, note=!state?"XIAO unreachable":!on?WHY.remote_off:Date.now()-saysAt<4000?says:"";
+  const on=!!state?.remote, note=!state?WHY.offline:!on?WHY.remote_off:"", toast=Date.now()-saysAt<5000&&says!==note?says:"";
   $("radioNote").textContent=note; $("radioNote").hidden=!note;
+  $("toast").textContent=toast; $("toast").hidden=!toast;
   $("sides").classList.toggle("off",!on);
   for(const c of "ab"){
     const el=$("side"+c), s=on?state[c]:null, main=on&&state.main===c;
     el.classList.toggle("main",main); el.classList.toggle("busy",!!s?.busy); el.classList.toggle("txing",main&&!!state.tx);
-    for(const b of el.querySelectorAll("button")) b.disabled=!on||(Math.abs(b.dataset.n||0)>1&&s.mode!=="vfo");
+    for(const b of el.querySelectorAll(".btns button,.mk")) b.disabled=!on||(Math.abs(b.dataset.n||0)>1&&s.mode!=="vfo");
+    for(const t of el.querySelectorAll(".tile")) paintTile(t,c,s);
     const mk=el.querySelector(".mk"); mk.textContent=main?"Main":"Make main";
     el.querySelector(".go input").disabled=!on;
     if(!s) continue;
     el.querySelector(".vm").textContent=s.mode==="vfo"?"Memory":"VFO";
     el.querySelector(".hz").textContent=mhz(s.hz);
-    el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:"")+(state.aprs.on&&state.aprs.side===c?" · APRS":"")+(main&&state.tx?" · TX":"");
+    el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:"")+(state.aprs.on&&state.aprs.side===c?" · APRS":"")+(s.busy?" · BUSY":"")+(main&&state.tx?" · TX":"");
     el.querySelector(".nm").textContent=s.name;
     el.querySelector(".bar i").style.width=Math.min(100,s.signal_raw/10.23)+"%";
   }
+  drawKeys();
 }
-async function refresh(){ try{ state=await api(); }catch(e){ state=null; } paint(); if($("mem").open) markMemories(); }
-async function poll(){ if(visible()) await refresh(); setTimeout(poll,state?.remote?400:1500); }
-/* One action at a time, in order: quick clicks wait here instead of being lost. */
-const queue=[]; let running=false;
+/* ---- F bar: the radio's own soft keys, asked for after a press or when something they depend on changes ---- */
+const BLOCKED={tx:["TX","can transmit"],writes_memory:["writes","would overwrite a memory"]};
+let keys=null, keysStale=true, noKeys=false, keysWhy="", sig="", drawn="", settle=0, ticks=0, homing=false;
+async function loadKeys(){
+  if(noKeys||!keysStale||!state?.remote) return;
+  keysStale=false;
+  try{
+    const j=await api("keys");
+    if(j.ok){ keys=j; keysWhy=""; }
+    else if(j.error==="bad_request") noKeys=true; /* older firmware */
+    else if(j.error==="busy") keysStale=true;     /* with the next status */
+    else { keys=null; keysWhy=j.error; }
+  }catch(e){ keysStale=true; }
+  drawKeys();
+}
+function drawKeys(){
+  const show=!noKeys&&!!state?.remote&&!!(keys||keysWhy), hold=homing||[...queue,job].some(j=>j?.q.startsWith("press "));
+  $("fbar").hidden=!show; if(!show) return;
+  const now=JSON.stringify([keys,keysWhy,hold,job?.q,homing]);
+  if(now===drawn) return; /* rebuilding under a thumb loses the tap */
+  drawn=now;
+  const box=$("fkeys"), blocked={}; box.textContent="";
+  const add=(slot,label,off,sub)=>{
+    const b=make("button","",label); b.style.gridColumn=slot; b.disabled=off;
+    if(sub) b.append(make("small","",sub));
+    box.append(b); return b;
+  };
+  if(!keys){
+    const away=keysWhy==="not_home", b=add("1 / -1",away?(homing?"Going Home…":"Home"):"Reload F keys",homing);
+    b.dataset.again=away?"home":"load"; if(homing) b.className="wait";
+    $("fnote").textContent=away?"The radio is on another screen.":WHY[keysWhy]||keysWhy; return;
+  }
+  const key=(slot,label,off,sub)=>{ const b=add(slot,label,off||hold,sub), q=`press ${label}`; b.dataset.q=q; if(job?.q===q) b.className="wait"; };
+  key(1,"F",false,keys.page);
+  for(const k of keys.keys){
+    const [tag,reason]=k.press?["",""]:BLOCKED[k.why]||["blocked","blocked here"];
+    if(!k.press) (blocked[reason]||=[]).push(k.label);
+    key(k.slot,k.label,!k.press,tag);
+  }
+  const why=Object.entries(blocked).map(([r,l])=>`${l.join(", ")} ${r}`).join("; ");
+  $("fnote").textContent="These keys act on the MAIN side."+(why?` Greyed: ${why}.`:"");
+}
+async function goHome(){
+  homing=true; drawKeys();
+  try{
+    const j=await getJson("/api/key?k=home",{method:"POST"}), res=j.id?await watchResult(j.id):undefined;
+    if(res!==0) say(WHY[res===undefined?"no_answer":["","remote_off","busy","refused"][res]]||WHY.refused);
+  }catch(e){ say(WHY.offline); }
+  homing=false; keysStale=true; settle=3; await loadKeys(); drawKeys();
+}
+$("fkeys").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  if(b.dataset.q) push(b.dataset.q);
+  else if(b.dataset.again==="home") goHome();
+  else { keysStale=true; loadKeys(); }
+});
+async function refresh(){
+  try{ state=await api(); }catch(e){ state=null; }
+  const now=state?.remote?[state.main,state[state.main]?.mode,state.scan].join():"";
+  if(now!==sig){ sig=now; keysStale=true; }
+  paint(); if($("mem").open) markMemories();
+}
+async function poll(){
+  if(visible()){
+    /* The radio's screen may trail a press, and nothing says when it is back Home: look again on a later poll. */
+    if(settle&&!--settle) keysStale=true;
+    if(keysWhy==="not_home"&&++ticks%5===0) keysStale=true;
+    await refresh(); await loadKeys();
+  }
+  setTimeout(poll,state?.remote?400:1500);
+}
+document.addEventListener("visibilitychange",()=>{ keysStale=true; });
+addEventListener("hashchange",()=>{ keysStale=true; });
+/* One action at a time, in order: quick clicks wait here instead of being lost. The tapped
+ * control stays marked until status reports the outcome, then flashes it. */
+const queue=[]; let running=false, job=null;
+const mark=(j,d)=>{ const e=j.el; if(e){ e.waits=(e.waits||0)+d; e.classList.toggle("wait",e.waits>0); } };
+function push(q,el,want){
+  if(queue.length>=10) return;
+  const j={q,el,want}; if(el) el.want=want;
+  mark(j,1); queue.push(j); paint(); run();
+}
 async function run(){
   if(running) return; running=true;
   while(queue.length){
-    const q=queue.shift();
+    job=queue.shift(); paint();
+    let why="";
     try{
-      const j=await api(q);
-      if(!j.ok){ queue.length=0; say(WHY[j.error]||j.error); break; }
-      for(let i=0;j.id&&i<30;i++){
-        await new Promise(r=>setTimeout(r,80)); await refresh();
-        if(state?.last.id===j.id) break;
-      }
-      if(j.id&&state?.last.id!==j.id){ queue.length=0; say("No answer from the radio"); }
-      else if(j.id&&state.last.result!=="applied"){
-        queue.length=0; say(WHY[state.last.result]||state.last.result);
-      }
-    }catch(e){ queue.length=0; state=null; paint(); }
+      const j=await api(job.q);
+      if(!j.ok) why=j.error;
+      else if(j.id){
+        for(let i=0;i<30;i++){
+          await new Promise(r=>setTimeout(r,80)); await refresh();
+          if(state?.last.id===j.id) break;
+        }
+        why=state?.last.id!==j.id?"no_answer":state.last.result==="applied"?"":state.last.result;
+      }else await refresh();
+    }catch(e){ why="offline"; state=null; }
+    /* MAIN's bar is not trusted for half a second after a key: a sooner press gets "busy". */
+    if(job.q.startsWith("press ")) await new Promise(r=>setTimeout(r,500));
+    const {el,q}=job, cls=why?"no":"ok";
+    mark(job,-1); job=null;
+    if(el){ el.classList.add(cls); setTimeout(()=>el.classList.remove(cls),1500); }
+    if(q.startsWith("press ")){ keysStale=true; settle=3; }
+    if(why==="not_shown"||why==="not_home") keysStale=true;
+    if(why){
+      for(const j of queue.splice(0)) mark(j,-1);
+      say(why==="refused"&&/^(tune|memory) /.test(q)?"The radio has no such frequency or memory":WHY[why]||why);
+    }else paint();
+    await loadKeys();
   }
   running=false;
 }
 $("sides").addEventListener("click",e=>{
-  const b=e.target.closest("button"); if(!b||b.type==="submit"||queue.length>=10) return;
+  const b=e.target.closest("button"); if(!b||b.closest("form")&&b.type==="submit") return; /* every button defaults to type submit */
   const c=b.closest(".side").dataset.s;
-  queue.push(b.dataset.n?`dial ${c} ${b.dataset.n}`:b.classList.contains("vm")?`mode ${c} ${state?.[c]?.mode==="vfo"?"memory":"vfo"}`:`main ${c}`); run();
+  if(b.dataset.c){
+    const on=b.dataset.c==="scan"?scanning(c):state?.[c]?.monitor;
+    return push(`${b.dataset.c} ${c} ${on?"off":"on"}`,b,on?"Off":"On");
+  }
+  push(b.dataset.n?`dial ${c} ${b.dataset.n}`:b.classList.contains("vm")?`mode ${c} ${state?.[c]?.mode==="vfo"?"memory":"vfo"}`:`main ${c}`,b);
+});
+/* paint puts the changed control back to what status says until the radio confirms. */
+$("sides").addEventListener("change",e=>{
+  const x=e.target, t=x.closest(".tile"); if(!t) return;
+  t.drag=false; push(`${t.dataset.c} ${t.closest(".side").dataset.s} ${x.value}`,t,x.options?x.options[x.selectedIndex].text:x.value);
 });
 /* "146.52" is a frequency in MHz, "A73" a bank channel, "89" a memory number. */
 function entry(c,t){
@@ -227,12 +384,12 @@ function markMemories(){
 $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
-$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b&&queue.length<10){ queue.push(b.dataset.go); run(); } });
+$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) push(b.dataset.go,b); });
 $("sides").addEventListener("submit",e=>{
   e.preventDefault();
   const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);
   if(!q){ if(box.value.trim()) say("Type a frequency like 146.52, a bank channel like A73, or a memory number"); return; }
-  box.value=""; box.blur(); queue.push(q); run();
+  box.value=""; box.blur(); push(q,e.target.querySelector("button"));
 });
 poll();
 /* ---------- head mirror: framebuffer rendered by tools/headsim/live.py ---------- */
@@ -265,11 +422,11 @@ paintFb(new ArrayBuffer(5120));
 const RES=["applied","remote control is off · turn it on at the radio: MENU › Modchip","busy, the real head is in use","refused"];
 let sentId=0;
 function remoteSays(t){document.getElementById("remoteState").textContent=t;}
-async function watchResult(id){
+async function watchResult(id){ /* -> the result code, or undefined */
   for(let i=0;i<20;i++){
     await new Promise(r=>setTimeout(r,250));
-    try{ const s=(await (await fetch("/api/status",{cache:"no-store"})).json()).remote;
-      if(s.last_id===id){ remoteSays(RES[s.last_result]||("result "+s.last_result)); return; }
+    try{ const s=(await getJson("/api/status",{cache:"no-store"})).remote;
+      if(s.last_id===id){ keysStale=true; remoteSays(RES[s.last_result]||("result "+s.last_result)); return s.last_result; }
       if(s.id!==id){ return; }                          /* superseded by a newer tap */
       if(s.state===0 && s.no_target){ remoteSays("nothing to tap there"); }
     }catch(e){}

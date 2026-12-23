@@ -9,6 +9,7 @@ uint8_t radio_test_ram[0x20000];
 static unsigned calls, writes;
 static uint32_t mode[2] = {1, 2}, bank_mode[2] = {1, 1}, hz[2], memory[2], busy_fn;
 static int saved;
+static unsigned power_calls, skip_calls, scan_fails, fm_mode, toned;
 uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
 {
     calls++;
@@ -23,6 +24,22 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     case VFO_ENTRY: writes++; assert(b == 7 && mode[c] == 1); hz[c] = a; return 0;
     case VFO_CHANGED: assert(b == 1); return 0;
     case VFO_SAVE: saved++; return 0;
+    case TX_POWER: writes++; assert(a <= 2 && b < 2); power_calls++; return 0;
+    case OPER_MODE: return fm_mode;
+    case TONE_CHANGED: toned++; return 0;
+    case MEMORY_NUMBER: return memory[a];
+    case SKIP_SET: {
+        writes++; skip_calls++; assert(a <= 2 && b < 1000 && !c);
+        uint8_t bit = (uint8_t)(1u << (b & 7));
+        radio_test_ram[SKIP_MAP + b / 8] &= (uint8_t)~bit; radio_test_ram[PSKIP_MAP + b / 8] &= (uint8_t)~bit;
+        if (a == 1) radio_test_ram[SKIP_MAP + b / 8] |= bit;
+        if (a == 2) radio_test_ram[PSKIP_MAP + b / 8] |= bit;
+        return 0;
+    }
+    case SCAN_START: writes++; if (scan_fails) return 1; radio_test_ram[0xa92] = 0x10; return 0;
+    case SCAN_STOP: writes++; radio_test_ram[0xa92] = 0; return 0;
+    case MONITOR_ON: writes++; assert(!a && b < 2); radio_test_ram[0x1397f + b] |= 0x40; return 0;
+    case MONITOR_OFF: writes++; radio_test_ram[0x1397f + a] &= (uint8_t)~0x40; return 0;
     case OPEN_BANK: writes++; radio_test_ram[0x12335 + b] = (uint8_t)a; return 0;
     case SET_BANK_LAST: assert(b == radio_test_ram[0x12335 + c]); radio_test_ram[0x1233f + 26 * c + b] = (uint8_t)a; return 0;
     case SET_MEMORY: writes++; assert(mode[b] == 2); memory[b] = a; return 0;
@@ -88,6 +105,50 @@ int main(void)
     m[0x1c3c8] = 1; m[0x1c3c9] = 1; m[0x1c3ca] = 1;                                        /* APRS owns B */
     assert(radio_set(RADIO_SET_HZ, 1, 146520000) == RADIO_SET_REFUSED && !writes);
     assert(!radio_set(RADIO_SET_HZ, 0, 146520000));
+
+    /* Power, duplex, tone, skip, monitor and scan. */
+    mode[0] = 1; mode[1] = 2; memory[1] = 89; writes = saved = 0; m[0x1c3c9] = 0;
+    assert(!radio_set(RADIO_SET_POWER, 1, 2) && power_calls == 1);
+    assert(radio_set(RADIO_SET_POWER, 0, 3) == RADIO_SET_REFUSED && power_calls == 1);
+    uint8_t *rec = m + WORK + 57;
+    rec[12] = 0xf3; rec[14] = 0xa7;
+    assert(!radio_set(RADIO_SET_DUPLEX, 1, 1) && rec[12] == 0xf7 && saved == 1);
+    assert(!radio_set(RADIO_SET_DUPLEX, 1, 2) && rec[12] == 0xfb);
+    assert(!radio_set(RADIO_SET_DUPLEX, 1, 0) && rec[12] == 0xf3);
+    assert(radio_set(RADIO_SET_DUPLEX, 1, 3) == RADIO_SET_REFUSED && rec[12] == 0xf3);
+    static const uint8_t tones[] = {0, 1, 3, 5};
+    for (unsigned t = 0; t < 4; t++) assert(!radio_set(RADIO_SET_TONE, 1, t) && rec[14] == (0xa0 | tones[t]));
+    assert(toned == 4 && radio_set(RADIO_SET_TONE, 1, 4) == RADIO_SET_REFUSED);
+    fm_mode = 5; assert(radio_set(RADIO_SET_TONE, 1, 1) == RADIO_SET_REFUSED && rec[14] == 0xa5); fm_mode = 0; /* DV */
+    mode[1] = 0; assert(radio_set(RADIO_SET_DUPLEX, 1, 1) == RADIO_SET_REFUSED); mode[1] = 2;           /* DR */
+    assert(!radio_set(RADIO_SET_SKIP, 1, 1) && skip_calls == 1 && m[SKIP_MAP + 11] == 2);
+    assert(!radio_set(RADIO_SET_SKIP, 1, 1) && skip_calls == 1);                           /* no rewrite */
+    assert(!radio_set(RADIO_SET_SKIP, 1, 2) && m[PSKIP_MAP + 11] == 2 && !m[SKIP_MAP + 11]);
+    assert(!radio_set(RADIO_SET_SKIP, 1, 0) && skip_calls == 3 && !m[PSKIP_MAP + 11]);
+    assert(radio_set(RADIO_SET_SKIP, 1, 3) == RADIO_SET_REFUSED);
+    assert(radio_set(RADIO_SET_SKIP, 0, 1) == RADIO_SET_REFUSED);                           /* VFO */
+    memory[1] = 90; assert(radio_set(RADIO_SET_SKIP, 1, 1) == RADIO_SET_REFUSED); memory[1] = 89; /* empty */
+    assert(!radio_set(RADIO_SET_MONITOR, 0, 1) && (m[0x1397f] & 0x40));
+    unsigned before = writes;
+    assert(!radio_set(RADIO_SET_MONITOR, 0, 1) && writes == before);
+    assert(!radio_set(RADIO_SET_MONITOR, 0, 0) && !(m[0x1397f] & 0x40));
+    assert(radio_set(RADIO_SET_MONITOR, 0, 2) == RADIO_SET_REFUSED);
+    scan_fails = 1; assert(radio_set(RADIO_SET_SCAN, 0, 1) == RADIO_SET_REFUSED); scan_fails = 0;
+    assert(!radio_set(RADIO_SET_SCAN, 0, 1) && m[0xa92]);
+    before = writes;
+    assert(!radio_set(RADIO_SET_SCAN, 0, 1) && writes == before);
+    assert(radio_set(RADIO_SET_DUPLEX, 0, 1) == RADIO_SET_BUSY && radio_set(RADIO_SET_TONE, 0, 1) == RADIO_SET_BUSY);
+    busy_fn = 0xfff117ad; assert(!radio_set(RADIO_SET_SCAN, 0, 0) && !m[0xa92]); busy_fn = 0; /* stop anyway */
+    before = writes;
+    assert(!radio_set(RADIO_SET_SCAN, 0, 0) && writes == before);
+    m[0x12422] = 0x80;
+    for (unsigned w = RADIO_SET_POWER; w <= RADIO_SET_MONITOR; w++)
+        assert(radio_set(w, 0, 1) == RADIO_SET_BUSY && radio_set(w, 1, 0) == RADIO_SET_BUSY);
+    m[0x12422] = 0; m[0x13ed6] = 9; assert(radio_set(RADIO_SET_SCAN, 0, 0) == RADIO_SET_BUSY); m[0x13ed6] = 0;
+    m[0x1c3c8] = 1; m[0x1c3c9] = 1; m[0x1c3ca] = 0;
+    for (unsigned w = RADIO_SET_POWER; w <= RADIO_SET_MONITOR; w++) assert(radio_set(w, 0, 0) == RADIO_SET_REFUSED);
+    assert(writes == before);
+    m[0x1c3c9] = 0; mode[0] = 2; mode[1] = 2;
 
     /* The request block: grant and a live module are required, and it runs once. */
     writes = 0; m[COMP(set_what)] = RADIO_SET_HZ; m[COMP(set_state)] = LINK_SET_REQUESTED;

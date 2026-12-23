@@ -222,6 +222,27 @@ transmit buffer. Remote entry is gated on the installed platform:
 receipt, plus the message-aware update-entry utility. Otherwise it says to
 use QUICK. After the update, the new image's boot path decides what runs.
 
+## Radio tab
+
+The web page opens on the Radio tab. It works from a phone without the
+renderer and without internet, while remote control is on (MENU > Modchip >
+Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
+
+- **Sides A and B:** frequency, memory, signal and busy. **Make main** picks
+  the MAIN side. Below: knob steps, a box for a frequency or memory, and
+  VFO/Memory.
+- **Settings:** power, duplex, tone, skip (memory mode), scan, monitor, volume
+  and squelch. Each appears only if the radio reports it, so older firmware
+  shows fewer.
+- **F bar:** the radio's own F key and soft keys, at the bottom of the screen.
+  They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
+  If a key opens another screen on the radio, the page offers **Home**.
+- **Memories:** search the programmed memories and put one on either side.
+
+A tapped control shows as pending until the radio reports the result. The
+page shows a new value only when the radio's status has it. It has no PTT or
+other transmit control.
+
 ## APRSdroid
 
 Use a BLE-capable build: Bluetooth LE, KISS, empty init string. Service

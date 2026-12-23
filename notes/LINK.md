@@ -23,7 +23,7 @@ The body type is its first byte.
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
 | `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then that memory, if any: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
-| `05` STATE | version 2, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. About 5 a second while remote control is on ([Radio API](#radio-api)) |
+| `05` STATE | version 3 (2 from the all-RAM bench form and older MAIN), screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. Version 3 adds, per side, working record bytes 4-14, monitor and skip, then TX power (VHF, UHF), scanning and pop-up (layout in `frames.h`). About 5 a second while remote control is on, half that while the CPU carries the link ([Radio API](#radio-api)) |
 
 ## Display mirror
 
@@ -337,7 +337,7 @@ captures: MENU `01`, HOME `02`, DR `03` on Home (`03`) and on MENU (`06`);
 QUICK is `04` (seen as `1D 04`). Touch codes come from the head firmware's own
 decoder for the current screen (`tools/headsim/live.py`). The XIAO takes the
 class for hard keys from byte `0x55` of the mirrored block. link3 accepts
-classes below `0x20`; on screen `1D` only `01` and `04`. Unverified: HOME on
+classes below `0x20`; while screen `1D` is up (the APRS and Modchip pages) only MENU `01`, because QUICK and touches there can arm the beacon or the phone TNC. Unverified: HOME on
 screens other than Home, QUICK outside `1D`, long press (class `16`), dials.
 
 When the grant ends, inputs are refused and, in quiet mode, MAIN also stops
@@ -385,6 +385,14 @@ against one works on the other.
 | `mode <a\|b> <vfo\|memory>` | VFO, or memory mode as last used |
 | `memories <n>` | Programmed memories from number `n` on, a page at a time |
 | `memories reload` | Read them from the radio again |
+| `keys` | The Home screen's soft-key bar: page name and keys in slots 2-6 |
+| `press <label>` | Press that key if it is on the bar; `press F` turns the page |
+| `power <a\|b> <low\|mid\|high>` | TX power. Stock keeps it per VHF/UHF, not per side |
+| `duplex <a\|b> <off\|minus\|plus>` | VFO, memory or call mode; temporary on a memory |
+| `tone <a\|b> <off\|tone\|tsql\|dtcs>` | The same, FM and FM-N only |
+| `skip <a\|b> <off\|skip\|pskip>` | Memory mode. **The radio stores it** |
+| `scan <a\|b> <on\|off>` | Start or stop a scan |
+| `monitor <a\|b> <on\|off>` | Open or close the squelch |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
@@ -402,7 +410,30 @@ with `bad_request`, `remote_off`, `busy` (an action is still under way),
 changes only when an existing key changes meaning.
 
 There is no transmit request. MAIN itself checks the MENU > Modchip > Remote
-control grant for every action. `dial` adds to the head's click counter
+control grant for every action.
+
+With STATE version 3 each side also has `power`, `duplex`, `offset_hz`, `tone`,
+`tone_hz` (tone and tsql), `skip` (memory mode) and `monitor`, and the reply has
+a top-level `scan`. A key is absent when unknown.
+
+**Soft keys.** `keys` answers
+`{"v":1,"ok":1,"page":"F-3","keys":[{"label":"DUP","slot":2,"press":1},...]}`,
+blank slots omitted. Only V/M, CALL, SCAN, MONI, SKIP, LOW, GPS, DUP, TONE,
+REC, SCOPE, APRS and the page key F can be pressed. Other keys have `"press":0`
+and `"why"`: `writes_memory` for MW, `tx` for DTMF, VOICE and T-CALL,
+else `blocked`. `press` errors are `tx_key`, `blocked`,
+`writes_memory`, `not_shown`, `not_home` (also when a pop-up or entry screen is
+open) and `busy` (also within 0.5 s of the last key, while the mirrored bar may
+be old). MAIN's module checks the same thing again: a touch on a soft-key
+position (classes 1-4, codes `13`-`17`) is refused unless stock's own label
+routine `FFF39B15` names an allowed key there, so mirrored-screen taps are
+covered too. Taps on other screen classes are not filtered. SCAN, V/M, CALL,
+MONI and REC act at once; SKIP, DUP, TONE, SCOPE and LOW open a pop-up or entry
+screen; GPS opens its screen. There is no request that closes those without
+choosing: use the hard keys (`/api/key`). The key behaviour comes from static
+analysis and has not been checked on a radio.
+
+`dial` adds to the head's click counter
 ([APRS-DIAL](APRS-DIAL.md)), so stock applies its own guards and saves the new
 position as for a real knob. The module refuses while transmitting and until
 stock has taken the previous clicks. `tune`, `memory` and `mode` go through
