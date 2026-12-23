@@ -61,6 +61,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 12px}.bar i{display:block;height:100%;width:0;background:var(--dim)}.busy .bar i{background:var(--ok)}.txing .hz{color:#ff6b5f}
 .btns{display:flex;gap:6px}.side button{flex:1;min-width:0;min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 15px system-ui,sans-serif;cursor:pointer}
 .side .top button{flex:none;min-height:36px;padding:0 12px;font-size:12px}.main .top button{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.go{margin-top:8px}.go input{flex:2;min-width:0;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 10px}
 .side button:disabled{opacity:.4;cursor:default}
 #radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media (max-width:560px){.sides{grid-template-columns:1fr}}
@@ -84,10 +85,12 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
   <div class="sides off" id="sides">
     <section class="side" id="sidea" data-s="a"><div class="top"><h2>A<small class="md"></small></h2><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
-      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div></section>
+      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
+      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52, A73 or 89" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
     <section class="side" id="sideb" data-s="b"><div class="top"><h2>B<small class="md"></small></h2><button class="mk">Make main</button></div>
       <div class="hz">–</div><div class="nm"></div><div class="bar" title="signal, uncalibrated"><i></i></div>
-      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div></section>
+      <div class="btns"><button data-n="-10">−10</button><button data-n="-1">−</button><button data-n="1">+</button><button data-n="10">+10</button></div>
+      <form class="btns go"><input aria-label="Frequency or memory" placeholder="146.52, A73 or 89" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"><button>Go</button><button type="button" class="vm">Memory</button></form></section>
   </div>
     <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
@@ -120,7 +123,8 @@ addEventListener("hashchange",show); show();
 const visible=()=>!document.hidden&&!$("radio").hidden;
 const api=async q=>(await fetch("/api/radio",q?{method:"POST",headers:{"X-Radio":"1"},body:q}:{cache:"no-store"})).json();
 const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control",busy:"The radio is busy",
-  refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time"};
+  refused:"The radio has no such frequency or memory",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
+  aprs_side:"APRS is using that side"};
 let state=null, says="", saysAt=0;
 const say=t=>{says=t;saysAt=Date.now();paint();};
 const mhz=h=>{const s=String(h).padStart(9,"0");return s.slice(0,-6)+"."+s.slice(-6,-3)+(s.slice(-3)==="000"?"":s.slice(-3));};
@@ -133,7 +137,9 @@ function paint(){
     el.classList.toggle("main",main); el.classList.toggle("busy",!!s?.busy); el.classList.toggle("txing",main&&!!state.tx);
     for(const b of el.querySelectorAll("button")) b.disabled=!on||(Math.abs(b.dataset.n||0)>1&&s.mode!=="vfo");
     const mk=el.querySelector(".mk"); mk.textContent=main?"Main":"Make main";
+    el.querySelector(".go input").disabled=!on;
     if(!s) continue;
+    el.querySelector(".vm").textContent=s.mode==="vfo"?"Memory":"VFO";
     el.querySelector(".hz").textContent=mhz(s.hz);
     el.querySelector(".md").textContent=(s.mode==="vfo"?"VFO":s.mode==="memory"?s.memory:"")+(state.aprs.on&&state.aprs.side===c?" · APRS":"")+(main&&state.tx?" · TX":"");
     el.querySelector(".nm").textContent=s.name;
@@ -164,9 +170,22 @@ async function run(){
   running=false;
 }
 $("sides").addEventListener("click",e=>{
-  const b=e.target.closest("button"); if(!b||queue.length>=10) return;
+  const b=e.target.closest("button"); if(!b||b.type==="submit"||queue.length>=10) return;
   const c=b.closest(".side").dataset.s;
-  queue.push(b.dataset.n?`dial ${c} ${b.dataset.n}`:`main ${c}`); run();
+  queue.push(b.dataset.n?`dial ${c} ${b.dataset.n}`:b.classList.contains("vm")?`mode ${c} ${state?.[c]?.mode==="vfo"?"memory":"vfo"}`:`main ${c}`); run();
+});
+/* "146.52" is a frequency in MHz, "A73" a bank channel, "89" a memory number. */
+function entry(c,t){
+  t=t.trim().replace(",",".");
+  let m=/^(\d{3})\.(\d{1,6})$/.exec(t); if(m) return `tune ${c} ${m[1]}${m[2].padEnd(6,"0")}`;
+  if(/^[a-z]\d{1,2}$/i.test(t)||/^\d{1,3}$/.test(t)) return `memory ${c} ${t.toUpperCase()}`;
+  return null;
+}
+$("sides").addEventListener("submit",e=>{
+  e.preventDefault();
+  const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);
+  if(!q){ if(box.value.trim()) say("Type a frequency like 146.52, a bank channel like A73, or a memory number"); return; }
+  box.value=""; box.blur(); queue.push(q); run();
 });
 poll();
 /* ---------- head mirror: framebuffer rendered by tools/headsim/live.py ---------- */

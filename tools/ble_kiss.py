@@ -163,7 +163,7 @@ def radio(requests: list[str]) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--send", action="append", default=[], metavar="FRAME", help="SRC>DEST,PATH:info")
-    ap.add_argument("--radio", action="append", default=[], metavar="REQUEST", help="status, dial a 1, main b")
+    ap.add_argument("--radio", action="append", default=[], metavar="REQUEST", help="status, dial a 1, main b, tune a 146520000, memory b A73, mode a vfo")
     ap.add_argument("--listen", type=float, default=5, metavar="SECONDS")
     a = ap.parse_args()
     if a.radio:

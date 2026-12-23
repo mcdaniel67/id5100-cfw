@@ -28,7 +28,11 @@ $(BUILD)/test_g3ruh_baseband: g3ruh_baseband.c g3ruh_baseband.h aprs_packet.c ap
 $(BUILD)/test_phone_frame: phone_frame.c phone_frame.h link_msg.h aprs_packet.c aprs_packet.h test_ui_frame.h test_phone_frame.c | $(BUILD)
 	$(HOST_CC) $(HOST_CFLAGS) aprs_packet.c phone_frame.c test_phone_frame.c -o $@
 
-host-check: $(BUILD)/test_g3ruh_baseband $(BUILD)/test_phone_frame
+$(BUILD)/test_radio_set: radio_set.c radio_set.h link_companion.h test_radio_set.c | $(BUILD)
+	$(HOST_CC) $(HOST_CFLAGS) test_radio_set.c -o $@
+
+host-check: $(BUILD)/test_g3ruh_baseband $(BUILD)/test_phone_frame $(BUILD)/test_radio_set
+	$(BUILD)/test_radio_set
 	$(BUILD)/test_g3ruh_baseband
 	$(BUILD)/test_phone_frame
 

@@ -1,7 +1,8 @@
 /* Modchip companion block: the link module (rx7) and the resident MENU >
  * Modchip page share this 64-byte block at the end of the module window
  * (notes/LINK.md "Modchip menu"). The module owns every field except
- * `request` and `watch`, which the resident writes and the module consumes.
+ * `request` and `watch`, which the resident writes and the module consumes,
+ * and the `set_` request, which both take turns on.
  *
  * The block is outside the module image, so it holds garbage (or a stale
  * copy) until a module that knows it runs. The resident trusts it only while
@@ -18,6 +19,7 @@
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
+enum link_set_state { LINK_SET_IDLE = 0, LINK_SET_REQUESTED = 1, LINK_SET_DONE = 2 };
 enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_ACTIVE = 1 };
 
 struct link_companion {
@@ -33,7 +35,14 @@ struct link_companion {
     char xver[8];         /* XIAO build, e.g. "bce8a78", NUL padded */
     uint32_t request;     /* resident: grant this many passes, or REVOKE; module zeroes */
     uint8_t watch;        /* resident: page open; module keeps polling while set */
-    uint8_t reserved[27];
+    uint8_t reserved[3];
+    /* One radio_set() request (radio_set.h). Module: value, what, side, then
+     * REQUESTED. Resident: result, then DONE. Older residents leave it alone. */
+    uint32_t set_value;
+    uint8_t set_what, set_side;
+    uint8_t set_state;    /* enum link_set_state */
+    uint8_t set_result;   /* LINK_IN_* */
+    uint8_t reserved2[16];
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];

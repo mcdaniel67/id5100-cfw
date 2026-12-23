@@ -139,13 +139,17 @@ int main(void) {
         registers[0x13981] = 0x2f; registers[0x13982] = 0x27; registers[0x6a5] = 0x80;
         registers[0x1397b] = 0xcb; registers[BLOCK_ADDR + 0x55] = 4;
         memcpy(&registers[BLOCK_ADDR + 0x12a], "WB7DOB          A73   ", 22);
+        registers[0x1233a] = 89; registers[0x1233e] = 7;   /* bank and plain memory numbers */
         unsigned before = states;
         ticks(1130);
         assert(states >= before + 3 && states <= before + 6);
         assert(rx.state[LINK_STATE_SCREEN] == 4 && rx.state[LINK_STATE_FLAGS] == LINK_STATE_MAIN_B);
         const uint8_t *a = rx.state + LINK_STATE_SIDES, *b = a + LINK_STATE_SIDE_LEN;
         assert(link_be32(a) == 144390000u && a[4] == 0x2f && !a[5] && b[5] == 1 && !memcmp(b + 8, "WB7DOB", 6) &&
-               !memcmp(b + 24, "A73", 3));
+               !memcmp(b + 24, "A73", 3) && b[31] == 89);
+        registers[0x13982] = 0x23; ticks(600);
+        assert(rx.state[LINK_STATE_SIDES + LINK_STATE_SIDE_LEN + 31] == 7);
+        registers[0x13982] = 0x27;
     }
     /* Knobs: the click counter moves by exactly the request, once, and only
      * when stock has taken the previous clicks and is not transmitting. */
@@ -171,6 +175,25 @@ int main(void) {
         rin_key_on(&xin, 0x41, 1, now_ms); assert(answer() == 2); ticks(300);
         assert(dial[1] == 1 && dial[0] == 0xfe);
         used[1] = 1;
+    }
+
+    /* SET: handed to the resident, reported when it is done, never run twice. */
+    {
+        unsigned applied = xin.applied, refused = xin.refused, results = xin.last_id;
+        volatile struct link_companion *c = COMP;
+        rin_set(&xin, 1, 1, 146520000u, now_ms); assert(answer() == 2); ticks(300);
+        assert(c->set_state == LINK_SET_REQUESTED && c->set_what == 1 && c->set_side == 1 && !EVT[0]);
+        assert(link_be32((const uint8_t *)&c->set_value) == 146520000u && xin.last_id == results); /* no answer yet */
+        xin.state = RIN_READY; assert(answer() == 2); ticks(300);   /* offered again while it waits */
+        assert(xin.last_id == results);
+        c->set_result = LINK_IN_APPLIED; c->set_state = LINK_SET_DONE; ticks(300);
+        assert(xin.applied == applied + 1 && xin.last_id == xin.id);
+        xin.state = RIN_READY; xin.at_ms = now_ms; assert(answer() == 2); ticks(300); /* RESULT lost */
+        assert(c->set_state == LINK_SET_DONE && xin.applied == applied + 2);
+        rin_set(&xin, 2, 0, 999, now_ms); assert(answer() == 2); ticks(300);
+        c->set_result = LINK_IN_REFUSED; c->set_state = LINK_SET_DONE; ticks(300);
+        assert(xin.refused == refused + 1);
+        ticks(1130); assert(xin.refused == refused + 1);
     }
 
     /* Expiry: unauthorized again, inputs refused, polls stop, display stops. */

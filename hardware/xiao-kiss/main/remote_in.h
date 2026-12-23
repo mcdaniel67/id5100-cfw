@@ -17,6 +17,8 @@
 enum { RIN_EMPTY, RIN_DECODE, RIN_READY, RIN_OFFERED };
 struct rin {
     uint8_t state, cls, code, last_result;
+    uint8_t set;                /* 1: cls/code/value are a SET request (what, side, value) */
+    uint32_t value;
     uint16_t id, x, y, last_id;
     uint32_t at_ms, offered_ms;
     uint32_t taps, keys, no_target, applied, unauthorized, busy, refused, expired;
@@ -28,6 +30,7 @@ static inline void rin_expire(struct rin *r, uint32_t now) {
 /* A new tap replaces anything not yet applied: the newest intent wins. */
 static inline uint16_t rin_tap(struct rin *r, uint16_t x, uint16_t y, uint32_t now) {
     if (++r->id == 0) ++r->id;
+    r->set = 0;
     r->x = x < 320 ? x : 319;
     r->y = y < 128 ? y : 127;
     r->state = RIN_DECODE;
@@ -49,12 +52,19 @@ static inline int rin_decoded(struct rin *r, uint16_t id, uint8_t cls, uint8_t c
  * of the screen being shown; rin_key keeps the screen-1D form for older tests. */
 static inline uint16_t rin_key_on(struct rin *r, uint8_t cls, uint8_t code, uint32_t now) {
     if (++r->id == 0) ++r->id;
+    r->set = 0;
     r->cls = cls;
     r->code = code;
     r->state = RIN_READY;
     r->at_ms = now;
     r->keys++;
     return r->id;
+}
+static inline uint16_t rin_set(struct rin *r, uint8_t what, uint8_t side, uint32_t value, uint32_t now) {
+    uint16_t id = rin_key_on(r, what, side, now);
+    r->set = 1;
+    r->value = value;
+    return id;
 }
 static inline uint16_t rin_key(struct rin *r, uint8_t code, uint32_t now) { return rin_key_on(r, 0x1d, code, now); }
 static inline int rin_offerable(struct rin *r, uint32_t now) {
@@ -66,6 +76,12 @@ static inline unsigned rin_offer(uint8_t *wire, const uint8_t seq[4], struct rin
         (uint8_t)(r->id >> 8), (uint8_t)r->id, r->cls, r->code, RIN_HOLD_MS >> 8, RIN_HOLD_MS & 255};
     r->state = RIN_OFFERED;
     r->offered_ms = now;
+    if (r->set) {
+        uint8_t s[LINK_INPUT_SET_LEN - 1] = {LINK_INPUT_SET, seq[0], seq[1], seq[2], seq[3],
+            (uint8_t)(r->id >> 8), (uint8_t)r->id, r->cls, r->code, (uint8_t)(r->value >> 24),
+            (uint8_t)(r->value >> 16), (uint8_t)(r->value >> 8), (uint8_t)r->value};
+        return encode_typed(wire, LINK_T_INPUT, s, sizeof s, 0, 0);
+    }
     return encode_typed(wire, LINK_T_INPUT, b, sizeof b, 0, 0);
 }
 static inline void rin_result(struct rin *r, uint16_t id, uint8_t result) {

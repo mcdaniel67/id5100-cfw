@@ -32,6 +32,19 @@ memory clicks one at a time: a change of -2 moved one memory. The running APRS
 side takes its dial as described above. Whether a real click in between is lost
 is untested.
 
+**Entry from software.** `target/radio_set.c` calls the routines behind the
+keypad's own finishers, from the foreground loop:
+
+| Step | Stock routine |
+|---|---|
+| Frequency | range `FFF60E0C(hz)` = 0, band `FFF27EA5(hz)`, step class `FFF29BF2(hz, band)`, then `FFF3D6CE(hz, class, side)`, `FFF60F17(side, 1)`, `FFF27A46(side)`, `FFF1415F()` |
+| Memory | `FFF272B5(n, side)`, `FFF3C992(side)`, `FFF0A5A1(side)`, `FFF0A63E(side)` |
+| Bank mode | first `FFF2732C(bank, side)` and `FFF27308(channel, bank, side)`, or stock reopens the bank on its old channel |
+| VFO or memory mode | `FFF3C690(0 or 1, side)`; `FFF26E87(side)` reads it (1 VFO, 2 memory) |
+
+`10364` holds one bit per memory, set when empty. the low five bits of `104DC + 2n` are the bank and
+`104DD + 2n` the channel in it.
+
 ## Tuner
 
 The active stock record starts at `122A1 + 39h × band` and accepts

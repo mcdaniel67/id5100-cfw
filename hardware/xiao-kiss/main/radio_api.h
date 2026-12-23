@@ -6,6 +6,9 @@
  *   status            both sides, main side, TX and APRS state, last result
  *   dial <a|b> <n>    turn that side's knob n clicks (-20..20; memories: +-1)
  *   main <a|b>        make that side MAIN (Home screen only)
+ *   tune <a|b> <hz>   VFO to that frequency
+ *   memory <a|b> <m>  memory 0-999, or a bank channel like A73
+ *   mode <a|b> <vfo|memory>
  *
  * An action answers {"id":N}: it is on its way, not done. `status` reports the
  * outcome as last.id == N. MAIN enforces MENU > Modchip > Remote control. */
@@ -14,10 +17,11 @@
 #include <string.h>
 #include "frames.h"
 #include "remote_in.h"
+#include "../../../target/radio_set.h"
 
 #define RADIO_API_V 1
 #define RADIO_REQ_MAX 24u
-#define RADIO_REPLY_MAX 768u
+#define RADIO_REPLY_MAX 800u
 #define RADIO_FRESH_MS 3000u /* STATE comes ~5 times a second while remote control is on */
 #define RADIO_SWAP_MAIN 0x20 /* Home touch code: make the other side MAIN */
 
@@ -67,12 +71,13 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
         for (unsigned i = 0; i < 2; i++) {
             const uint8_t *s = radio_side(v, i);
             int memory = radio_memory(s);
-            char name[33] = "", label[13] = "";
+            char name[33] = "", label[13] = "", channel[8] = "null";
+            if (memory) snprintf(channel, sizeof channel, "%u", s[30] << 8 | s[31]);
             if (memory) { radio_text(name, s + 8, 16); radio_text(label, s + 24, 6); } /* stale in VFO */
             n += (unsigned)snprintf(out + n, size - n, ",\"%c\":{\"hz\":%lu,\"mode\":\"%s\",\"name\":\"%s\","
-                "\"memory\":\"%s\",\"busy\":%d,\"signal_raw\":%u}", 'a' + (int)i,
+                "\"memory\":\"%s\",\"channel\":%s,\"busy\":%d,\"signal_raw\":%u}", 'a' + (int)i,
                 (unsigned long)((uint32_t)s[0] << 24 | (uint32_t)s[1] << 16 | (uint32_t)s[2] << 8 | s[3]),
-                radio_vfo(s) ? "vfo" : memory ? "memory" : "other", name, label, s[5] & 1, s[6] << 8 | s[7]);
+                radio_vfo(s) ? "vfo" : memory ? "memory" : "other", name, label, channel, s[5] & 1, s[6] << 8 | s[7]);
         }
     }
     return n + (unsigned)snprintf(out + n, size - n, "}");
@@ -82,7 +87,10 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 }
 /* Is this one of ours? Another KISS program's command 06 gets no answer. */
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
-    return (len >= 6 && !memcmp(b, "status", 6)) || (len >= 5 && (!memcmp(b, "dial ", 5) || !memcmp(b, "main ", 5)));
+    static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode "};
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
+        if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
+    return 0;
 }
 /* Handles one request (not NUL-terminated); returns the reply length. */
 static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint8_t *b, unsigned len,
@@ -93,22 +101,47 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     memcpy(q, b, len);
     q[len] = 0;
     if (!strcmp(q, "status")) return radio_status(v, r, out, size, now);
-    int dial = !strncmp(q, "dial ", 5);
-    unsigned side = (unsigned)(q[5 < len ? 5 : 0] - 'a');
-    if ((!dial && strncmp(q, "main ", 5)) || side > 1 || (dial ? q[6] != ' ' : q[6] != 0))
-        return radio_error(out, size, "bad_request");
+    /* "<verb> <a|b>" and, except for main, " <argument>" */
+    char *arg = strchr(q, ' '), *end;
+    if (!arg) return radio_error(out, size, "bad_request");
+    *arg++ = 0;
+    unsigned side = (unsigned)(*arg - 'a');
+    int main_side = !strcmp(q, "main"), dial = !strcmp(q, "dial");
+    if (side > 1 || arg[1] != (main_side ? 0 : ' ')) return radio_error(out, size, "bad_request");
+    arg += main_side ? 1 : 2;
     long steps = 0;
+    unsigned what = 0;
+    uint32_t value = 0;
     if (dial) {
-        char *end;
-        steps = strtol(q + 7, &end, 10);
-        if (end == q + 7 || *end || !steps || steps < -LINK_DIAL_MAX || steps > LINK_DIAL_MAX)
+        steps = strtol(arg, &end, 10);
+        if (end == arg || *end || !steps || steps < -LINK_DIAL_MAX || steps > LINK_DIAL_MAX)
             return radio_error(out, size, "bad_request");
+    } else if (!strcmp(q, "mode")) {
+        what = RADIO_SET_MODE;
+        value = !strcmp(arg, "vfo") ? RADIO_MODE_VFO : RADIO_MODE_MEMORY;
+        if (value && strcmp(arg, "memory")) return radio_error(out, size, "bad_request");
+    } else if (!main_side) {
+        int tune = !strcmp(q, "tune");
+        if (!tune && strcmp(q, "memory")) return radio_error(out, size, "bad_request");
+        what = tune ? RADIO_SET_HZ : RADIO_SET_MEMORY;
+        if (!tune && ((*arg >= 'A' && *arg <= 'Z') || (*arg >= 'a' && *arg <= 'z'))) {
+            what = RADIO_SET_BANK;
+            value = (uint32_t)((*arg++ & 0x1f) - 1) << 8;
+        }
+        if (*arg < '0' || *arg > '9' || strlen(arg) > (tune ? 9u : what == RADIO_SET_BANK ? 2u : 3u))
+            return radio_error(out, size, "bad_request");
+        value += (uint32_t)strtoul(arg, &end, 10);
+        if (*end) return radio_error(out, size, "bad_request");
     }
     if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
     rin_expire(r, now);
     if (r->state != RIN_EMPTY) return radio_error(out, size, "busy"); /* one action at a time */
     uint16_t id;
-    if (dial) {
+    if (what) {
+        unsigned f = v->s[LINK_STATE_FLAGS];
+        if ((f & LINK_STATE_APRS) && side == ((f & LINK_STATE_APRS_B) ? 1u : 0u)) return radio_error(out, size, "aprs_side");
+        id = rin_set(r, (uint8_t)what, (uint8_t)side, value, now);
+    } else if (dial) {
         if (!radio_vfo(radio_side(v, side)) && steps != 1 && steps != -1)
             return radio_error(out, size, "one_step_only");
         id = rin_key_on(r, (uint8_t)(LINK_IN_DIAL | side), (uint8_t)(int8_t)steps, now);

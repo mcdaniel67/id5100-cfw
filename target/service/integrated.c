@@ -1,4 +1,5 @@
 /* Permanent receiver + timed TX, entered only after stock QUICK recovery. */
+#include "../radio_set.h"
 #include "layout.h"
 #ifdef COMPANION
 #include "link_start.h"
@@ -122,6 +123,9 @@ void integrated_tick(void)
         } else aprs_settings_abort();
     }
     aprs_ui_tick();
+#ifdef COMPANION
+    radio_set_tick();
+#endif
 }
 
 void integrated_page(uint8_t *buf, struct overlay *o)

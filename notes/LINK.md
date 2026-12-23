@@ -22,7 +22,7 @@ The body type is its first byte.
 | `02` | RUN | `gen`, offset u16 big-endian, 1–48 bytes of the display block |
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
-| `05` STATE | version 1, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B. About 5 a second while remote control is on ([Radio API](#radio-api)) |
+| `05` STATE | version 2, screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. About 5 a second while remote control is on ([Radio API](#radio-api)) |
 
 ## Display mirror
 
@@ -379,12 +379,15 @@ against one works on the other.
 | `status` | Both sides, main side, TX, APRS, and the last action's result |
 | `dial <a\|b> <n>` | Turn that knob `n` clicks, -20 to 20. In memory mode only 1 or -1 |
 | `main <a\|b>` | Make that side MAIN. Home screen only |
+| `tune <a\|b> <hz>` | VFO to that frequency, leaving memory mode if needed |
+| `memory <a\|b> <m>` | Memory number 0-999, or a bank channel like `A73` |
+| `mode <a\|b> <vfo\|memory>` | VFO, or memory mode as last used |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
  "aprs":{"on":0,"side":"a","beacon":0},
- "a":{"hz":144390000,"mode":"vfo","name":"","memory":"","busy":0,"signal_raw":438},
- "b":{"hz":442625000,"mode":"memory","name":"N0CALL","memory":"A73","busy":0,"signal_raw":236}}
+ "a":{"hz":144390000,"mode":"vfo","name":"","memory":"","channel":null,"busy":0,"signal_raw":438},
+ "b":{"hz":442625000,"mode":"memory","name":"N0CALL","memory":"A73","channel":89,"busy":0,"signal_raw":236}}
 ```
 
 With `remote` 0 only `v`, `ok`, `remote` and `last` are present. An accepted
@@ -392,14 +395,20 @@ action answers `{"v":1,"ok":1,"id":N}`, or id 0 when there was nothing to do.
 It is done when `status` shows `last.id` = N; `result` is then `applied`,
 `busy`, `refused` or `remote_off`. Refused at once: `{"v":1,"ok":0,"error":E}`
 with `bad_request`, `remote_off`, `busy` (an action is still under way),
-`one_step_only` or `not_home`. Clients must ignore keys they do not know; `v`
+`one_step_only`, `not_home` or `aprs_side` (APRS is using that side). Clients must ignore keys they do not know; `v`
 changes only when an existing key changes meaning.
 
 There is no transmit request. MAIN itself checks the MENU > Modchip > Remote
 control grant for every action. `dial` adds to the head's click counter
 ([APRS-DIAL](APRS-DIAL.md)), so stock applies its own guards and saves the new
 position as for a real knob. The module refuses while transmitting and until
-stock has taken the previous clicks. `name` and `memory` are the head's display
+stock has taken the previous clicks. `tune`, `memory` and `mode` go through
+the companion block to resident code (`target/radio_set.c`), which calls the
+stock keypad-entry routines ([APRS-DIAL](APRS-DIAL.md)). It answers `refused`
+for a frequency the receiver does not cover or that is on neither a 5 nor a
+6.25 kHz step, and for an empty memory. It answers `busy` off the Home screen,
+while transmitting and during a scan. `channel` is the memory number behind
+the label. `name` and `memory` are the head's display
 text. `signal_raw` is an uncalibrated 10-bit ADC reading, not an S-meter.
 `mode` is `vfo`, `memory` or `other` (call, DR and weather are not told apart).
 

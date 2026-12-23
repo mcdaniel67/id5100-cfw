@@ -44,6 +44,8 @@ void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the 
 #define TDR_WRITE(b) (R(0x88263) = (b))
 #endif
 #include "../../link_msg.h"
+#include "../../link_companion.h"
+#define COMP ((struct link_companion *)&R(LINK_COMP_ADDR))
 #define BOX ((volatile struct link_msg_box *)&R(LINK_MSG_BOX_ADDR))
 #define MSGST ((volatile struct link_msg_state *)&R(LINK_MSG_STATE_ADDR))
 #define OFFER_WINDOW 3000u /* passes: a paced ~100-byte offer takes ~0.3 s */
@@ -352,7 +354,7 @@ static struct {
     uint32_t until, release_at, applied, refused, busy, unauthorized;
     uint16_t id, result_id;
     uint8_t on, active, cls, code, result_due, result;
-    uint8_t was_on, stats_due;           /* appended: link0.py reads on/active/cls by offset */
+    uint8_t set_wait, was_on, stats_due;           /* appended: link0.py reads on/active/cls by offset */
 } rin;
 static int remote_active(void) {
     return rin.on && (int32_t)(rin.until - k.passes) > 0;
@@ -401,7 +403,8 @@ static uint8_t dial_turn(unsigned side, int8_t steps) {
     return LINK_IN_APPLIED;
 }
 static int take_input(const uint8_t *b, unsigned len) {
-    if (len != LINK_INPUT_OFFER_LEN || b[1] != LINK_INPUT_OFFER || !reply_ok(b, 1000))
+    unsigned set = b[1] == LINK_INPUT_SET;
+    if (len != (set ? LINK_INPUT_SET_LEN : LINK_INPUT_OFFER_LEN) || (!set && b[1] != LINK_INPUT_OFFER) || !reply_ok(b, 1000))
         return 0;
     peer.pending = 0;
     peer.receipt = 1;
@@ -411,6 +414,24 @@ static int take_input(const uint8_t *b, unsigned len) {
     rin.result_id = id;
     rin.result_due = 1;
     if (!remote_active()) { rin.result = LINK_IN_UNAUTHORIZED; rin.unauthorized++; return 1; }
+    if (set) { /* the resident does it (target/radio_set.c); comp_tick reports back */
+        if (id == rin.id) {
+            rin.result_due = COMP->set_state == LINK_SET_DONE;
+            rin.result = COMP->set_result;
+        } else if (COMP->set_state == LINK_SET_REQUESTED) {
+            rin.result = LINK_IN_BUSY;
+        } else {
+            uint8_t *v = (uint8_t *)&COMP->set_value;
+            for (unsigned i = 0; i < 4; i++) v[i] = b[10 + i];
+            COMP->set_what = b[8];
+            COMP->set_side = b[9];
+            COMP->set_state = LINK_SET_REQUESTED;
+            rin.id = id;
+            rin.set_wait = 1;
+            rin.result_due = 0;
+        }
+        return 1;
+    }
     if ((b[8] & 0xfeu) == LINK_IN_DIAL && id != rin.id) {
         rin.result = dial_turn(b[8] & 1u, (int8_t)b[9]);
         if (rin.result == LINK_IN_APPLIED) { rin.id = id; rin.applied++; }
@@ -449,10 +470,8 @@ static unsigned input_result_frame(void) {
  * revoke in, through the block in ../../link_companion.h. Only the radio's
  * own front panel writes a request; the XIAO cannot reach this block. The
  * image is nearly full, so this code lives below the DTC vector (LOWTEXT). */
-#include "../../link_companion.h"
 typedef char comp_after_box[LINK_COMP_ADDR >= LINK_MSG_BOX_ADDR + sizeof(struct link_msg_box) &&
                             LINK_COMP_ADDR + sizeof(struct link_companion) <= LINK_MSG_WINDOW_END ? 1 : -1];
-#define COMP ((struct link_companion *)&R(LINK_COMP_ADDR))
 #define COMP_CODE __attribute__((section("LOWTEXT"), noinline))
 #define COMP_GRANT_MAX (240u * 60u * LINK_COMP_PASSES_PER_S) /* link0.py's limit */
 #define WATCH_HOLD 3390u    /* ~3 s after the page last asked */
@@ -467,9 +486,14 @@ COMP_CODE static void comp_tick(void) {
     uint32_t req = c->request;
     if (!comp.started) { /* whatever an earlier module left grants nothing */
         comp.started = 1;
-        req = c->info = c->watch = 0;
+        req = c->info = c->watch = c->set_state = 0;
     }
     c->request = 0;
+    if (rin.set_wait && c->set_state == LINK_SET_DONE) {
+        rin.set_wait = 0;
+        rin.result = c->set_result;
+        rin.result_due = 1;
+    }
     if (req == LINK_COMP_REVOKE) {
         rin.until = k.passes;    /* expire: input_tick ends it and tells the XIAO */
     } else if (req && req <= COMP_GRANT_MAX) {
@@ -663,7 +687,6 @@ static __attribute__((noipa)) uint8_t *copy_ram(uint8_t *p, uint32_t from, unsig
     return p;
 }
 static unsigned state_frame(void) {
-    static const uint32_t text[2] = {BLOCK_ADDR + 0xa6u, BLOCK_ADDR + 0x12au}, adc[2] = {0x880a2u, 0x88044u};
     uint8_t s[LINK_STATE_LEN - 1], *p = s;
     uint8_t aprs = R(0x1c3c8u) == 1 && R(0x1c3c9u) == 1;
     *p++ = LINK_STATE_V;
@@ -676,10 +699,11 @@ static unsigned state_frame(void) {
         *p++ = R(0x13981u + side);
         p = copy_ram(p, 0x685u + 0x20u * side, 1);
         p[-1] >>= 7;
-        uint16_t signal = ADC16(adc[side]); /* one 16-bit read: the converter runs */
+        uint16_t signal = ADC16(0x880a2u - 0x5eu * side); /* one 16-bit read: the converter runs */
         *p++ = signal >> 8;
         *p++ = (uint8_t)signal;
-        p = copy_ram(p, text[side], 22);
+        p = copy_ram(p, BLOCK_ADDR + 0xa6u + 0x84u * side, 22);
+        p = copy_ram(p, (R(0x13981u + side) & 4u ? 0x12337u : 0x1233bu) + 2u * side, 2); /* bank mode has its own */
     }
     last_state = k.passes;
     return encode_typed(WIRE, LINK_T_STATE, s, sizeof s, 0, 0);
