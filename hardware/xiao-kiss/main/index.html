@@ -66,7 +66,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side .go [data-n]{flex:0 0 52px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.side .go .send{flex:0 0 52px;font-size:14px}
 .mem .find{flex-wrap:wrap}#memQ{flex:1 0 100%}#memB{flex:1}.mem select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 8px}
-#cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b{flex:none;max-width:55%;text-align:right;overflow-wrap:anywhere}
+#cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b,#cfg .row select{max-width:55%}#cfg .row select.ok{border-color:var(--acc)}#cfg .row b{flex:none;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
 #favs button{min-width:0;min-height:48px;padding:2px 6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px/1.25 system-ui,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}#favs button small{margin:0;font-weight:400}#favs button.on{border-color:var(--acc);color:var(--acc)}#favs button:disabled{opacity:.4}
@@ -364,10 +364,12 @@ async function run(){
     const {el,q}=job, cls=why?"no":"ok";
     mark(job,-1); job=null;
     if(el){ el.classList.add(cls); setTimeout(()=>el.classList.remove(cls),1500); }
+    if(why) queue.forEach(j=>mark(j,-1)), queue.length=0;
+    if(/^set /.test(q)||why) cfgDone(q.startsWith("set ")?q:"",!why);
     if(/^(press |back)/.test(q)){ keysStale=true; settle=3; }
     if(why==="not_shown"||why==="not_home") keysStale=true;
     if(why){
-      letGo(); for(const j of queue.splice(0)) mark(j,-1);
+      letGo();
       say(why==="refused"&&/^(tune|memory) /.test(q)?"The radio has no such frequency or memory":WHY[why]||why);
     }else paint();
     await loadKeys();
@@ -461,7 +463,8 @@ $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
 $("memB").addEventListener("change",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
 $("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
-/* ---- the radio's menu settings: values from the radio, names from settings.json. Read only. ---- */
+/* ---- the radio's menu settings: values from the radio, names from settings.json.
+   A fourth field there is the highest value of one the radio lets us change. ---- */
 let cfg=null, cfgNames=null, cfgBusy=false;
 const two=n=>String(n).padStart(2,"0");
 const CFG={n:v=>v,n1:v=>v+1,off:v=>v?v:"OFF",hex:v=>two(v.toString(16).toUpperCase())+"h",mmin:v=>(v/1000).toFixed(2)+"'",
@@ -483,18 +486,29 @@ async function loadCfg(){
   cfgBusy=false; if(why){ $("cfgNote").textContent=why; return; }
   cfg=got; drawCfg();
 }
+function cfgPick([i,name,o,max]){
+  const s=document.createElement("select"); s.setAttribute("aria-label",name); s.dataset.id=i;
+  for(let v=0;v<=max;v++) s.add(new Option(Array.isArray(o)?o[v]:CFG[o](v),v));
+  s.value=cfg[i]; return s;
+}
+/* The lists show what the radio has: a change that failed, or never went out, goes back. */
+function cfgDone(q,ok){
+  const [,i,v]=q.split(" "); if(ok&&cfg) cfg[i]=+v;
+  if(cfg) for(const s of document.querySelectorAll("#cfgList select")) if(!queue.some(j=>j.q.startsWith(`set ${s.dataset.id} `))) s.value=cfg[s.dataset.id];
+}
 function drawCfg(){
   const t=$("cfgQ").value.trim().toLowerCase(), box=$("cfgList"); box.textContent="";
   for(const [group,list] of cfgNames){
     const hit=list.filter(x=>!t||group.toLowerCase().includes(t)||x[1].toLowerCase().includes(t));
     if(hit.length) box.append(make("h3","",group));
-    for(const x of hit){ const row=make("div","row"); row.append(make("div","",x[1]),make("b","",cfgText(x))); box.append(row); }
+    for(const x of hit){ const row=make("div","row"); row.append(make("div","",x[1]),x.length>3?cfgPick(x):make("b","",cfgText(x))); box.append(row); }
   }
-  $("cfgNote").textContent=box.children.length?"As stored in the radio. Change them on the radio for now.":"Nothing matches";
+  $("cfgNote").textContent=box.children.length?"Changes are stored in the radio. Scan settings are those of the MAIN side. The rest can be changed on the radio only.":"Nothing matches";
 }
 $("cfg").addEventListener("toggle",()=>{ if($("cfg").open) loadCfg(); });
 $("cfgQ").addEventListener("input",()=>{ if(cfg) drawCfg(); });
 $("cfgNew").addEventListener("click",loadCfg);
+$("cfgList").addEventListener("change",e=>{ const s=e.target; if(queue.length>=10) return cfgDone("",0); push(`set ${s.dataset.id} ${s.value}`,s); });
 $("sides").addEventListener("submit",e=>{
   e.preventDefault();
   const box=e.target.querySelector("input"), q=entry(e.target.closest(".side").dataset.s,box.value);

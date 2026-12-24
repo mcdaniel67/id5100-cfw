@@ -10,19 +10,24 @@ static unsigned calls, writes;
 static uint32_t mode[2] = {1, 2}, bank_mode[2] = {1, 1}, hz[2], memory[2], busy_fn;
 static int saved;
 static unsigned power_calls, skip_calls, scan_fails, fm_mode, toned;
+#define SETTING_HOOK 0xfff34952u
+static unsigned main_side, hooks, hook_id;
 static uint8_t vol(uint32_t i) { return (uint8_t)(i * 7u + 1u); }
 static uint8_t sql(uint32_t i) { return (uint8_t)(i * 6u); }
 /* Setting 0 is computed, 1 one byte, 2 two bytes, 3 absent, 4 outside RAM; the rest one byte. */
 uint8_t radio_test_rom(uint32_t a)
 {
-    static const uint32_t at[] = {0x9f4, 0x138b3, 0x13b86, 0, 0x20000};
+    static const uint32_t at[] = {0x9f4, 0x13a50, 0x13b86, 0, 0x20000};
     uint32_t id, off;
     if (a >= SQUELCH_TABLE && a < SQUELCH_TABLE + 33u) return sql(a - SQUELCH_TABLE);
     assert(a >= SETTINGS && a < SETTINGS + 256u * 40u);
     id = (a - SETTINGS) / 40u; off = (a - SETTINGS) % 40u;
     if (off == 4u) return id == 2u ? 2 : 1;
+    if (off == 12u) return id == 121u;                    /* one with a lowest value */
+    if (off == 16u) return id == 6u ? 10 : 1;
+    if (off >= 24u && off < 32u) return (uint8_t)((off >= 28u ? SETTING_HOOK : id == 6u ? SETTING_PER_SIDE : 0u) >> (24u - 8u * (off & 3u)));
     assert(off < 4u);
-    return (uint8_t)((id < 5u ? at[id] : 0x13900u + id) >> (24u - 8u * off));
+    return (uint8_t)((id < 5u ? at[id] : 0x138a2u + id) >> (24u - 8u * off));
 }
 static unsigned steps, not_there = 9, step_fits;
 uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
@@ -32,6 +37,8 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     if (fn == 0xfff4e6edu) return radio_test_ram[0x1397d + a] >> 7; /* stock: is this side scanning */
     switch (fn) {
     case MODE_OF: return mode[a];
+    case MAIN_SIDE: return main_side;
+    case SETTING_HOOK: hooks++; hook_id = a; return 0;
     case BANK_MODE: return bank_mode[a];
     case OUT_OF_RANGE: return a > 550000000u;
     case BAND_OF: return 2;
@@ -258,8 +265,8 @@ int main(void)
     {   /* The settings, 12 a body, through the same request block. */
         const uint8_t *b = m + LINK_LIST_ADDR;
         unsigned id = 0, i, bodies = 0;
-        for (i = 5; i < 256; i++) m[0x13900 + i] = (uint8_t)(i ^ 0x5a);
-        m[0x138b3] = 1; m[0x13b86] = 0xea; m[0x13b87] = 0x56; m[0x9f4] = 77;
+        for (i = 5; i < 256; i++) m[0x138a2 + i] = (uint8_t)(i ^ 0x5a);
+        m[0x13a50] = 1; m[0x13b86] = 0xea; m[0x13b87] = 0x56; m[0x9f4] = 77;
         m[COMP(grant_left) + 3] = 1; m[COMP(set_what)] = RADIO_SET_SETTINGS; memset(m + COMP(set_value), 0, 4);
         eeprom_reads = 0; writes = 0; m[COMP(set_state)] = LINK_SET_REQUESTED; radio_set_tick(); assert(!m[COMP(set_result)]);
         do {
@@ -274,6 +281,25 @@ int main(void)
         } while (id < 256);
         radio_set_tick(); assert(!m[COMP(list_len)] && bodies == 22 && !writes && !eeprom_reads);
         assert(list_start(256, 1) == RADIO_SET_REFUSED);
+        /* Changing one: its byte, its routine, nothing else; never one that could matter to transmitting. */
+        #define SET(id, v) radio_set(RADIO_SET_SETTING, 0, (uint32_t)(id) << 8 | (v))
+        memset(m + 0x1397d, 0, 8);                             /* the list test ran over the scan state */
+        m[0x138a2 + 182] = 0; hooks = 0; busy_fn = 0; m[0xce9] = 4;
+        assert(!SET(182, 1) && m[0x138a2 + 182] == 1 && hooks == 1 && hook_id == 182);
+        assert(!SET(182, 1) && hooks == 1 && SET(182, 2) == RADIO_SET_REFUSED && m[0x138a2 + 182] == 1);
+        assert(SET(121, 0) == RADIO_SET_REFUSED && !SET(121, 1));
+        main_side = 1; m[0x138a8] = m[0x138a9] = 3; assert(!SET(6, 10) && m[0x138a9] == 10 && m[0x138a8] == 3 && setting(6) == 10);
+        main_side = 0; assert(setting(6) == 3 && SET(6, 11) == RADIO_SET_REFUSED);
+        /* APRS on side A does not matter: this is the whole radio's. */
+        m[0x1c3c8] = 1; m[0x1c3c9] = 1; m[0x1c3ca] = 0; assert(!SET(182, 0)); m[0x1c3c8] = 0;
+        m[0xce9] = 7; assert(SET(182, 1) == RADIO_SET_BUSY && !m[0x138a2 + 182]); m[0xce9] = 4;
+        static const uint8_t never[] = {10, 13, 15, 16, 18, 19, 20, 37, 50, 83, 84, 87, 95, 102, 103, 113, 120, 122, 123, 124, 125, 131,
+            132, 133, 134, 135, 137, 140, 141, 142, 159, 188, 197, 214, 217, 218, 223, 224, 226, 227, 229, 248, 255};
+        hooks = 0;
+        for (i = 0; i < sizeof never; i++) assert(!radio_setting_editable(never[i]) && SET(never[i], 1) == RADIO_SET_REFUSED);
+        assert(!radio_setting_editable(256 + 182) && radio_set(RADIO_SET_SETTING, 0, 0xffffffffu) == RADIO_SET_REFUSED && !hooks);
+        for (i = 0, id = 0; id < 256; id++) i += (unsigned)radio_setting_editable(id);
+        assert(i == 47);
     }
     puts("radio set: ok");
     return 0;

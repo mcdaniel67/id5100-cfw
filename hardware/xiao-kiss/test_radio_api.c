@@ -224,11 +224,12 @@ int main(void) {
             "volume a 33", "volume a -1", "volume a", "volume a 1x", "squelch b 100", "squelch c 1", "oper a dv", "oper a wfm", "oper a",
             "step a", "step a 9", "step a 100", "step a 12", "step c 5",
             "tonevalue a tone 100", "tonevalue a tone 100.1", "tonevalue a dtcs 24", "tonevalue a dtcs 024", "tonevalue a dtcs", "tonevalue a off 100.0",
+            "set", "set 6", "set 6 ", "set x 1", "set 256 1", "set 6 256", "set 6 1x", "set 6 -1", "set -6 1", "set 6  1",
             "settings", "settings x", "settings 256", "settings -1"};
         for (unsigned i = 0; i < sizeof no / sizeof *no; i++) { ask(no[i], 23000); HAS("bad_request"); }
         assert(radio_is_request((const uint8_t *)"keys", 4) && radio_is_request((const uint8_t *)"press F", 7));
         assert(!strstr(out, "volume")); ask("status", 23000); assert(!strstr(out, "volume") && !strstr(out, "oper"));
-        ask("settings 0", 23000); HAS("old_firmware"); assert(r.state == RIN_EMPTY);
+        ask("set 6 1", 23000); HAS("old_firmware"); ask("settings 0", 23000); HAS("old_firmware"); assert(r.state == RIN_EMPTY);
         /* STATE version 4: mode, DTCS code, levels; then the settings. */
         {
             uint8_t u[LINK_STATE4_LEN]; memcpy(u, t, sizeof t); u[1] = LINK_STATE_V4;
@@ -243,6 +244,8 @@ int main(void) {
               char big[RADIO_REPLY_MAX]; unsigned k = radio_api(&w, &r, (const uint8_t *)"status", 6, big, sizeof big, 23500);
               assert(k < sizeof big && k == strlen(big) && big[k - 1] == '}'); }
             r.state = RIN_EMPTY;
+            ask("set 182 1", 23500); HAS("\"ok\":1,\"id\":"); assert(r.set && r.cls == RADIO_SET_SETTING && r.value == (182u << 8 | 1));
+            ask("set 182 0", 23500); HAS("busy"); r.state = RIN_EMPTY; assert(radio_is_request((const uint8_t *)"set 182 1", 9));
             ask("settings reload", 23500); HAS("\"from\":0,\"settings\":[],\"next\":0}"); assert(r.set && r.cls == RADIO_SET_SETTINGS && !r.value); r.state = RIN_EMPTY;
             uint8_t f[28];
             #define PAGE(at, len) do { unsigned nx = (at) + 12 >= 256 ? 0xffffu : (at) + 12; f[0] = (uint8_t)((at) >> 8); f[1] = (uint8_t)(at); f[2] = (uint8_t)(nx >> 8); f[3] = (uint8_t)nx; \

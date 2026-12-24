@@ -52,6 +52,7 @@ Settings, called the same way:
 | Skip | `FFF27492(0, 1 skip or 2 PSKIP; memory)`; stock writes EEPROM | `103E2` skip, `1045F` PSKIP bitmaps |
 | Scan | `FFF502F2(side)` start with the kind last chosen, `FFF4F1B2(side)` stop; `FFF50328(side)` opens the scan list (`0A92` bit 4) | `1397D + side` bit 7 while scanning |
 | Monitor | `FFF39F24(0, side)` on, `FFF3A0C7(side)` off | `1397F + side` bit 6 |
+| Menu setting | descriptor `FFFA5968 + 40*id`: +0 byte, +12/+16 lowest and highest, +24 its writer (`FFF2D42D`: byte + MAIN side), +28 its follow-up. Commit is `FFF2CBC4` then `FFF2C5CD`: write, follow-up, `FFF1415F()`. Background task `FFF1BB26` compares `12685`–`13D73` with its copy at `E68C` 32 bytes at a time and writes changes to EEPROM `28880` | the byte |
 | Pop-up, entry screen open | read only | `0B44`, `13ED6` nonzero |
 
 Power, duplex, tone, skip, scan and monitor were run from RAM on a radio and

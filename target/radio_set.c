@@ -62,6 +62,8 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define SQUELCH_TABLE 0xfffc9c91u /* 33 raw levels */
 #define SETTINGS      0xfffa5968u /* 40 B per menu setting: +0 address, +4 bytes */
 #define SETTING_BUFFER 0x9f4u     /* the address when stock computes the value instead */
+#define SETTING_PER_SIDE 0xfff2d42du /* the +24 routine of settings kept per side */
+#define MAIN_SIDE     0xfff0f199u
 #define WORK          0x122a1u    /* working record, 57 bytes per side */
 #define SKIP_MAP      0x103e2u    /* bit set: memory skipped */
 #define PSKIP_MAP     0x1045fu
@@ -220,6 +222,38 @@ static uint8_t set_step(unsigned side, uint32_t value)
     return RADIO_SET_APPLIED;
 }
 
+static uint32_t rom32(uint32_t a)
+{
+    return (uint32_t)ROM8(a) << 24 | (uint32_t)ROM8(a + 1u) << 16 | (uint32_t)ROM8(a + 2u) << 8 | ROM8(a + 3u);
+}
+/* The menu shows and changes the MAIN side's copy of a per-side setting. */
+static uint32_t setting_at(unsigned id)
+{
+    uint32_t d = SETTINGS + 40u * id, at = rom32(d);
+    return rom32(d + 24u) == SETTING_PER_SIDE ? at + (CALL(MAIN_SIDE, 0, 0, 0) & 1u) : at;
+}
+int radio_setting_editable(unsigned id)
+{
+    static const uint8_t ok[] = {0xc0, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0xef, 0x80, 0x02, 0x00, 0x00, 0xe0, 0x70, 0xfe, 0xff, 0xe7, 0x2b};
+    return id / 8u < sizeof ok && (ok[id / 8u] >> (id & 7u) & 1u);
+}
+/* As the menu's own commit (FFF2CBC4, FFF2C5CD): the byte, then the setting's +28
+ * routine. Stock's background autosave (FFF1BB26) sees the change and stores it. */
+static uint8_t set_setting(uint32_t value)
+{
+    uint32_t id = value >> 8, d = SETTINGS + 40u * id, at;
+    value &= 0xffu;
+    if (!radio_setting_editable(id) || ROM8(d + 4u) != 1u || value < ROM8(d + 12u) || value > ROM8(d + 16u)) return RADIO_SET_REFUSED;
+    at = setting_at(id);
+    if (at < 0x138a2u || at > 0x1395fu) return RADIO_SET_REFUSED;  /* the menu's own block */
+    if (RD8(at) != value) {
+        WR8(at, (uint8_t)value);
+        CALL(rom32(d + 28u), id, 0, 0);
+        CALL(REDRAW, 0, 0, 0);
+    }
+    return RADIO_SET_APPLIED;
+}
+
 static uint8_t set_skip(unsigned side, uint32_t value)
 {
     uint32_t n, at, bit, now;
@@ -264,6 +298,7 @@ static int scan_stop_busy(void)
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
 {
     if (side > 1u) return RADIO_SET_REFUSED;
+    if (what == RADIO_SET_SETTING) return stock_busy(side) ? RADIO_SET_BUSY : set_setting(value); /* the whole radio's */
     /* APRS owns that side's frequency, mode and tone; its power and levels are still the user's. */
     if (RD8(0x1c3c8u) == 1u && RD8(0x1c3c9u) && RD8(0x1c3cau) == side &&
         what != RADIO_SET_POWER && what != RADIO_SET_VOLUME && what != RADIO_SET_SQUELCH) return RADIO_SET_REFUSED;
@@ -324,8 +359,8 @@ static void list_entry(uint32_t p, unsigned n)
 }
 static uint32_t setting(unsigned id)
 {
-    uint32_t d = SETTINGS + 40u * id, at = (uint32_t)ROM8(d) << 24 | (uint32_t)ROM8(d + 1u) << 16 | (uint32_t)ROM8(d + 2u) << 8 | ROM8(d + 3u);
-    unsigned size = ROM8(d + 4u);
+    uint32_t at = setting_at(id);
+    unsigned size = ROM8(SETTINGS + 40u * id + 4u);
     if (at == SETTING_BUFFER || at < 0x800u || at >= 0x14000u || size - 1u > 1u) return 0;
     return size == 1u ? RD8(at) : (uint32_t)RD8(at) << 8 | RD8(at + 1u);
 }

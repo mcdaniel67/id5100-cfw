@@ -240,8 +240,9 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
   Operating mode offers FM/FM-N or air-band AM/AM-N where supported.
   Each control appears when MAIN reports the corresponding capability.
 - **Radio settings:** open the list to read stored menu values, search by
-  setting or group, and tap Reload to read them again. Edit these values
-  on the radio.
+  setting or group, and tap Reload to read them again. Display, sound, speech,
+  units and scan timers can be changed here and are stored in the radio.
+  Everything else, including all transmit settings, is read only.
 - **F bar:** the radio's own F key and soft keys, at the bottom of the screen.
   They act on the MAIN side. Greyed keys could transmit or overwrite a memory.
   If a key opens another screen on the radio, the page offers **Back to Home**.

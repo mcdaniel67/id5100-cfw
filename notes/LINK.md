@@ -398,7 +398,8 @@ against one works on the other.
 | `oper <a/b> <fm/fm-n/am/am-n>` | Select an operating mode supported at the tuned frequency |
 | `tonevalue <a/b> <tone/tsql> <Hz>`, `tonevalue <a/b> dtcs <code>` | Select a CTCSS frequency or DTCS code |
 | `step <a/b> <kHz/auto>` | VFO tuning step: 5, 6.25, 10, 12.5, 15, 20, 25, 30 or 50 (no 5, 6.25 or 15 above 550 MHz); 8.33, 25 or `auto` on the air band |
-| `settings reload`, `settings <n>` | Refresh the read-only menu snapshot, then read pages from index n through the final null cursor |
+| `settings reload`, `settings <n>` | Refresh the menu snapshot, then read pages from index n through the final null cursor |
+| `set <id> <value>` | Change a menu setting: its stored option index. Only those with a fourth field in `/settings.json`. **The radio stores it** |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
@@ -425,7 +426,11 @@ that side answers `aprs_side`. Other `mode` values are `vfo`, `memory` and `othe
 
 With STATE version 4 each side also has `oper`, `volume`, `squelch` and `dtcs`.
 Names and options for the `settings` values are served at `/settings.json`:
-groups of `[id, label, options or a number format]`.
+groups of `[id, label, options or a number format, highest value]`, the last only
+where `set` may change it. MAIN keeps its own list (`radio_setting_editable`):
+display, sound, speech, units and scan timers, nothing about transmitting, PTT,
+keys, GPS or Bluetooth. Scan settings (6–9) are kept per side; read and `set` use
+the MAIN side's, like the menu.
 
 With STATE version 3 each side also has `power`, `duplex`, `offset_hz`, `tone`,
 `tone_hz` (tone and tsql), `skip` (memory mode), `step` (VFO mode) and `monitor`, and the reply has

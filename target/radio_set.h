@@ -19,7 +19,8 @@ enum radio_set_what { RADIO_SET_HZ = 1, RADIO_SET_MEMORY = 2, RADIO_SET_MODE = 3
                       RADIO_SET_OPER = 14,   /* enum below */
                       RADIO_SET_TONE_VALUE = 15, /* RADIO_TONE_* << 8 | index in stock's list */
                       RADIO_SET_SETTINGS = 16, /* send the menu settings from this id on */
-                      RADIO_SET_STEP = 17 /* VFO mode: stock's step index, 14 = Auto (air band) */ };
+                      RADIO_SET_STEP = 17, /* VFO mode: stock's step index, 14 = Auto (air band) */
+                      RADIO_SET_SETTING = 18 /* menu setting id << 8 | value; the side is ignored */ };
 /* DV (5) is refused: with GPS Auto TX set, DV can transmit by itself. */
 enum { RADIO_OPER_FM = 0, RADIO_OPER_FMN = 1, RADIO_OPER_AM = 3, RADIO_OPER_AMN = 4 };
 enum { RADIO_LEVEL_MAX = 32 };
@@ -35,6 +36,9 @@ uint8_t radio_set(unsigned what, unsigned side, uint32_t value);
  * index or number, 0 where the menu has nothing plain to read. */
 enum { RADIO_SETTINGS = 256, RADIO_SETTINGS_PAGE = 12 };
 enum { RADIO_LIST_END = 0xffff, RADIO_LIST_HEAD = 4, RADIO_LIST_ENTRY = 24 };
+/* May the phone change this menu setting? Display, sound, speech, units and scan
+ * timers; nothing about transmitting, PTT, keys, GPS or Bluetooth. */
+int radio_setting_editable(unsigned id);
 /* Foreground: runs the request the link module left in link_companion.h. */
 void radio_set_tick(void);
 #endif

@@ -26,6 +26,7 @@
  *   step <a|b> <kHz|auto>           VFO mode: 5 6.25 8.33 10 12.5 15 20 25 30 50, what the band allows
  *   settings <n>      stored menu settings from id n on, a page at a time
  *   settings reload   read them from the radio again
+ *   set <id> <value>  change one; MAIN takes only those marked in settings.json, and the radio stores it
  *
  * An action answers {"id":N}: it is on its way, not done. `status` reports the
  * outcome as last.id == N. MAIN enforces MENU > Modchip > Remote control. */
@@ -245,7 +246,7 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
     static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode ", "memories ",
         "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor ",
-        "volume ", "squelch ", "oper ", "tonevalue ", "settings ", "step "};
+        "volume ", "squelch ", "oper ", "tonevalue ", "settings ", "step ", "set "};
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
         if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
     return 0;
@@ -316,6 +317,20 @@ static inline unsigned radio_settings_page(struct radio_view *v, struct rin *r, 
         n += (unsigned)snprintf(out + n, size - n, "%s%u", i > from ? "," : "", v->setting[i]);
     if (i == RADIO_SETTINGS) return n + (unsigned)snprintf(out + n, size - n, "],\"next\":null}");
     return n + (unsigned)snprintf(out + n, size - n, "],\"next\":%u}", i);
+}
+static inline unsigned radio_set_setting(struct radio_view *v, struct rin *r, const char *arg, char *out,
+                                         unsigned size, uint32_t now) {
+    char *end = 0;
+    unsigned long id = *arg >= '0' && *arg <= '9' ? strtoul(arg, &end, 10) : RADIO_SETTINGS, value;
+    if (id >= RADIO_SETTINGS || *end++ != ' ' || *end < '0' || *end > '9') return radio_error(out, size, "bad_request");
+    value = strtoul(end, &end, 10);
+    if (*end || value > 255) return radio_error(out, size, "bad_request");
+    if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
+    if (v->s[1] < LINK_STATE_V4) return radio_error(out, size, "old_firmware");
+    rin_expire(r, now);
+    if (r->state != RIN_EMPTY) return radio_error(out, size, "busy");
+    return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":%u}", RADIO_API_V,
+                              rin_set(r, RADIO_SET_SETTING, 0, (uint32_t)(id << 8 | value), now));
 }
 static inline unsigned radio_keys(const struct radio_view *v, char *out, unsigned size, uint32_t now) {
     if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
@@ -391,6 +406,7 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     if (!strncmp(q, "press ", 6)) return radio_press(v, r, q + 6, out, size, now);
     if (!strncmp(q, "memories ", 9)) return radio_list(v, r, q + 9, out, size, now);
     if (!strncmp(q, "settings ", 9)) return radio_settings_page(v, r, q + 9, out, size, now);
+    if (!strncmp(q, "set ", 4)) return radio_set_setting(v, r, q + 4, out, size, now);
     /* "<verb> <a|b>" and, except for main, " <argument>" */
     char *arg = strchr(q, ' '), *end;
     if (!arg) return radio_error(out, size, "bad_request");
