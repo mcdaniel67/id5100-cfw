@@ -50,7 +50,7 @@ static void snapshot(void *ctx, struct aprs_service_input *out)
         (!RXSTATE || (running_band == side && running_channel == aprs_channel)) &&
         aprsrx_rx_available(side) &&
         !rd8(0x11d3bu) && !(rd8(0x12422u) & 0x80u) && !(rd8(0x675u) & 0x80u) && !(rd8(0x695u) & 0x80u) &&
-        !(rd8(0x88170u) & 8u) && !(rd8(0xe686u) & 0xf1u) && !(rd8(0xe687u) & 0x40u);
+        !(rd8(0x87213u) & 0x10u) && !(rd8(0xe686u) & 0xf1u) && !(rd8(0xe687u) & 0x40u);
 }
 static int rx_set(void *ctx, unsigned enabled)
 {

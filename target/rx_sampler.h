@@ -56,7 +56,10 @@ extern uint8_t aprsrx_test_mmio[];
 #define AD0_ADCSR 0x00088050u
 #define AD0_IPR   0x00087344u               /* IPR44 */
 #define MSTPA23   (1u << 23)                /* AD0 */
-#define TSTRB     0x00088170u               /* bit 3 = TPU9 (stock band-A tone ISR) */
+/* Stock's band-A tone ISR (TPU9: TSQL/DTCS/WX alert). Its stop routine, FFF5F414, turns off this interrupt
+ * but leaves the timer counting, so TSTRB bit 3 stays set until power-off and says nothing. */
+#define IER13     0x00087213u               /* IEN4 = TGI9A */
+#define TONE_ISR_ON() (REG8(IER13) & 0x10u)
 
 /* This is the live DMA configuration, independent of a pending UI change. */
 static uint8_t sampling_band, sampling_fast;

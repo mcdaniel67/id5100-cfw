@@ -6,6 +6,7 @@
 #define APRSRX_MMIO_TEST
 #include "../modules/aprsrx/aprsrx.c"
 
+#define TSTRB_TEST 0x88170u
 _Alignas(4) uint8_t aprsrx_test_mmio[0x90000];
 uint8_t aprs_owner, aprs_channel;
 
@@ -106,6 +107,20 @@ int main(void)
         assert(REG16(CMSTR1) == 2 && !REG8(D2C + 7) && !REG8(D3C + 7));
         REG16(CMSTR1) = 0;
     }
-    puts("APRS sampler paths: A/B DMA, clocks, ownership, busy ADC and stop passed");
+    /* Stock's stopped tone squelch leaves TPU9 counting: that must not keep the receiver off.
+     * Its interrupt being on must. */
+    aprs_owner = 0;
+    BLK->ctl = CTL_RUN; BLK->state = ST_OFF;
+    REG8(TSTRB_TEST) = 0x3f; REG8(IER13) = 0x10;
+    tick();
+    assert(BLK->state == ST_BUSY && !sampler_active);
+    REG8(IER13) = 0;
+    tick();
+    assert(BLK->state == ST_RUN && sampler_active);
+    REG8(IER13) = 0x10;
+    tick();
+    assert(BLK->state == ST_BUSY && !sampler_active);
+    REG8(IER13) = 0;
+    puts("APRS sampler paths: A/B DMA, clocks, ownership, busy ADC, stock tone timer and stop passed");
     return 0;
 }

@@ -361,7 +361,7 @@ void tick(void)
         }
         return;
     }
-    if (REG8(TSTRB) & 0x08u) {              /* stock band-A tone ISR owns AD2 */
+    if (TONE_ISR_ON()) {                    /* stock band-A tone ISR owns AD2 */
         if (b->state == ST_RUN || b->state == ST_HOLD) hw_stop(1);
         b->state = ST_BUSY;
         return;

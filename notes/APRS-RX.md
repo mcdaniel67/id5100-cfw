@@ -47,7 +47,9 @@ access is correct. TPU0/1/2/4–8/11 are stock-owned (TPU1 feeds DMAC1 → DAC0)
 
 Watchdog in `tick()`: if stock rewrites any of the above, it re-arms and counts
 `rearms`. If TPU9 (stock band-A tone ISR: TSQL/DTCS/WX alert) is running, it
-stops and reports `BUSY`, because that ISR converts on the same ADC unit.
+stops and reports `BUSY`, because that ISR converts on the same ADC unit. "Running"
+means its interrupt is enabled (`IER13` bit 4): stock's stop routine `FFF5F414` leaves
+the timer itself counting, so `TSTRB` bit 3 stays set after the first tone squelch.
 
 **TX stand-down** (state `TX`, counter `tx_stops` at `+0x6C`): while
 `0x12422` bit 7 (TX path) or bit 7 of `0x675`/`0x695` (band keyed) is set,
