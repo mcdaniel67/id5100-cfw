@@ -78,8 +78,19 @@ names travel in message 5 and 24, which carry no position and are not used yet.
 
 Checked against published messages and a simulated transmitter (GMSK BT 0.4 through
 the AN11 RC nodes): 100 of 100 bursts with light noise, 67 of 100 with heavy noise,
-no false report in a minute of noise. Real reception is not checked. This is a
-hobby display, not a navigation aid.
+no false report in a minute of noise. That simulation was too kind: it assumed ±128
+counts at the detector. This is a hobby display, not a navigation aid.
+
+**Real signals: the on-radio decoder does not work yet.** Several minutes on both
+channels gave no good report although ships were being received: signal strength shows
+bursts of 20–32 ms, about one every two seconds. In two complete bursts recorded from the
+sample ring, the known training and flag fit the three-node RC model with 96–98 % of
+the variance explained, but at only ±24–27 counts. The nodes take 35 dB off at 4.8 kHz, so
+the 13-tap inverse filter lifts ADC rounding noise over the data. Offline, a sequence
+decoder (one-symbol pulse from the same RC model, 128 survivors) read one of the two
+with a good FCS and a plausible position; the other has not decoded. Any replacement
+should be tested at ±25 counts with 10-bit rounding, and on recorded bursts. The G3RUH
+channels use the same filter and are probably affected too; that is not checked.
 
 ## Receiver
 
