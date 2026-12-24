@@ -14,11 +14,20 @@ struct aprs_preferences {
 };
 #define APRS_PREF_TX_B 0x01u
 #define APRS_PREF_KM 0x02u
+/* APRS mode to go back to after power-up; written by the radio, not a menu setting. */
+#define APRS_PREF_RESUME 0x08u
+#define APRS_PREF_RESUME_B 0x10u
+#define APRS_PREF_RESUME_CHANNEL 5u  /* bits 5-7 */
+#define APRS_PREF_RESUME_BITS 0xf8u
+#define APRS_ORIGIN_BYTES 11u        /* Hz, offset, three flag bytes: what the side was on before APRS */
 #define APRS_PREF_SMART 0x04u   /* SmartBeaconing: speed and turns set the interval */
 static inline unsigned aprs_pref_band(const struct aprs_preferences *p) { return p->band & APRS_PREF_TX_B; }
 static inline unsigned aprs_pref_km(const struct aprs_preferences *p) { return (p->band & APRS_PREF_KM) != 0; }
 static inline unsigned aprs_pref_smart(const struct aprs_preferences *p) { return (p->band & APRS_PREF_SMART) != 0; }
 typedef char preferences_wire_size[(sizeof(struct aprs_preferences)==64u)?1:-1];
+/* The origin travels in the same record, outside the 64-byte structure. */
+void aprs_origin_encode(uint8_t record[APRS_RECORD_BYTES], const uint8_t origin[APRS_ORIGIN_BYTES]);
+void aprs_origin_decode(const uint8_t record[APRS_RECORD_BYTES], uint8_t origin[APRS_ORIGIN_BYTES]);
 void aprs_preferences_default(struct aprs_preferences *);
 int aprs_preferences_valid(const struct aprs_preferences *);
 int aprs_preferences_equal(const struct aprs_preferences *, const struct aprs_preferences *);

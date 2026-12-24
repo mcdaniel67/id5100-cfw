@@ -5,6 +5,19 @@ channel on dual-watch Home. APRS reads the raw knob movement after stock
 counter consumption and before the stock frequency or memory change.
 The other knob, menu navigation and power-on recovery follow stock.
 
+## After power-off
+
+APRS mode comes back by itself: two seconds after it settles, `keep_tick` in
+`aprs_target.c` stores the side, the channel and what the side was on before (Hz,
+offset, duplex and tone flags) in the private settings record (bytes 78 and 80–90,
+which older builds ignore). A save stops the receiver for a moment, happens only on a
+change, and waits while AUTO is armed. After a restart, once Home is up on dual watch
+and that side is idle analog FM, the same entry as the APRS key is used; it gives up
+30 s after boot. AUTO is never stored, so it is always off after a restart. If stock
+kept the APRS frequency as the VFO's own, leaving APRS still returns to the stored
+one. Turning APRS off, or taking the side for something else, is remembered too.
+Holding QUICK at power-on skips all of it. Host tests only so far; not checked on a radio.
+
 ## Dial hook
 
 At `FFF39DD6` and `FFF39DDB`, E8 calls `FFF3B603` with band 0 and 1.

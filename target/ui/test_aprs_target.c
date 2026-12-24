@@ -340,6 +340,38 @@ static void test_native(void)
     }
 }
 
+/* Power-up with APRS mode remembered: comes back on its side and channel, disarmed, and leaving it
+ * later goes to the frequency from before it. */
+static void test_resume(void)
+{
+    static const uint8_t origin[APRS_ORIGIN_BYTES]={0x08,0xbb,0x42,0x90, 0,9,0x27,0xc0, 0x10,8,0x81}; /* 146.490, 600 kHz */
+    for (unsigned b=0;b<2;++b) for (unsigned stock_kept=0;stock_kept<2;++stock_kept) for (unsigned c=0;c<APRS_CHANNELS;++c) {
+        const uint32_t hz=aprs_profiles[c].hz, vfo=stock_kept?hz:146490000u;
+        reset();
+        memcpy(aprs_ui_test_ram+0x12038,"132000",6);
+        for (unsigned i=0;i<2;++i) {
+            const uint32_t w=channel_work(i);
+            w32(w,i==b?vfo:443550000u); aprs_ui_test_ram[w+8]=0x10; aprs_ui_test_ram[w+14]=0x80;
+            if (i==b && !stock_kept) { memcpy(aprs_ui_test_ram+w+4,origin+4,4); aprs_ui_test_ram[w+12]=8; aprs_ui_test_ram[w+14]=0x81; }
+            aprs_ui_test_ram[0x13981+i]=0x27; confirm_band(i,rd32(w));
+        }
+        aprs_settings_state()->active.band=(uint8_t)(APRS_PREF_RESUME|(b?APRS_PREF_RESUME_B:0)|c<<APRS_PREF_RESUME_CHANNEL);
+        aprs_origin_encode(aprs_settings_state()->journal.record,origin);
+        keep_reset(); aprs_ui_test_ram[0xcfc]=0x40;
+        aprs_ui_test_ram[0xce9]=6; aprs_ui_tick(); assert(!tune.active && !tune_calls && !keep.booted);  /* not Home yet */
+        aprs_ui_test_ram[0xce9]=3; aprs_ui_tick(); aprs_ui_tick();
+        assert(tune.active && tune.band==b && aprs_owner==b && aprs_channel==c && rd32(channel_work(b))==hz && keep.booted);
+        assert(rd32(channel_work(!b))==443550000u && !aprs_ui_test_ram[0x1c3f8] && !rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed)));
+        exit_channel(0); aprs_ui_tick(); aprs_ui_tick(); aprs_ui_tick();
+        assert(!tune.active && rd32(channel_work(b))==146490000u && rd32(channel_work(b)+4)==600000u);
+        assert((rd8(channel_work(b)+12)&12)==8 && rd8(channel_work(b)+14)==0x81);
+    }
+    reset(); memcpy(aprs_ui_test_ram+0x12038,"132000",6);                       /* gives up; and nothing saved, nothing done */
+    aprs_settings_state()->active.band=APRS_PREF_RESUME; keep_reset();
+    w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms),RESUME_WAIT_MS); aprs_ui_tick(); assert(keep.booted && !tune.active);
+    reset(); memcpy(aprs_ui_test_ram+0x12038,"132000",6); keep_reset(); aprs_ui_tick(); assert(keep.booted && !tune.active);
+    aprs_settings_state()->active.band=APRS_PREF_RESUME|7u<<APRS_PREF_RESUME_CHANNEL; keep_reset(); aprs_ui_tick(); assert(keep.booted && !tune.active);
+}
 static void test_channel_dial(void)
 {
     uint8_t *page=aprs_ui_test_ram+0xd1c;
@@ -1298,7 +1330,7 @@ int main(void)
     test_messages(); test_motion(); test_radio_pages();
     test_last_heard_back();
     test_native();
-    test_channel_dial();
+    test_resume(); test_channel_dial();
     test_radar_channels();
     test_monitor();
     test_side();

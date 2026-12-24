@@ -36,7 +36,7 @@ static void codec(void)
     a.interval_s=3600;a.band=1;aprs_preferences_encode(data,&a,0xffffffffu);
     assert(aprs_preferences_decode(data,&b,&seq)&&seq==0xffffffffu&&aprs_preferences_equal(&a,&b));
     for(i=0;i<128;++i){data[i]^=1;assert(!aprs_preferences_decode(data,&b,&seq));data[i]^=1;}
-    b=a;b.interval_s=59;assert(!aprs_preferences_valid(&b));b=a;b.band=8;assert(!aprs_preferences_valid(&b));
+    b=a;b.interval_s=59;assert(!aprs_preferences_valid(&b));b=a;b.packet.destination.ssid=1;assert(!aprs_preferences_valid(&b));
     /* km rides in record byte 76; byte 73 keeps only the TX band older builds expect. */
     b=a;b.band=APRS_PREF_TX_B|APRS_PREF_KM;assert(aprs_preferences_valid(&b));aprs_preferences_encode(data,&b,7);
     assert(data[73]==1&&data[76]==1&&aprs_preferences_decode(data,&b,&seq)&&aprs_pref_km(&b)&&aprs_pref_band(&b));
@@ -86,4 +86,29 @@ static void runtime(void)
     failed=0;aprs_settings_init();assert(s->active.interval_s==300);
     healthy=0;assert(!aprs_settings_tx_ok());
 }
-int main(void){codec();powercuts();runtime();puts("settings: validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply and reboot passed");return 0;}
+static void resume(void)
+{
+    struct aprs_settings *s=aprs_settings_state(); struct aprs_preferences p,q; uint8_t data[128],got[APRS_ORIGIN_BYTES]; uint32_t seq; unsigned i;
+    static const uint8_t one[APRS_ORIGIN_BYTES]={8,0xbb,0x41,0xe0,0,9,0x27,0xc0,0x10,8,0x81},two[APRS_ORIGIN_BYTES]={9};
+    const uint8_t on=APRS_PREF_RESUME|APRS_PREF_RESUME_B|4u<<APRS_PREF_RESUME_CHANNEL;
+    aprs_preferences_default(&p);p.band=APRS_PREF_KM;fresh();aprs_preferences_encode(flash[0],&p,7);
+    aprs_settings_init();assert(s->status==SETTINGS_SAVED);
+    for(i=0;i<3;++i){                                   /* both slots in turn */
+        const uint8_t *o=i&1?two:one;
+        assert(!aprs_settings_remember(on,o,0)&&!s->save_requested);        /* not while AUTO is armed */
+        assert(aprs_settings_remember(on,o,1)&&s->save_requested);
+        for(unsigned t=0;t<200&&s->save_requested;++t) aprs_settings_step(t,1);
+        assert(s->status==SETTINGS_SAVED&&s->active.band==(APRS_PREF_KM|on));
+        assert(aprs_settings_remember(on,o,1)&&!s->save_requested);         /* the same again writes nothing */
+        aprs_settings_init();                                               /* power-up */
+        assert(s->active.band==(APRS_PREF_KM|on)&&(aprs_settings_origin(got),!memcmp(got,o,sizeof got)));
+    }
+    s->draft.interval_s=300;assert(aprs_settings_save(1));for(i=0;i<200&&s->save_requested;++i) aprs_settings_step(i,1);
+    aprs_settings_init();assert(s->active.interval_s==300&&s->active.band==(APRS_PREF_KM|on)&&(aprs_settings_origin(got),!memcmp(got,one,sizeof one))); /* a menu save keeps it */
+    s->status=SETTINGS_RAM;assert(!aprs_settings_remember(0,one,1));s->status=SETTINGS_SAVED;
+    assert(aprs_settings_remember(0,two,1)&&s->save_requested);for(i=0;i<200&&s->save_requested;++i) aprs_settings_step(i,1);
+    aprs_settings_init();assert(s->active.band==APRS_PREF_KM);
+    /* An older build reads only bytes 73-77 and the packet. */
+    p.band=on;aprs_preferences_encode(data,&p,9);assert(!data[73]&&!data[76]&&!data[77]&&data[78]==on&&aprs_preferences_decode(data,&q,&seq)&&q.band==on);
+}
+int main(void){codec();resume();powercuts();runtime();puts("settings: validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply and reboot passed");return 0;}

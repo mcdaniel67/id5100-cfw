@@ -15,7 +15,11 @@ void aprs_settings_init(void)
     for(i=0;i<sizeof *s;++i) ((uint8_t *)s)[i]=0;
     aprs_preferences_default(&s->active);s->status=SETTINGS_DEFAULTS;
 #ifdef APRS_STORAGE_ENABLE
-    if(aprs_journal_load(&s->journal,aprs_dataflash_io(),aprs_dataflash_context(),&s->active)) s->status=SETTINGS_SAVED;
+    if(aprs_journal_load(&s->journal,aprs_dataflash_io(),aprs_dataflash_context(),&s->active)) {
+        s->status=SETTINGS_SAVED;
+        /* The record stays in RAM as the home of the origin; loading left slot 0 there. */
+        if(s->journal.slot) (void)s->journal.io->read(s->journal.ctx,1,s->journal.record);
+    } else for(i=0;i<APRS_RECORD_BYTES;++i) s->journal.record[i]=0;
 #endif
     s->draft=s->active;s->magic=APRS_SETTINGS_MAGIC;
 }
@@ -51,6 +55,27 @@ int aprs_settings_save(unsigned quiescent)
     return aprs_settings_apply(quiescent);
 #endif
 }
+void aprs_settings_origin(uint8_t origin[APRS_ORIGIN_BYTES]) { aprs_origin_decode(SETTINGS->journal.record,origin); }
+int aprs_settings_remember(uint8_t resume,const uint8_t origin[APRS_ORIGIN_BYTES],unsigned quiescent)
+{
+#ifdef APRS_STORAGE_ENABLE
+    struct aprs_settings *s=SETTINGS;
+    uint8_t old[APRS_ORIGIN_BYTES];
+    unsigned i,same=(s->active.band&APRS_PREF_RESUME_BITS)==resume;
+    aprs_settings_origin(old);
+    if(resume) for(i=0;i<APRS_ORIGIN_BYTES;++i) if(old[i]!=origin[i]) same=0;
+    if(same) return 1;
+    /* Settings applied but not saved stay that way: do not make them permanent here. */
+    if(!quiescent || aprs_settings_busy() || s->status==SETTINGS_RAM || !aprs_preferences_valid(&s->active)) return 0;
+    s->active.band=(uint8_t)((s->active.band&~APRS_PREF_RESUME_BITS)|resume);
+    if(resume) aprs_origin_encode(s->journal.record,origin);
+    s->draft=s->active;
+    s->save_requested=1;s->status=SETTINGS_SAVING;
+#else
+    (void)resume;(void)origin;(void)quiescent;
+#endif
+    return 1;
+}
 void aprs_settings_step(uint32_t now,unsigned quiescent)
 {
 #ifdef APRS_STORAGE_ENABLE
@@ -58,7 +83,10 @@ void aprs_settings_step(uint32_t now,unsigned quiescent)
     if(!s->save_requested) return;
     if(!quiescent && (s->journal.phase==STORE_IDLE || s->journal.phase==STORE_DONE || s->journal.phase==STORE_ERROR)) return; /* ownership needed to begin; once begun always finish/abort */
     if(s->journal.phase==STORE_IDLE || s->journal.phase==STORE_DONE || s->journal.phase==STORE_ERROR) {
+        uint8_t origin[APRS_ORIGIN_BYTES];
+        aprs_settings_origin(origin);
         if(!aprs_journal_begin(&s->journal,&s->draft,now)) { s->save_requested=0;s->status=SETTINGS_FAILED;return; }
+        aprs_origin_encode(s->journal.record,origin);
     }
     aprs_journal_step(&s->journal,now);
     if(s->journal.phase==STORE_DONE) {

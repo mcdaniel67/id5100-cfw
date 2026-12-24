@@ -176,6 +176,7 @@ static void channel_reset(void)
     side_state.shown=0;
 }
 
+static void keep_reset(void);
 static void init(void)
 {
     if (STATE->magic != APRS_UI_MAGIC) {
@@ -194,6 +195,7 @@ static void init(void)
         wipe(WATCH,sizeof *WATCH);
         wipe(&traffic,sizeof traffic);
         channel_reset();
+        keep_reset();
         STATE->magic = APRS_UI_MAGIC;
         aprs_editor_init(EDITOR);
     }
@@ -435,6 +437,63 @@ static void channel_tick(uint32_t now)
         aprs_owner=tune.confirmed=b;
         side_state.shown=0;
     }
+}
+
+/* APRS mode survives power-off: side, channel and what the side was on before. Always comes back
+ * disarmed. Saved two seconds after it settles, and never while AUTO is armed (nothing changes then). */
+#define KEEP_SETTLE_MS 2000u
+#define RESUME_WAIT_MS 30000u
+static struct { uint32_t since; uint8_t booted, seen, now; } keep;
+static void keep_reset(void) { wipe(&keep,sizeof keep); }
+static uint8_t keep_bits(void)
+{
+    if (!tune.active || tune.legacy || tune.restoring) return 0;
+    return (uint8_t)(APRS_PREF_RESUME | (tune.band ? APRS_PREF_RESUME_B : 0u) | tune.wanted << APRS_PREF_RESUME_CHANNEL);
+}
+static void keep_origin(uint8_t o[APRS_ORIGIN_BYTES])
+{
+    unsigned i;
+    for (i=0;i<4u;++i) {
+        o[i]=(uint8_t)(tune.origin.hz>>(24u-8u*i));
+        o[4u+i]=(uint8_t)(tune.origin.offset>>(24u-8u*i));
+    }
+    o[8]=tune.origin.rx_flags; o[9]=tune.origin.duplex_flags; o[10]=tune.origin.tone_flags;
+}
+static void resume_channel(uint32_t now)
+{
+    uint8_t o[APRS_ORIGIN_BYTES];
+    aprs_settings_origin(o);
+    const unsigned bits=aprs_settings_active()->band, b=(bits&APRS_PREF_RESUME_B)!=0, c=bits>>APRS_PREF_RESUME_CHANNEL;
+    const uint32_t live=rd32(channel_work(b)), was=(uint32_t)o[0]<<24|(uint32_t)o[1]<<16|(uint32_t)o[2]<<8|o[3];
+    if (!(bits&APRS_PREF_RESUME) || c>=APRS_CHANNELS || tune.active || now>=RESUME_WAIT_MS) { keep.booted=1; return; }
+    if (STATE->owned || !side_home() || !head_has_adl() || !can_tune() || !live || !fm_ready(b) || !channel_confirmed(b,live)) return;
+    aprs_channel=(uint8_t)c;
+    begin_channel(b,0,now);
+    if (!tune.active) return;
+    keep.booted=1;
+    /* Stock may have kept the APRS frequency as the VFO's own. Then leaving APRS goes back to the one before it. */
+    if (live==aprs_frequency(c) && was && !((o[8]^tune.origin.rx_flags)&0xf0u) &&
+        !((o[9]^tune.origin.duplex_flags)&0xf3u) && !((o[10]^tune.origin.tone_flags)&0xf0u)) {
+        tune.origin.hz=was;
+        tune.origin.offset=(uint32_t)o[4]<<24|(uint32_t)o[5]<<16|(uint32_t)o[6]<<8|o[7];
+        tune.origin.rx_flags=o[8]; tune.origin.duplex_flags=o[9]; tune.origin.tone_flags=o[10];
+    }
+}
+static void keep_tick(uint32_t now)
+{
+    uint8_t origin[APRS_ORIGIN_BYTES], bits;
+    if (!service_ready() || aprs_settings_state()->magic!=APRS_SETTINGS_MAGIC) return;
+    if (!keep.booted) {
+        resume_channel(now);
+        keep.seen=keep.now=keep_bits();
+        keep.since=now;
+        return;
+    }
+    bits=keep_bits();
+    if (bits!=keep.now) { keep.now=bits; keep.since=now; }
+    if (bits==keep.seen || now-keep.since<KEEP_SETTLE_MS || STATE->owned || (bits && !channel_ready())) return;
+    keep_origin(origin);
+    if (aprs_settings_remember(bits,origin,quiescent())) keep.seen=bits;
 }
 
 static void editor_action(unsigned action)
@@ -1150,6 +1209,7 @@ void aprs_ui_tick(void)
         EDITOR->dial_valid=1;
     }
     channel_tick(heard_now());
+    keep_tick(heard_now());
     if (!STATE->owned) side_tick();
     else side_state.shown = 0;
     if (!STATE->owned) {
