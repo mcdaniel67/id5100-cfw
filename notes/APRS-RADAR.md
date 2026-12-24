@@ -3,7 +3,7 @@
 ## MAIN 1.72 and 1.73 candidates with head 1.27
 
 Tap the APRS home side or F3 APRS to open Last Heard. A steps through
-the three channels below in either direction, wrapping at each end.
+the channels below in either direction, wrapping at each end.
 B and the arrows move through the list. The settings channel page also
 requests a tune on dial movement. Enter with idle analog FM on A and
 APRS disarmed. A matching APRS frequency selects its decoder on entry.
@@ -55,12 +55,31 @@ Last Heard. The profile neither moves the VFO nor programs a memory.
 | North America (boot default) | 144.390 | Bell 202, 1200 | Existing gates |
 | VHF 9600 alternate | 144.350 | Experimental G3RUH, 9600 | Inhibited |
 | UHF 9600 alternate | 440.800 | Experimental G3RUH, 9600 | Inhibited |
+| AIS ships 1 | 161.975 | AIS (GMSK 9600, no scrambler) | Inhibited |
+| AIS ships 2 | 162.025 | The same | Inhibited |
 
 Check local frequency coordination for these channels; listing does not
 establish local traffic. The home overlay still yields
 to stock when untuned. Both alternates use A regardless of configured
 TX band. Only the default allows automatic or manual beacon requests
 through the UI and both runner frequency checks.
+
+## AIS ships
+
+Channels 4 and 5 receive ship reports (marine 87B and 88B; ships alternate between
+them, so either one shows the same traffic at half the rate). The 9600 decoder runs
+without its descrambler. A message with a good checksum and a position (types 1–4, 9,
+18, 19 and 21) is rewritten in MAIN by `target/ais.h` as a local APRS item named by
+its nine-digit MMSI, for example `)477553000!4734.97N/12220.75Ws051/000Ship moored`,
+sent by `AIS` with path `NOGATE`. Last Heard, Radar, the phone page's map and KISS
+apps then show it like any other object, and an IGate that honors NOGATE leaves it
+out. Ships may fill the list, since no sending station is stored beside them. Ship
+names travel in message 5 and 24, which carry no position and are not used yet.
+
+Checked against published messages and a simulated transmitter (GMSK BT 0.4 through
+the AN11 RC nodes): 100 of 100 bursts with light noise, 67 of 100 with heavy noise,
+no false report in a minute of noise. Real reception is not checked. This is a
+hobby display, not a navigation aid.
 
 ## Receiver
 

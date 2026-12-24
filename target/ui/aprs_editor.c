@@ -1,5 +1,6 @@
 #include "aprs_editor.h"
 #include "../aprs_channel.h"
+#include "../ais.h"
 #include "../platform/plat.h"
 static void row(uint8_t *b,unsigned n,const char *s)
 { unsigned i=0;while(*s && i<PAGE_COLS)b[PAGE_HDR+n*PAGE_COLS+i++]=(uint8_t)*s++;while(i<PAGE_COLS)b[PAGE_HDR+n*PAGE_COLS+i++]=' '; }
@@ -347,11 +348,12 @@ int aprs_heard_object(struct aprs_heard *heard, const uint8_t *frame, unsigned l
 {
     struct aprs_heard_entry entry={0};
     struct aprs_report report;
-    unsigned i,n,live,objects=0,oldest=0,known=0;
+    unsigned i,n,live,objects=0,oldest=0,known=0,ais;
     char sender[10];
     if(length<15u || !address(frame,7,sender))return 0;
     for(i=13;i<length && !(frame[i]&1u);i+=7u){}
     if(i+3u>=length || frame[i+1u]!=3u || frame[i+2u]!=0xf0u)return 0;
+    ais=ais_frame(frame,length)!=0;     /* no sending station beside them, so ships may fill the list */
     frame+=i+3u;
     n=length-i-3u;
     if(!aprs_geo_object(frame,n,entry.call,&live,&report))return 0;
@@ -366,7 +368,7 @@ int aprs_heard_object(struct aprs_heard *heard, const uint8_t *frame, unsigned l
         }
     }
     if(!live)return 0;
-    if(!known && objects>=APRS_HEARD_OBJECTS)drop(heard,oldest);
+    if(!known && !ais && objects>=APRS_HEARD_OBJECTS)drop(heard,oldest);
     entry.time_ms=now;
     entry.length=length&511u;
     entry.packets=1;
@@ -384,7 +386,7 @@ int aprs_heard_object(struct aprs_heard *heard, const uint8_t *frame, unsigned l
         unsigned c=frame[report.text+n];
         entry.packet[i++]=(char)(c>=32u && c<=126u?c:'.');
     }
-    return insert(heard,&entry,heard->count?1u:0u);
+    return insert(heard,&entry,heard->count && !ais?1u:0u);
 }
 
 int aprs_heard_add(struct aprs_heard *heard, const uint8_t *frame, unsigned length, uint32_t now)

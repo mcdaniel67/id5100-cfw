@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "aprs_editor.h"
+#include "../ais.h"
 #include "../platform/plat.h"
 #include <assert.h>
 #include <stdio.h>
@@ -273,6 +274,18 @@ static void test_objects(void)
     assert(heard.count == 6);
     for (i = 0, n = 0; i < heard.count; ++i) n += heard.entries[i].object;
     assert(n == APRS_HEARD_OBJECTS && !strcmp(heard.entries[1].call, "OBJ8"));
+    /* Ships (ais.h) come without a sending station, newest first, and may fill the list. */
+    {
+        static struct aprs_heard sea; uint8_t m[21], ship[AIS_WRAPPED_MAX];
+        static const uint8_t moored[21] = {0x04,0x71,0xd8,0x66,0x14,0x00,0x17,0xcf,0xf1,0x28,0x03};
+        for (i = 0; i < APRS_HEARD_CAPACITY + 3u; ++i) {
+            memcpy(m, moored, sizeof m); m[4] = (uint8_t)(i << 4);
+            n = ais_to_aprs(m, sizeof m, ship); assert(n && ais_frame(ship, n));
+            assert(aprs_heard_object(&sea, ship, n, 1000 + i) == 1 && sea.entries[0].object && sea.entries[0].has_position);
+            assert(!memcmp(sea.entries[0].call, ship + 24, 9) && !memcmp(sea.entries[0].packet, "AIS Ship", 8));
+        }
+        assert(sea.count == APRS_HEARD_CAPACITY && aprs_heard_object(&sea, ship, n, 9000) == 2 && sea.entries[0].packets == 2);
+    }
 }
 static void test_extensions(void)
 {

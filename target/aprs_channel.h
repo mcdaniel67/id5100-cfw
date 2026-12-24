@@ -2,12 +2,12 @@
 #define APRS_CHANNEL_H
 #include <stdint.h>
 
-enum { APRS_NA, APRS_SOUND_VHF, APRS_SOUND_UHF };
+enum { APRS_NA, APRS_SOUND_VHF, APRS_SOUND_UHF, APRS_AIS_1, APRS_AIS_2 };
 enum { APRS_NONE = 2 };
 extern uint8_t aprs_channel, aprs_owner, aprs_dial_owner;
 static const struct aprs_profile {
     uint32_t hz;
-    uint8_t fast;
+    uint8_t fast;                           /* 1: G3RUH 9600, 2: AIS */
     char name[17];
 } aprs_profiles[] = {
 #ifdef APRS_BANK
@@ -16,6 +16,8 @@ static const struct aprs_profile {
     {144390000u,0,"N AMERICA"},
     {144350000u,1,"PUGET VHF"},
     {440800000u,1,"PUGET UHF"},
+    {161975000u,2,"AIS SHIPS 1"},           /* marine channels 87B and 88B, the same ships on both */
+    {162025000u,2,"AIS SHIPS 2"},
 #endif
 };
 enum { APRS_CHANNELS = sizeof aprs_profiles / sizeof aprs_profiles[0] };
@@ -26,7 +28,11 @@ static inline uint32_t aprs_frequency(unsigned channel)
 }
 static inline int aprs_fast(unsigned channel)
 {
-    return channel < APRS_CHANNELS && aprs_profiles[channel].fast;
+    return channel < APRS_CHANNELS && aprs_profiles[channel].fast != 0;
+}
+static inline int aprs_ais(unsigned channel)
+{
+    return channel < APRS_CHANNELS && aprs_profiles[channel].fast == 2u;
 }
 static inline int aprs_tx_allowed(unsigned channel)
 {
@@ -57,7 +63,7 @@ static inline void aprs_title(char *line, unsigned channel)
         line[i++] = '0' + hz / d % 10;
         if (d<=1000 && !(hz%d)) break;
     }
-    p = aprs_fast(channel-1) ? " 9600" : " 1200";
+    p = aprs_ais(channel-1) ? " AIS" : aprs_fast(channel-1) ? " 9600" : " 1200";
     while (*p) line[i++] = *p++;
     line[i] = 0;
 }

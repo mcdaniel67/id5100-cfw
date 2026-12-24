@@ -2,6 +2,7 @@
  * per-tone AGC (absorbs the WXALT RC twist, notes/APRS-RX.md §1), a DPLL at
  * 8 samples/bit, NRZI, then an HDLC deframer with CRC-16/X.25. */
 #include "afsk.h"
+#include "../../ais.h"
 #include <stddef.h>
 
 #ifdef AFSK_YTRACE
@@ -75,7 +76,7 @@ uint16_t afsk_crc(const uint8_t *p, unsigned n)
     return (uint16_t)~crc;
 }
 
-static void frame_end(struct afsk *d)
+static void frame_end(struct afsk *d, unsigned ais)
 {
     struct afsk_frame *f;
     unsigned n = d->flen, i;
@@ -84,21 +85,26 @@ static void frame_end(struct afsk *d)
     if (n < AFSK_MIN_FRAME) return;
     fcs = (uint16_t)(d->fbuf[n - 2] | (d->fbuf[n - 1] << 8));
     if (afsk_crc(d->fbuf, n - 2) != fcs) { d->st.crc_bad++; return; }
+    n -= 2;
     f = &d->slot[d->wr % AFSK_SLOTS];
     f->len = 0;                              /* host sees len 0 while filling */
-    for (i = 0; i < n - 2; i++) f->data[i] = d->fbuf[i];
+    if (ais) {
+        n = ais_to_aprs(d->fbuf, n, f->data);
+        if (!n) { f->seq = (uint16_t)~d->wr; return; }     /* nothing to plot; the old frame here is gone */
+    } else
+        for (i = 0; i < n; i++) f->data[i] = d->fbuf[i];
     f->seq = (uint16_t)d->wr;
-    f->len = (uint16_t)(n - 2);
+    f->len = (uint16_t)n;
     d->wr++;
     d->st.frames++;
 }
 
-static void hdlc_bit(struct afsk *d, unsigned b)
+static void hdlc_bit(struct afsk *d, unsigned b, unsigned ais)
 {
     d->pat = (uint8_t)((d->pat >> 1) | (b ? 0x80u : 0u));
     if (d->pat == 0x7Eu) {                   /* flag */
         d->st.flags++;
-        if (d->olen == 7) frame_end(d);      /* byte-aligned end of frame */
+        if (d->olen == 7) frame_end(d, ais); /* byte-aligned end of frame */
         d->olen = 0; d->flen = 0; d->oacc = 0;
         return;
     }
@@ -210,7 +216,7 @@ void afsk_sample(struct afsk *d, int32_t x)
     prev = (uint32_t)d->pll;
     d->pll = (int32_t)(prev + PLL_STEP);
     if ((int32_t)prev > 0 && d->pll < 0) {
-        hdlc_bit(d, raw == d->last_nrzi);    /* NRZI: no change = 1 */
+        hdlc_bit(d, raw == d->last_nrzi, 0);    /* NRZI: no change = 1 */
         d->last_nrzi = (uint8_t)raw;
     }
     if (raw != d->last_raw) d->pll -= d->pll >> 2;   /* inertia 0.75 */
@@ -220,7 +226,7 @@ void afsk_sample(struct afsk *d, int32_t x)
 /* Flat discriminator at 4 samples/symbol. The two demodulators are
  * mutually exclusive. Reuse the LO phase words for the shift register
  * and timing phase so the published frame ring ABI stays unchanged. */
-void g3ruh_sample(struct afsk *d, int32_t sample)
+static void fast_sample(struct afsk *d, int32_t sample, unsigned ais)
 {
     /* Least squares inverse of the three-node AN11 RC model at 38400/s,
      * 13 samples newest first, four-sample delay. Only the sign is used.
@@ -245,11 +251,13 @@ void g3ruh_sample(struct afsk *d, int32_t sample)
     }
     if (phase >= 64u && phase < 128u) {
         uint32_t history = d->ph[0];
-        unsigned level = (raw ^ (history >> 11) ^ (history >> 16)) & 1u;
+        unsigned level = ais ? raw : (raw ^ (history >> 11) ^ (history >> 16)) & 1u;
         d->ph[0] = (history << 1) | raw;
-        hdlc_bit(d, level == d->last_nrzi);
+        hdlc_bit(d, level == d->last_nrzi, ais);
         d->last_nrzi = (uint8_t)level;
     }
     d->ph[1] = (phase + 64u) & 255u;
     d->st.samples++;
 }
+void g3ruh_sample(struct afsk *d, int32_t sample) { fast_sample(d, sample, 0); }
+void ais_sample(struct afsk *d, int32_t sample) { fast_sample(d, sample, 1); }

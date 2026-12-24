@@ -85,6 +85,7 @@ extern uint32_t afsk_ytr_n;
 
 void afsk_change_modem(struct afsk *);
 void g3ruh_sample(struct afsk *, int32_t sample);
+void ais_sample(struct afsk *, int32_t sample);     /* the same without the scrambler; frames become APRS items (ais.h) */
 void afsk_init(struct afsk *d);
 /* x: raw ADC sample (any DC offset, roughly 0..1023). */
 void afsk_sample(struct afsk *d, int32_t x);

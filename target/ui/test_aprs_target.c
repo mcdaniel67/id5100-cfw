@@ -199,6 +199,11 @@ static void test_radar_channels(void)
     editor_action(EDITOR_ARM); editor_action(EDITOR_SEND);
     assert(!aprs_ui_test_ram[0x1c3f8]);
     press(7); press(4); aprs_ui_tick(); assert(aprs_channel==2);
+    for (unsigned c=3; c<APRS_CHANNELS; ++c) {
+        press(7); press(4); aprs_ui_tick();
+        assert(aprs_channel==c && !tx_channel());
+        editor_action(EDITOR_ARM); editor_action(EDITOR_SEND); assert(!aprs_ui_test_ram[0x1c3f8]);
+    }
     press(7); press(4); aprs_ui_tick(); assert(!aprs_channel);
 }
 
@@ -299,8 +304,15 @@ static void test_native(void)
         aprs_ui_tick(); assert(tune_calls==1);
         aprs_ui_test_ram[0x1b705]=0;
         aprs_ui_tick(); aprs_ui_tick();
-        assert(aprs_owner==b && aprs_channel==2 && !tx_channel() && rd32(channel_work(b))==440800000);
+        assert(aprs_owner==b && aprs_channel==APRS_AIS_2 && !tx_channel() && rd32(channel_work(b))==162025000);
+        assert(memmem(ADL_RECORD,ADL_SIZE,"APRS 5 162.025 AIS",18) && memmem(ADL_RECORD,ADL_SIZE,"AIS SHIPS 2",11));
+        dial_steps[b]=-1; aprs_ui_tick(); aprs_ui_tick();
+        assert(aprs_channel==APRS_AIS_1 && !tx_channel() && aprs_fast(aprs_channel) && rd32(channel_work(b))==161975000);
+        dial_steps[b]=-1; aprs_ui_tick(); aprs_ui_tick();
+        assert(aprs_owner==b && aprs_channel==2 && !tx_channel() && !aprs_ais(aprs_channel) && rd32(channel_work(b))==440800000);
         preview_home(b?"uhf-b":"uhf-a");
+        dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
+        dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
         dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
         assert(tx_channel() && !aprs_channel);
         native_press(other);
@@ -352,7 +364,7 @@ static void test_channel_dial(void)
     assert(!aprs_ui_test_ram[0x1c3f8]);
     reset(); open_view();
     --aprs_ui_test_ram[0x12049]; aprs_ui_tick(); aprs_ui_tick();
-    assert(aprs_channel==2);
+    assert(aprs_channel==APRS_CHANNELS-1);
     ++aprs_ui_test_ram[0x12049]; aprs_ui_tick(); aprs_ui_tick();
     assert(!aprs_channel && tune.active);
     w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed),1);

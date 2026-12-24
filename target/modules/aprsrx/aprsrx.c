@@ -22,9 +22,11 @@
 #ifdef INTEGRATED_BUILD
 #include "../../aprs_channel.h"
 #define FAST_PACKET aprs_fast(aprs_channel)
+#define AIS_PACKET aprs_ais(aprs_channel)
 #define RX_BAND aprs_owner
 #else
 #define FAST_PACKET 0
+#define AIS_PACKET 0
 #define RX_BAND 0
 #endif
 
@@ -284,7 +286,7 @@ static void drain(unsigned budget)
         uint16_t s = sampler_sample(ridx);
         uint32_t wr0 = D.wr;
         uint16_t t0 = REG16(TPU0_TCNT), dt;
-        if (sampling_fast) g3ruh_sample(&D, s);
+        if (sampling_fast) (AIS_PACKET ? ais_sample : g3ruh_sample)(&D, s);
         else afsk_sample(&D, s);
         dt = (uint16_t)(REG16(TPU0_TCNT) - t0);
         b->cyc_sum += dt;

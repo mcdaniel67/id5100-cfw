@@ -1,6 +1,7 @@
 /* MAIN-only UI binding. Stock remains the driver for keys and navigation. */
 #include "aprs_target.h"
 #include "../aprs_channel.h"
+#include "../ais.h"
 #include "../platform/module_ui.h"
 #include "../service/runner.h"
 #include "../settings/runtime.h"
@@ -856,12 +857,13 @@ static void heard_tick(void)
                     side_state.event=ADL_EVENT_HEARD;
                     side_state.event_until=now+SIDE_EVENT_MS+500u;
                 } else {
-                    int added=aprs_heard_add(HEARD,frame,size,now);
-                    if (added) {
+                    const int ais=ais_frame(frame,size);
+                    int added=ais ? aprs_heard_object(HEARD,frame,size,now) : aprs_heard_add(HEARD,frame,size,now);
+                    if (added && !ais) {
                         radio_packet(frame,size,&HEARD->entries[0]);
                         (void)aprs_heard_object(HEARD,frame,size,now);
                     }
-                    if (added && message_packet(frame,size,HEARD->entries[0].call,now)) {
+                    if (added && !ais && message_packet(frame,size,HEARD->entries[0].call,now)) {
                         side_state.event=ADL_EVENT_MESSAGE;
                         side_state.event_until=now+SIDE_MESSAGE_MS;
                     } else if (added==1 && ((side_state.event!=ADL_EVENT_HEARD && side_state.event!=ADL_EVENT_MESSAGE) ||
