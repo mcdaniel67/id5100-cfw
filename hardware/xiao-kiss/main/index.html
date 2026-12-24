@@ -66,10 +66,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side .go [data-n]{flex:0 0 52px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.side .go .send{flex:0 0 52px;font-size:14px}
 .mem .find{flex-wrap:wrap}#memQ{flex:1 0 100%}#memB{flex:1}.mem select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 8px}
-#ed{margin:auto;width:min(100vw - 24px,440px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;color:var(--fg);overflow:auto}#ed::backdrop{background:#000a}#ed h2{margin:0 0 8px;font-size:16px}
-#edForm{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ed [hidden]{display:none}#edForm label{display:block;min-width:0;font-size:12px;color:var(--dim)}#edForm input,#edForm select{display:block;box-sizing:border-box;width:100%;margin-top:3px}
+#ed,#rs{margin:auto;width:min(100vw - 24px,440px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;color:var(--fg);overflow:auto}#ed::backdrop,#rs::backdrop{background:#000a}#ed h2,#rs h2{margin:0 0 8px;font-size:16px}
+#edForm{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ed [hidden],#rs [hidden],.find [hidden]{display:none}#edForm label{display:block;min-width:0;font-size:12px;color:var(--dim)}#edForm input,#edForm select{display:block;box-sizing:border-box;width:100%;margin-top:3px}
 #ed table{width:100%;border-collapse:collapse;font-size:14px}#ed th,#ed td{text-align:left;padding:6px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}#ed th{color:var(--dim);font-weight:400}#ed tr.diff td{font-weight:600}#ed tr.diff td:last-child{color:var(--acc)}
-#ed .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}#edClear{margin-right:auto}#edNote{min-height:1.3em}
+#ed .acts,#rs .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}#edClear{margin-right:auto}#rsList{max-height:50dvh;overflow:auto}#rsList div{padding:6px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}#rsList small{display:block;color:var(--dim)}#edNote{min-height:1.3em}
 #cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b,#cfg .row select{max-width:55%}#cfg .row select.ok{border-color:var(--acc)}#cfg .row b{flex:none;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
@@ -119,7 +119,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <p id="cfgNote"></p><div id="cfgList"></div></details>
   <details class="mem" id="mem"><summary>Memories</summary>
     <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><select id="memB" aria-label="Bank"><option value="">All banks</option></select><button id="memNew" title="Read them from the radio again">Reload</button><button id="memAdd" disabled>Add</button></div>
+    <div class="find"><button id="memUndo" hidden></button><button id="memSave" disabled>Back up</button><button id="memLoad" disabled>Restore</button><input id="memFile" type="file" accept=".csv,text/csv" hidden></div>
     <p id="memNote"></p><div id="memList"></div></details>
+  <dialog id="rs" class="mem" aria-labelledby="rsTitle"><h2 id="rsTitle"></h2><p id="rsNote" role="status"></p><div id="rsList"></div>
+    <div class="acts"><button id="rsStop">Cancel</button><button id="rsGo">Write to radio</button></div></dialog>
   <dialog id="ed" class="mem" aria-labelledby="edTitle"><h2 id="edTitle"></h2>
     <form id="edForm">
       <label>Frequency, MHz<input name="hz" inputmode="decimal" autocomplete="off" placeholder="146.520"></label>
@@ -435,7 +438,7 @@ function entry(c,t){
   return null;
 }
 /* ---- memory list: read once, then searched here ---- */
-let mems=null, loading=false, cut=false;
+let mems=null, loading=false, cut=false, undo=null;
 async function loadMemories(again){
   if(loading) return; loading=true; cut=false; mems=[]; drawMemories();
   try{
@@ -478,7 +481,8 @@ function markMemories(){
     const [,c,n]=b.dataset.go.split(" "), s=state?.remote?state[c]:null;
     b.disabled=!s; b.classList.toggle("on",s?.channel===+n);
   }
-  $("memAdd").disabled=!state?.remote||loading||!mems||cut;
+  $("memAdd").disabled=$("memSave").disabled=$("memLoad").disabled=!state?.remote||loading||!mems||cut;
+  $("memUndo").disabled=!state?.remote; $("memUndo").hidden=!undo; if(undo) $("memUndo").textContent=`Undo ${undo.was.empty?"adding":undo.cleared?"clearing":"change to"} ${undo.label}`;
 }
 $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
@@ -550,29 +554,114 @@ function review(clear){
     tr.append(make("th","",label),make("td","",a),make("td","",b)); body.append(tr);
   }
   if(!changes) return void($("edNote").textContent="Nothing is changed");
-  plan={clear,now,q:clear?`clear ${old.channel} ${old.etag}`:`write ${old.channel} ${old.etag} ${now.hz} ${now.mode} ${now.duplex} ${now.offset_hz} ${now.tone} ${now.tone==="off"||now.tone==="other"?"-":F.value.value} ${now.memory||"-"} ${now.skip} ${now.name}`};
+  plan={clear,now,q:clear?`clear ${old.channel} ${old.etag}`:words(old.channel,old.etag,now)};
   edStep(true,clear?"This erases the memory in the radio.":old.empty?`This fills empty channel ${old.channel}.`:"This replaces the memory in the radio.");
 }
 const FAILED={refused:"The radio refused it and changed nothing. Check the frequency, offset and bank place, or whether the memory changed or a side is showing it.",busy:"The radio stayed busy, so nothing was written",remote_off:WHY.remote_off,no_answer:"The radio did not confirm it. Open this memory again to see what it holds.",changed:"This memory was read too long ago or has changed. Go back, cancel and open it again."};
-async function writeMemory(){
-  const n=old.channel, p=plan; writing=true; for(const b of ed.querySelectorAll("button")) b.disabled=true; $("edNote").textContent="writing…";
-  let end="no_answer";
+const words=(n,etag,m)=>`write ${n} ${etag} ${m.hz} ${m.mode} ${m.duplex} ${m.offset_hz} ${m.tone} ${m.tone==="dtcs"?m.dtcs:m.tone==="tone"||m.tone==="tsql"?Number(m.tone_hz).toFixed(1):"-"} ${m.memory||"-"} ${m.skip} ${m.name}`;
+async function sendEdit(n,q){ /* what became of it: applied, or why not */
   try{
-    let j; for(let i=0;i<15;i++){ j=await api(p.q); if(j.ok||j.error!=="busy") break; await wait(200); }
-    if(!j.ok) end=j.error;
-    else for(let i=0;i<60;i++){ await wait(200); const s=await api("status"); if(s.edit?.channel===n&&s.edit.state!=="working"){ end=s.edit.state; break; } }
-  }catch(e){ end="no_answer"; }
+    let j; for(let i=0;i<15;i++){ j=await api(q); if(j.ok||j.error!=="busy") break; await wait(200); }
+    if(!j.ok) return j.error;
+    for(let i=0;i<60;i++){ await wait(200); const s=await api("status"); if(s.edit?.channel===n&&s.edit.state!=="working") return s.edit.state; }
+  }catch(e){}
+  return "no_answer";
+}
+function relist(n,m){ if(!mems) return; mems=mems.filter(x=>x.channel!==n); if(!m.empty) mems.push({channel:n,memory:m.memory,hz:m.hz,name:m.name}); }
+async function writeMemory(){
+  const n=old.channel, p=plan, was=old; writing=true; for(const b of ed.querySelectorAll("button")) b.disabled=true; $("edNote").textContent="writing…";
+  const end=await sendEdit(n,p.q);
   writing=false;
   if(end!=="applied"){ for(const b of ed.querySelectorAll("button")) b.disabled=false; $("edGo").hidden=true; $("edNote").textContent=FAILED[end]||WHY[end]||end; return; }
   let is=null; try{ is=await readMemory(n); }catch(e){}
-  if(mems){
-    mems=mems.filter(m=>m.channel!==n);
-    const m=is||{channel:n,...p.now}; if(!m.empty) mems.push({channel:n,memory:m.memory,hz:m.hz,name:m.name});
-  }
+  relist(n,is||{...p.now});
+  undo=is&&(was.empty||!cannot(was,is))?{n,was,etag:is.etag,cleared:!!p.clear,label:(was.empty?is.name||mhz(is.hz):was.name||mhz(was.hz))}:null;
   if(p.clear&&favs.some(f=>f.channel===n)){ favs=favs.filter(f=>f.channel!==n); saveFavs(); }
   freshenFavs(); if(mems) drawMemories(); ed.close();
   say(!is?"Written, but it could not be read back":p.clear?`Channel ${n} is empty now`:`Saved ${is.name||mhz(is.hz)}`);
 }
+$("memUndo").addEventListener("click",async()=>{
+  const u=undo; if(!u) return; undo=null; $("memUndo").hidden=true; say("undoing…");
+  const end=await sendEdit(u.n,u.was.empty?`clear ${u.n} ${u.etag}`:words(u.n,u.etag,u.was));
+  if(end!=="applied"){ if(end!=="changed") undo=u; markMemories(); return say(end==="changed"?"That memory has changed since, so it was left alone":FAILED[end]||end); }
+  relist(u.n,u.was); freshenFavs(); if(mems) drawMemories(); say(`Put ${u.label} back`);
+});
+/* ---- backup and restore: a spreadsheet file, one line for each memory. Restoring compares first and
+   never clears a memory that the file does not have. ---- */
+const COLS=["channel","memory","name","hz","mode","duplex","offset_hz","tone","tone_value","skip"];
+const toneValue=m=>m.tone==="dtcs"?m.dtcs:m.tone==="tone"||m.tone==="tsql"?Number(m.tone_hz).toFixed(1):"";
+const cell=v=>/[",\n]|^\s|\s$/.test(v=String(v))?`"${v.replace(/"/g,'""')}"`:v;
+function csvRows(t){
+  const rows=[[""]]; let q=false; t=t.replace(/^\ufeff/,"").replace(/\r\n?/g,"\n");
+  for(let i=0;i<t.length;i++){ const c=t[i], row=rows.at(-1);
+    if(q){ if(c!=='"') row[row.length-1]+=c; else if(t[i+1]==='"'){ row[row.length-1]+=c; i++; } else q=false; }
+    else if(c==='"') q=true; else if(c===",") row.push(""); else if(c==="\n") rows.push([""]); else row[row.length-1]+=c; }
+  return rows.filter(r=>r.some(Boolean));
+}
+function readBackup(t){ /* → list, or throws what is wrong with it */
+  const [head,...rows]=csvRows(t), at=COLS.map(c=>(head||[]).indexOf(c)), seen=new Set(), spots=new Set();
+  if(at.includes(-1)) throw new Error("This is not a memory backup from this page");
+  if(!rows.length) throw new Error("The file has no memories in it");
+  return rows.map((r,i)=>{
+    const m=Object.fromEntries(COLS.map((c,k)=>[c,r[at[k]]??""])), bad=w=>{ throw new Error(`Line ${i+2}: ${w}`); };
+    if(!/^\d{1,3}$/.test(m.channel)) bad("channel must be 0 to 999"); m.channel=+m.channel; if(seen.has(m.channel)) bad(`channel ${m.channel} is there twice`); seen.add(m.channel);
+    if(!/^\d{9}$/.test(m.hz)||!/^\d{1,8}$/.test(m.offset_hz)) bad("bad frequency or offset"); m.hz=+m.hz; m.offset_hz=+m.offset_hz;
+    m.memory=/^[A-Z]\d$/.test(m.memory)?m.memory[0]+"0"+m.memory[1]:m.memory; if(!/^([A-Z]\d\d)?$/.test(m.memory)) bad("bad bank place"); if(m.memory&&spots.has(m.memory)) bad(`${m.memory} is there twice`); spots.add(m.memory);
+    if(m.name.length>16||!/^[ -~]*$/.test(m.name)) bad("bad name"); m.name=m.name.trimEnd();
+    if(m.tone==="dtcs"){ m.dtcs=m.tone_value.padStart(3,"0"); if(!DTCS.includes(m.dtcs)) bad("bad DTCS code"); }
+    else if(m.tone==="tone"||m.tone==="tsql"){ m.tone_hz=+m.tone_value; if(!CTCSS.includes(m.tone_hz.toFixed(1))) bad("bad tone frequency"); }
+    else if(m.tone!=="off"&&m.tone!=="other") bad("bad tone");
+    if(!["off","skip","pskip"].includes(m.skip)||!["off","minus","plus","other"].includes(m.duplex)||!m.mode) bad("bad mode, duplex or skip");
+    return m;
+  });
+}
+const same=(a,b)=>!a.empty&&["hz","name","mode","duplex","offset_hz","tone","memory","skip"].every(k=>a[k]===b[k])&&toneValue(a)===toneValue(b);
+const cannot=(m,is)=>!MODES[m.mode]||m.duplex==="other"?"uses a mode this page cannot write":m.mode==="dv"&&is.mode!=="dv"?"is a D-STAR memory, which this page cannot create":m.tone==="other"&&is.tone!=="other"?"uses a tone mix this page cannot create":"";
+const label=m=>`${m.memory||m.channel} ${m.name||mhz(m.hz)}`;
+let rsRun=0, rsPlan=null;
+function rsShow(title,note,go){ $("rsTitle").textContent=title; $("rsNote").textContent=note; $("rsGo").hidden=!go; $("rsStop").textContent=go?"Cancel":"Stop"; $("rsStop").disabled=false; if(!$("rs").open) $("rs").showModal(); }
+function rsLine(text,small){ const d=make("div","",text); if(small) d.append(make("small","",small)); $("rsList").append(d); }
+const rsDone=(title,note)=>{ rsPlan=null; rsShow(title,note,false); $("rsStop").textContent="Close"; };
+$("memSave").addEventListener("click",async()=>{
+  const run=++rsRun, list=[...mems].sort((a,b)=>a.channel-b.channel), out=[COLS.join(",")]; $("rsList").textContent=""; let n=0;
+  try{
+    for(const x of list){ rsShow("Back up",`reading ${++n} of ${list.length}…`); const m=await readMemory(x.channel); if(run!==rsRun) return; if(!m.empty) out.push(COLS.map(c=>cell(c==="tone_value"?toneValue(m):m[c]??"")).join(",")); }
+  }catch(e){ return rsDone("Back up","No file was saved. "+(e.message==="Failed to fetch"?WHY.offline:e.message)); }
+  const a=make("a"); a.href=URL.createObjectURL(new Blob([out.join("\r\n")+"\r\n"],{type:"text/csv"})); a.download=`id5100-memories-${new Date().toLocaleDateString("sv")}.csv`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  rsDone("Back up",`Saved ${out.length-1} memories to ${a.download}. D-STAR call signs are not in the file.`);
+});
+$("memLoad").addEventListener("click",()=>{ $("memFile").value=""; $("memFile").click(); });
+$("memFile").addEventListener("change",async()=>{
+  const f=$("memFile").files[0]; if(!f) return; const run=++rsRun; $("rsList").textContent="";
+  let list; try{ if(f.size>5e5) throw new Error("That file is too big to be a memory backup"); list=readBackup(await f.text()); }catch(e){ return rsDone("Restore",e.message); }
+  const todo=[]; let equal=0, n=0; const skipped=[];
+  try{ for(const m of list){ rsShow("Restore",`comparing ${++n} of ${list.length}…`); const is=await readMemory(m.channel); if(run!==rsRun) return;
+    if(same(is,m)){ equal++; continue; } const why=cannot(m,is); if(why) skipped.push([m,why]); else todo.push({m,is}); } }
+  catch(e){ return rsDone("Restore","Nothing was written. "+(e.message==="Failed to fetch"?WHY.offline:e.message)); }
+  for(const {m,is} of todo) rsLine(label(m),is.empty?`new, in empty channel ${m.channel}: ${mhz(m.hz)}`:LINES.filter(([,g])=>g(is)!==g(m)).map(([t,g])=>`${t}: ${g(is)} → ${g(m)}`).join(" · "));
+  for(const [m,why] of skipped) rsLine(label(m),"left out: "+why);
+  if(!todo.length) return rsDone("Restore",`Nothing to write: ${equal} already match`+(skipped.length?`, ${skipped.length} left out`:""));
+  rsPlan=todo; rsShow("Restore",`${todo.length} to write, ${equal} already match`+(skipped.length?`, ${skipped.length} left out`:"")+". Memories that are not in the file stay as they are.",true);
+});
+$("rsGo").addEventListener("click",async()=>{
+  let todo=rsPlan; if(!todo) return; const run=++rsRun, total=todo.length; let done=0, left=[]; rsPlan=null; undo=null; $("rsList").textContent="";
+  for(let pass=0;pass<2&&todo.length;pass++){ /* a bank place may only come free once another memory has moved */
+    left=[];
+    for(const x of todo){
+      if(run!==rsRun) break; rsShow("Restore",`writing ${done+1} of ${total}…`);
+      let end; try{ if(pass) x.is=await readMemory(x.m.channel); else { const now=await readMemory(x.m.channel); if(now.etag!==x.is.etag) end="changed"; } }catch(e){ end="no_answer"; }
+      end=end||await sendEdit(x.m.channel,words(x.m.channel,x.is.etag,x.m));
+      if(end==="applied"){ done++; relist(x.m.channel,x.m); } else left.push({...x,end});
+      if(end==="remote_off"||end==="no_answer") { pass=2; break; }
+    }
+    if(run!==rsRun) break; todo=left.filter(x=>x.end==="refused"||x.end==="busy"); if(!todo.length) break;
+  }
+  for(const x of left) rsLine(label(x.m),x.end==="changed"?"it changed after you reviewed it, so it was left alone":FAILED[x.end]||x.end);
+  freshenFavs(); drawMemories(); rsDone("Restore",`${done} of ${total} written`+(run!==rsRun?", then stopped":""));
+});
+$("rsStop").addEventListener("click",()=>{ rsRun++; if($("rsStop").textContent==="Stop"&&/^writing/.test($("rsNote").textContent)){ $("rsStop").disabled=true; $("rsNote").textContent="stopping after this one…"; } else $("rs").close(); });
+$("rs").addEventListener("cancel",e=>{ e.preventDefault(); $("rsStop").click(); });
 $("memAdd").addEventListener("click",()=>{
   const used=new Set(mems.map(m=>m.channel)); let n=0; while(used.has(n)) n++;
   if(n>999) say("All 1000 memories are used"); else openEditor(n,/^[A-Z]$/.test($("memB").value)?$("memB").value:"");

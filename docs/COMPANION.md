@@ -243,8 +243,13 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
   Change the frequency, name, mode, duplex, tone, bank place or scan skip, then
   **Review** shows the old and new values side by side. Nothing is written until
   **Write to radio**. **Clear memory** erases one, after the same comparison.
-  Clearing is refused while either side is showing that memory. There is no undo:
-  keep a copy of your memories from the radio's SD card save.
+  Clearing is refused while either side is showing that memory. **Undo**
+  puts the last change back, until the page is reloaded.
+- **Back up and restore memories:** **Back up** saves every memory to a spreadsheet
+  file (CSV). **Restore** reads one, compares it with the radio and lists what would
+  change; **Write to radio** then writes only those. Memories that are not in the
+  file stay as they are. The file leaves out D-STAR call signs, and this page cannot
+  create a D-STAR memory, so keep the radio's own SD card save as the full backup.
 - **Radio settings:** open the list to read stored menu values, search by
   setting or group, and tap Reload to read them again. Display, sound, speech,
   units and scan timers can be changed here and are stored in the radio.
