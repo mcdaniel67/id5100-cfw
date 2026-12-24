@@ -56,6 +56,15 @@ int main(void) {
     radio_state(&v, s, 5000);
     ask("main b", 5000); HAS("\"id\":0");                   /* already main */
     ask("main a", 5000); HAS("\"id\":3"); assert(r.cls == 4 && r.code == 0x20);
+    /* Just after a switch the flag has moved and the screen number has not: the flag decides. */
+    r.state = RIN_EMPTY; s[LINK_STATE_SCREEN] = 3; radio_state(&v, s, 5000);
+    { struct rin q = r;
+      ask("main b", 5000); HAS("\"id\":0");
+      ask("main a", 5000); HAS("\"id\":4"); assert(r.cls == 4 && r.code == 0x20);
+      r = q; s[LINK_STATE_FLAGS] ^= LINK_STATE_MAIN_B; s[LINK_STATE_SCREEN] = 4; radio_state(&v, s, 5000);
+      ask("main a", 5000); HAS("\"id\":0");
+      ask("main b", 5000); HAS("\"id\":4"); assert(r.cls == 3 && r.code == 0x20);
+      r = q; s[LINK_STATE_FLAGS] ^= LINK_STATE_MAIN_B; }
     r.state = RIN_EMPTY; s[LINK_STATE_SCREEN] = 6; radio_state(&v, s, 5100);
     ask("main a", 5100); HAS("not_home");
     static const char *const bad[] = {"", "dial", "dial ", "dial a", "dial a ", "dial c 1", "dial a 0", "dial a 21",

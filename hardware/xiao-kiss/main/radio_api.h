@@ -491,8 +491,11 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     } else {
         uint8_t screen = v->s[LINK_STATE_SCREEN];
         if (screen != 3 && screen != 4) return radio_error(out, size, "not_home");
-        if (side == (screen == 4)) return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":0}", RADIO_API_V);
-        id = rin_key_on(r, screen, RADIO_SWAP_MAIN, now);
+        /* Go by the flag, as the status does: the screen number (3 A, 4 B) follows
+         * it a moment later, and has caught up by the time a queued key goes out. */
+        unsigned main_b = !!(v->s[LINK_STATE_FLAGS] & LINK_STATE_MAIN_B);
+        if (side == main_b) return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":0}", RADIO_API_V);
+        id = rin_key_on(r, (uint8_t)(3 + main_b), RADIO_SWAP_MAIN, now);
     }
     return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":%u}", RADIO_API_V, id);
 }

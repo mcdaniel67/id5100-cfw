@@ -69,8 +69,8 @@ static inline uint16_t rin_set(struct rin *r, uint8_t what, uint8_t side, uint32
     return id;
 }
 static inline uint16_t rin_key(struct rin *r, uint8_t code, uint32_t now) { return rin_key_on(r, 0x1d, code, now); }
-/* A press sent while the last one is still held is lost: link3 says busy, or stock
- * sees one long press. A re-offer is the same press, and settings and dials hold nothing. */
+/* A press sent while the last one is still held is lost: link3 says busy.
+ * A re-offer is the same press, and settings and dials hold nothing. */
 static inline int rin_is_key(const struct rin *r) { return !r->set && (r->cls & 0xfe) != LINK_IN_DIAL; }
 static inline int rin_offerable(struct rin *r, uint32_t now) {
     rin_expire(r, now);
