@@ -397,6 +397,7 @@ against one works on the other.
 | `volume <a/b> <0-32>`, `squelch <a/b> <0-32>` | Set the side’s knob level |
 | `oper <a/b> <fm/fm-n/am/am-n>` | Select an operating mode supported at the tuned frequency |
 | `tonevalue <a/b> <tone/tsql> <Hz>`, `tonevalue <a/b> dtcs <code>` | Select a CTCSS frequency or DTCS code |
+| `step <a/b> <kHz/auto>` | VFO tuning step: 5, 6.25, 10, 12.5, 15, 20, 25, 30 or 50 (no 5, 6.25 or 15 above 550 MHz); 8.33, 25 or `auto` on the air band |
 | `settings reload`, `settings <n>` | Refresh the read-only menu snapshot, then read pages from index n through the final null cursor |
 
 ```json
@@ -427,7 +428,7 @@ Names and options for the `settings` values are served at `/settings.json`:
 groups of `[id, label, options or a number format]`.
 
 With STATE version 3 each side also has `power`, `duplex`, `offset_hz`, `tone`,
-`tone_hz` (tone and tsql), `skip` (memory mode) and `monitor`, and the reply has
+`tone_hz` (tone and tsql), `skip` (memory mode), `step` (VFO mode) and `monitor`, and the reply has
 a top-level `scan`: 0, `"a"`, `"b"`, or 1 for both. A key is absent when unknown.
 
 **Soft keys.** `keys` answers

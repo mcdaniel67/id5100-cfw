@@ -65,6 +65,7 @@ the PTT request `FFF44506`. Indirect calls were not followed.
 |---|---|---|
 | Volume, squelch | one step: `FFF3DFF0`, `FFF3E936` `(0 down or 1 up, side)`; raw level per step: `FFF25A7A(step)`, table `FFFC9C91`, 33 entries | `13D79 + side`, `13D7B + side` |
 | Mode | allowed when `FFF3C91C(mode, hz)` = 0, then `FFF3C85D(mode, side)`: 0 FM, 1 FM-N, 3 AM, 4 AM-N | reader `FFF2723A(side)` |
+| Step | allowed when `FFF28F8B(index, hz)` = 0; then as the stock pop-up (`FFF486C6`): record byte 10, `FFF60F17(side, 0)`, VFO save | reader `FFF28ED0(side, 0)`; sizes in Hz at `FFFACB54`, 14 = Auto (air band) |
 | TONE, TSQL, DTCS value | index in stock's lists, then `FFF27A46(side)`, `FFF46FAB(side)` | record byte 13 bits 2-7; byte 13 bits 0-1 with byte 14 high nibble; byte 15 |
 
 To reach a level, write the neighbouring raw level and take one stock step. DV

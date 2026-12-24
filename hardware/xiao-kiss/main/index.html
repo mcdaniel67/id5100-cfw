@@ -159,8 +159,10 @@ const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip ›
 /* Settings under each side. A tile shows only when status carries its key, and only ever shows what status says. */
 const CTL=[["power","Power",{low:"Low",mid:"Mid",high:"High"}],["duplex","Duplex",{off:"Off",minus:"Minus",plus:"Plus"}],
   ["tone","Tone",{off:"Off",tone:"Tone",tsql:"TSQL",dtcs:"DTCS"}],["skip","Skip",{off:"Off",skip:"Skip",pskip:"P-skip"}],
-  ["oper","Mode",{fm:"FM","fm-n":"FM-N",am:"AM","am-n":"AM-N"}],["tonevalue","Tone freq",{}],
+  ["oper","Mode",{fm:"FM","fm-n":"FM-N",am:"AM","am-n":"AM-N"}],["tonevalue","Tone freq",{}],["step","Step",{}],
   ["scan","Scan"],["monitor","Monitor"],["volume","Volume",0],["squelch","Squelch",0]];
+const STEPS="5 6.25 8.33 10 12.5 15 20 25 30 50 auto".split(" "), stepName=v=>v==="auto"?"Auto":v+" kHz";
+const stepFits=(v,hz)=>hz<137e6?["8.33","25","auto"].includes(v):v!=="8.33"&&v!=="auto"&&!(hz>=550e6&&["5","6.25","15"].includes(v)); /* stock's rule */
 const CTCSS="67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1".split(" ");
 const DTCS="023 025 026 031 032 036 043 047 051 053 054 065 071 072 073 074 114 115 116 122 125 131 132 134 143 145 152 155 156 162 165 172 174 205 212 223 225 226 243 244 245 246 251 252 255 261 263 265 266 271 274 306 311 315 325 331 332 343 346 351 356 364 365 371 411 412 413 423 431 432 445 446 452 454 455 462 464 465 466 503 506 516 523 526 532 546 565 606 612 624 627 631 632 654 662 664 703 712 723 731 732 734 743 754".split(" ");
 const make=(tag,cls,text)=>{const e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e;};
@@ -170,7 +172,7 @@ for(const c of "ab"){
     const t=make(opt===undefined?"button":"div",opt===0?"tile lvl":"tile"); t.dataset.c=k; t.hidden=true;
     t.append(make("small","",name),make("b"));
     const label=`${name}, side ${c.toUpperCase()}`;
-    if(opt){ const sel=make("select"); sel.setAttribute("aria-label",label); for(const [v,l] of Object.entries(opt)) sel.add(new Option(l,v)); t.append(sel); }
+    if(opt){ const sel=make("select"); sel.setAttribute("aria-label",label); for(const [v,l] of Object.entries(opt)) sel.add(new Option(l,v)); if(k==="step") for(const v of STEPS) sel.add(new Option(stepName(v),v)); t.append(sel); }
     else if(opt===0){
       const r=make("input"); r.type="range"; r.max=32; r.setAttribute("aria-label",label); t.append(r);
       r.addEventListener("input",()=>{t.drag=true; t.querySelector("b").textContent=r.value;});
@@ -189,6 +191,7 @@ function paintTile(t,c,s){
   let text=opt?opt[v]||String(v):opt===0?String(v):v?"On":"Off";
   if(k==="duplex"&&v!=="off"&&s.offset_hz) text=(v==="minus"?"−":"+")+(Math.abs(s.offset_hz)/1e6).toFixed(3);
   if(k==="oper"){ text=opt[v]||(v==="dv"?"DV":"Other"); const air=s.hz<137e6; for(const o of sel.options) o.disabled=o.value.startsWith("am")!==air; }
+  if(k==="step"){ text=stepName(v); for(const o of sel.options) o.disabled=!stepFits(o.value,s.hz); }
   if(k==="tonevalue"){
     if(sel.kind!==s.tone){ sel.kind=s.tone; sel.textContent=""; for(const x of s.tone==="dtcs"?DTCS:CTCSS) sel.add(new Option(x)); }
     t.querySelector("small").textContent=s.tone==="dtcs"?"DTCS code":"Tone freq";

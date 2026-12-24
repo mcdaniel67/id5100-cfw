@@ -236,7 +236,7 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
 - **APRS side:** shows the APRS channel and its name. − and + pick the channel;
   power, volume and squelch still work. The rest is APRS's until it is off.
 - **Side controls:** power, duplex, tone mode, CTCSS frequency or DTCS code,
-  skip (memory mode), scan and monitor. Volume and squelch use steps 0–32.
+  skip (memory mode), tuning step (VFO mode), scan and monitor. Volume and squelch use steps 0–32.
   Operating mode offers FM/FM-N or air-band AM/AM-N where supported.
   Each control appears when MAIN reports the corresponding capability.
 - **Radio settings:** open the list to read stored menu values, search by

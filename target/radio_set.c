@@ -55,6 +55,8 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define SQUELCH_STEP  0xfff3e936u /* (0 down | 1 up, side) */
 #define OPER_SET      0xfff3c85du /* (mode, side) */
 #define OPER_NOT       0xfff3c91cu /* (mode, hz): 0 = allowed there */
+#define STEP_NOT      0xfff28f8bu /* (step index, hz): 0 = allowed there */
+#define STEP_CHANGED  0xfff60f17u /* (side, 0): the step in use follows the setting */
 #define VOLUME        0x13d79u    /* raw level per side */
 #define SQUELCH       0x13d7bu    /* raw level per side */
 #define SQUELCH_TABLE 0xfffc9c91u /* 33 raw levels */
@@ -67,6 +69,11 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define BANKS         26u
 #define EMPTY_MAP     0x10364u    /* bit set: memory not programmed */
 #define BANK_TABLE    0x104dcu    /* per memory: flags << 5 | bank, channel in it */
+
+static uint32_t rd32(uint32_t a)
+{
+    return (uint32_t)RD8(a) << 24 | (uint32_t)RD8(a + 1u) << 16 | (uint32_t)RD8(a + 2u) << 8 | RD8(a + 3u);
+}
 
 /* What stock checks before it lets a knob change the frequency. */
 static int stock_busy(unsigned side)
@@ -191,13 +198,26 @@ static uint8_t set_level(unsigned what, unsigned side, uint32_t value)
 
 static uint8_t set_oper(unsigned side, uint32_t value)
 {
-    uint32_t mode = CALL(MODE_OF, side, 0, 0), rec = WORK + 57u * side, hz;
-    hz = (uint32_t)RD8(rec) << 24 | (uint32_t)RD8(rec + 1u) << 16 | (uint32_t)RD8(rec + 2u) << 8 | RD8(rec + 3u);
+    uint32_t mode = CALL(MODE_OF, side, 0, 0), hz = rd32(WORK + 57u * side);
     if (value > RADIO_OPER_AMN || value == 2u || (mode != 1u && mode != 2u)) return RADIO_SET_REFUSED;
     if (CALL(OPER_MODE, side, 0, 0) == value) return RADIO_SET_APPLIED;
     if (CALL(OPER_NOT, value, hz, 0)) return RADIO_SET_REFUSED;
     CALL(OPER_SET, value, side, 0);
     return CALL(OPER_MODE, side, 0, 0) == value ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+}
+
+/* As stock's own step pop-up (FFF486C6); no scan runs here, stock_busy saw to that. */
+static uint8_t set_step(unsigned side, uint32_t value)
+{
+    uint32_t rec = WORK + 57u * side;
+    if (value > 0xffu || CALL(MODE_OF, side, 0, 0) != 1u || CALL(STEP_NOT, value, rd32(rec), 0)) return RADIO_SET_REFUSED;
+    if (RD8(rec + 10u) != value) {
+        WR8(rec + 10u, (uint8_t)value);
+        if (!(RD8(0xa92u) & 8u)) CALL(STEP_CHANGED, side, 0, 0);
+        CALL(VFO_SAVE, side, 0, 0);
+        CALL(REDRAW, 0, 0, 0);
+    }
+    return RADIO_SET_APPLIED;
 }
 
 static uint8_t set_skip(unsigned side, uint32_t value)
@@ -262,6 +282,7 @@ uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
     if (what == RADIO_SET_DUPLEX || what == RADIO_SET_TONE) return set_record(what, side, value);
     if (what == RADIO_SET_VOLUME || what == RADIO_SET_SQUELCH) return set_level(what, side, value);
     if (what == RADIO_SET_OPER) return set_oper(side, value);
+    if (what == RADIO_SET_STEP) return set_step(side, value);
     if (what == RADIO_SET_TONE_VALUE) return set_tone_value(side, value);
     if (what == RADIO_SET_HZ) return set_hz(side, value);
     if (what == RADIO_SET_MEMORY) return set_memory(side, value);
@@ -272,10 +293,6 @@ uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
 }
 
 #define COMP(f) (LINK_COMP_ADDR + (uint32_t)offsetof(struct link_companion, f))
-static uint32_t rd32(uint32_t a)
-{
-    return (uint32_t)RD8(a) << 24 | (uint32_t)RD8(a + 1u) << 16 | (uint32_t)RD8(a + 2u) << 8 | RD8(a + 3u);
-}
 /* The stored record: 49 bytes per memory from EEPROM address 0. Bytes 0-2 hold
  * the step kind (top 3 bits) and an 18-bit step count, 11-26 the name. Stock's
  * own unpacker (FFF283E3) also starts a stock follow-up action, so not that. */

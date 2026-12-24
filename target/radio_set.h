@@ -18,7 +18,8 @@ enum radio_set_what { RADIO_SET_HZ = 1, RADIO_SET_MEMORY = 2, RADIO_SET_MODE = 3
                       RADIO_SET_SQUELCH = 13, /* 0-32 */
                       RADIO_SET_OPER = 14,   /* enum below */
                       RADIO_SET_TONE_VALUE = 15, /* RADIO_TONE_* << 8 | index in stock's list */
-                      RADIO_SET_SETTINGS = 16 /* send the menu settings from this id on */ };
+                      RADIO_SET_SETTINGS = 16, /* send the menu settings from this id on */
+                      RADIO_SET_STEP = 17 /* VFO mode: stock's step index, 14 = Auto (air band) */ };
 /* DV (5) is refused: with GPS Auto TX set, DV can transmit by itself. */
 enum { RADIO_OPER_FM = 0, RADIO_OPER_FMN = 1, RADIO_OPER_AM = 3, RADIO_OPER_AMN = 4 };
 enum { RADIO_LEVEL_MAX = 32 };

@@ -67,7 +67,7 @@ int main(void) {
     assert(radio_api(&v, &r, (const uint8_t *)"main a\0", 7, out, sizeof out, 5100)); HAS("bad_request");
     assert(r.state == RIN_EMPTY);
     ask("tune a 146520000", 5100); HAS("aprs_side"); assert(r.state == RIN_EMPTY);
-    ask("tone a off", 5100); HAS("aprs_side"); ask("oper a fm", 5100); HAS("aprs_side"); assert(r.state == RIN_EMPTY);
+    ask("tone a off", 5100); HAS("aprs_side"); ask("oper a fm", 5100); HAS("aprs_side"); ask("step a 5", 5100); HAS("aprs_side"); assert(r.state == RIN_EMPTY);
     { static const char *const ok[] = {"power a low", "volume a 9", "squelch a 0"}; /* still the user's */
       for (unsigned i = 0; i < 3; i++) { ask(ok[i], 5100); HAS("\"ok\":1"); assert(r.set); r.state = RIN_EMPTY; } }
     s[LINK_STATE_FLAGS] = LINK_STATE_MAIN_B; radio_state(&v, s, 5100);
@@ -151,7 +151,7 @@ int main(void) {
         ask("keys", 20000); HAS("\"error\":\"busy\"");                 /* no screen yet */
         v.block = block;
         ask("status", 20000);
-        HAS("\"scan\":\"a\",\"a\":{"); HAS("\"power\":\"high\",\"duplex\":\"minus\",\"offset_hz\":600000,\"tone\":\"tone\",\"tone_hz\":88.5,\"monitor\":0}");
+        HAS("\"scan\":\"a\",\"a\":{"); HAS("\"power\":\"high\",\"duplex\":\"minus\",\"offset_hz\":600000,\"tone\":\"tone\",\"tone_hz\":88.5,\"step\":\"5\",\"monitor\":0}");
         HAS("\"power\":\"low\",\"duplex\":\"plus\",\"offset_hz\":5000000,\"tone\":\"tsql\",\"tone_hz\":100.0,\"skip\":\"pskip\",\"monitor\":1}}");
         { struct radio_view w = v; memset(w.s + 4, 0xff, LINK_STATE3_LEN - 4);
           uint8_t *p = w.s + LINK_STATE_SIDES;
@@ -209,6 +209,7 @@ int main(void) {
             {"skip a pskip", RADIO_SET_SKIP, 0, 2}, {"scan a on", RADIO_SET_SCAN, 0, 1},
             {"monitor b off", RADIO_SET_MONITOR, 1, 0},
             {"volume a 0", RADIO_SET_VOLUME, 0, 0}, {"volume b 32", RADIO_SET_VOLUME, 1, 32}, {"squelch a 7", RADIO_SET_SQUELCH, 0, 7},
+            {"step a 5", RADIO_SET_STEP, 0, 0}, {"step b 12.5", RADIO_SET_STEP, 1, 5}, {"step a auto", RADIO_SET_STEP, 0, 14},
             {"oper a fm", RADIO_SET_OPER, 0, 0}, {"oper b fm-n", RADIO_SET_OPER, 1, 1}, {"oper a am", RADIO_SET_OPER, 0, 3}, {"oper a am-n", RADIO_SET_OPER, 0, 4},
             {"tonevalue a tone 67.0", RADIO_SET_TONE_VALUE, 0, 0x100}, {"tonevalue b tsql 254.1", RADIO_SET_TONE_VALUE, 1, 0x231},
             {"tonevalue a tsql 100.0", RADIO_SET_TONE_VALUE, 0, 0x20c}, {"tonevalue a dtcs 023", RADIO_SET_TONE_VALUE, 0, 0x300}, {"tonevalue b dtcs 754", RADIO_SET_TONE_VALUE, 1, 0x367}};
@@ -221,6 +222,7 @@ int main(void) {
         static const char *const no[] = {"power a", "power a max", "power c low", "duplex a on", "tone a tsql-r",
             "skip a on", "scan a 1", "monitor a", "keys x",
             "volume a 33", "volume a -1", "volume a", "volume a 1x", "squelch b 100", "squelch c 1", "oper a dv", "oper a wfm", "oper a",
+            "step a", "step a 9", "step a 100", "step a 12", "step c 5",
             "tonevalue a tone 100", "tonevalue a tone 100.1", "tonevalue a dtcs 24", "tonevalue a dtcs 024", "tonevalue a dtcs", "tonevalue a off 100.0",
             "settings", "settings x", "settings 256", "settings -1"};
         for (unsigned i = 0; i < sizeof no / sizeof *no; i++) { ask(no[i], 23000); HAS("bad_request"); }

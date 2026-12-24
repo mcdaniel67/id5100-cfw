@@ -24,7 +24,7 @@ uint8_t radio_test_rom(uint32_t a)
     assert(off < 4u);
     return (uint8_t)((id < 5u ? at[id] : 0x13900u + id) >> (24u - 8u * off));
 }
-static unsigned steps, not_there = 9;
+static unsigned steps, not_there = 9, step_fits;
 uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
 {
     calls++;
@@ -38,7 +38,7 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     case STEP_CLASS: assert(b == 2); return 7;
     case SWITCH_MODE: writes++; mode[b] = a + 1; return 0;
     case VFO_ENTRY: writes++; assert(b == 7 && mode[c] == 1); hz[c] = a; return 0;
-    case VFO_CHANGED: assert(b == 1); return 0;
+    case VFO_CHANGED: /* STEP_CHANGED is the same routine */ if (!b) step_fits++; else assert(b == 1); return 0;
     case VFO_SAVE: saved++; return 0;
     case TX_POWER: writes++; assert(a <= 2 && b < 2); power_calls++; return 0;
     case OPER_MODE: return fm_mode;
@@ -50,6 +50,7 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
         i = (uint8_t)(a ? i + 1 : i - 1); assert(i <= 32);
         *at = fn == VOLUME_STEP ? vol(i) : sql(i); return 0;
     }
+    case STEP_NOT: assert(b == 0x11223344u); return a > 14 || a == 3;
     case OPER_NOT: return a == not_there;
     case OPER_SET: writes++; assert(b < 2); fm_mode = a; return 0;
     case TONE_CHANGED: toned++; return 0;
@@ -203,7 +204,17 @@ int main(void)
     assert(radio_set(RADIO_SET_TONE_VALUE, 0, 1 << 8 | 50) == RADIO_SET_REFUSED && radio_set(RADIO_SET_TONE_VALUE, 0, 3 << 8 | 104) == RADIO_SET_REFUSED);
     assert(radio_set(RADIO_SET_TONE_VALUE, 0, 0) == RADIO_SET_REFUSED && radio_set(RADIO_SET_TONE_VALUE, 0, 4 << 8) == RADIO_SET_REFUSED);
     fm_mode = 3; assert(radio_set(RADIO_SET_TONE_VALUE, 0, 1 << 8) == RADIO_SET_REFUSED); fm_mode = 0;
+    /* Step: VFO only, stock says which fit, saved only on a change. */
+    { uint8_t *k = m + WORK; int s0 = saved; k[0] = 0x11; k[1] = 0x22; k[2] = 0x33; k[3] = 0x44; k[10] = 0;
+      assert(mode[0] == 2 && radio_set(RADIO_SET_STEP, 0, 5) == RADIO_SET_REFUSED);
+      mode[0] = 1;
+      assert(radio_set(RADIO_SET_STEP, 0, 3) == RADIO_SET_REFUSED && radio_set(RADIO_SET_STEP, 0, 261) == RADIO_SET_REFUSED);
+      assert(!k[10] && saved == s0 && !step_fits);
+      assert(!radio_set(RADIO_SET_STEP, 0, 5) && k[10] == 5 && k[9] == 0xff && k[11] == 0xff && saved == s0 + 1 && step_fits == 1);
+      assert(!radio_set(RADIO_SET_STEP, 0, 5) && saved == s0 + 1);
+      m[0xa92] = 8; assert(!radio_set(RADIO_SET_STEP, 0, 6) && k[10] == 6 && step_fits == 1); m[0xa92] = 0; mode[0] = 2; }
     before = writes; m[0x12422] = 0x80;
+    assert(radio_set(RADIO_SET_STEP, 0, 1) == RADIO_SET_BUSY);
     for (unsigned w = RADIO_SET_VOLUME; w <= RADIO_SET_TONE_VALUE; w++) assert(radio_set(w, 0, 1) == RADIO_SET_BUSY);
     m[0x12422] = 0; assert(writes == before);
 

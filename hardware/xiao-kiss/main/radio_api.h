@@ -23,6 +23,7 @@
  *   volume <a|b> <0-32>, squelch <a|b> <0-32>
  *   oper <a|b> <fm|fm-n|am|am-n>    AM on the air band only; DV is not offered
  *   tonevalue <a|b> <tone|tsql> <Hz>, tonevalue <a|b> dtcs <code>
+ *   step <a|b> <kHz|auto>           VFO mode: 5 6.25 8.33 10 12.5 15 20 25 30 50, what the band allows
  *   settings <n>      stored menu settings from id n on, a page at a time
  *   settings reload   read them from the radio again
  *
@@ -54,6 +55,8 @@ static const uint16_t radio_dtcs[] = {
     432, 445, 446, 452, 454, 455, 462, 464, 465, 466, 503, 506, 516, 523, 526, 532, 546, 565, 606, 612, 624, 627,
     631, 632, 654, 662, 664, 703, 712, 723, 731, 732, 734, 743, 754};
 _Static_assert(sizeof radio_ctcss / 2 == 50 && sizeof radio_dtcs / 2 == 104, "stock table sizes");
+/* Stock's step list (FFFACB54) without those it never offers. */
+static const char *const radio_steps[15] = {"5", "6.25", "8.33", 0, "10", "12.5", "15", "20", "25", "30", "50", 0, 0, 0, "auto"};
 #define RADIO_SWAP_MAIN 0x20 /* Home touch code: make the other side MAIN */
 /* The soft-key bar in the mirrored display block (MAIN 0xE28): "F-n  " and five
  * 5-byte labels, slots 2-6. Home touch codes 0x12 (F) to 0x17, left to right. */
@@ -196,6 +199,7 @@ static inline unsigned radio_side_extra(const struct radio_view *v, unsigned sid
         if (tone == 3 && v->s[1] >= LINK_STATE_V4 && l[0] < 104) ADD(",\"dtcs\":\"%03u\"", radio_dtcs[l[0]]);
     }
     if (radio_memory(s) && x[12] < 3) ADD(",\"skip\":\"%s\"", skips[x[12]]);
+    if (radio_vfo(s) && x[6] < 15 && radio_steps[x[6]]) ADD(",\"step\":\"%s\"", radio_steps[x[6]]);
     ADD(",\"monitor\":%d", !!x[11]);
     static const char *const opers[] = {"fm", "fm-n", "other", "am", "am-n", "dv"};
     if (v->s[1] >= LINK_STATE_V4) ADD(",\"oper\":\"%s\",\"volume\":%u,\"squelch\":%u", opers[x[5] < 6 ? x[5] : 2], l[1], l[2]);
@@ -241,7 +245,7 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
     static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode ", "memories ",
         "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor ",
-        "volume ", "squelch ", "oper ", "tonevalue ", "settings "};
+        "volume ", "squelch ", "oper ", "tonevalue ", "settings ", "step "};
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
         if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
     return 0;
@@ -416,6 +420,10 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
         for (value = 0; value < 5; value++) if (words[value] && !strcmp(arg, words[value])) break;
         if (value == 5) return radio_error(out, size, "bad_request");
         what = RADIO_SET_OPER;
+    } else if (!strcmp(q, "step")) {
+        for (value = 0; value < 15; value++) if (radio_steps[value] && !strcmp(arg, radio_steps[value])) break;
+        if (value == 15) return radio_error(out, size, "bad_request");
+        what = RADIO_SET_STEP;
     } else if (!strcmp(q, "tonevalue")) {
         int dtcs = !strncmp(arg, "dtcs ", 5), tsql = !strncmp(arg, "tsql ", 5);
         if (!dtcs && !tsql && strncmp(arg, "tone ", 5)) return radio_error(out, size, "bad_request");
