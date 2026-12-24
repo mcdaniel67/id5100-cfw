@@ -5,6 +5,7 @@ void web_start(void);
 struct app_feed;
 void web_app_snapshot(struct app_feed *out);
 void web_frame(const uint8_t *ax, unsigned len); /* one CRC-checked AX.25 frame, no FCS */
+void web_ais(unsigned bursts, unsigned read, unsigned shown, unsigned dropped); /* ais_rx.h counters */
 struct link_rx;
 struct pout;
 void web_phone(const struct pout *o, unsigned dropped); /* phone_kiss.h counters */

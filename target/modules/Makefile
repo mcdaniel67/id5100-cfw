@@ -90,12 +90,12 @@ $(BUILD)/update-entry.bin: $(BUILD)/update-entry.elf
 # link4 (rx7): the companion link, embedded by --companion builds (notes/LINK.md "link4").
 # The image is nearly full; these cost nothing here and save ~50 bytes.
 LINK4_SMALLER := -fno-reorder-blocks -fno-caller-saves -fno-tree-ch -fno-move-loop-invariants -fno-tree-dominator-opts
-$(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
+$(BUILD)/link4.elf: link0/link0.c link4.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../ais_tap.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h | $(BUILD)
 	$(CC) $(CFLAGS) $(LINK4_SMALLER) -DPARSER_MAX=140 $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4.map $< -o $@
 
 # The shipped form: code in flash, about 1 KB of RAM (link4flash.ld). The tag
 # ties the RAM image to the flash code of the same sources and flags.
-LINK4_SOURCES := link0/link0.c link4flash.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h
+LINK4_SOURCES := link0/link0.c link4flash.ld ../platform/plat.h aprsrx/afsk.h ../link_msg.h ../link_companion.h ../ais_tap.h ../aprs_packet.h ../../hardware/xiao-kiss/main/frames.h
 $(BUILD)/link4flash.elf: $(LINK4_SOURCES) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) $(LINK4_SMALLER) -DPARSER_MAX=140 -DLINK_TAG=0x$$(cat $(LINK4_SOURCES) Makefile | sha256sum | cut -c1-8)u $(filter-out -Wl$(comma)-T$(comma)module.ld,$(LDFLAGS)) -Wl,-T,link4flash.ld -Wl,-e,_tick -Wl,-Map,$(BUILD)/link4flash.map $< -o $@
 $(BUILD)/link4flash.bin: $(BUILD)/link4flash.elf

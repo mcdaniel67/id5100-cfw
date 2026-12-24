@@ -34,6 +34,67 @@ static void test_ring(void)
     assert(b->ridx == 2 && b->widx == 2 && b->delivered == 8);
 }
 
+/* One pass on a ship channel: n samples through the ring, then the step. */
+static unsigned tap_at;
+static uint16_t tap_wave(unsigned t) { return (uint16_t)(180 + (int)(t * 7u % 41u) - 20); }
+static void tap_pass(unsigned n, unsigned rssi)
+{
+    REG16(0x880A2u) = (uint16_t)rssi;
+    for (unsigned i = 0; i < n; i++, tap_at++) RING[(BLK->ridx + i) % RING_N] = tap_wave(tap_at);
+    REG32(D3 + 8) -= n;
+    REG32(D2 + 4) = RING_ADDR + 2u * ((BLK->ridx + n) % RING_N);
+    aprsrx_rx_step(256);
+}
+static unsigned tap_find_ship_channel(void)
+{
+    for (unsigned c = 0; c < 32; c++) if (aprs_ais((uint8_t)c)) return c;
+    assert(!"no ship channel");
+    return 0;
+}
+static void test_tap(void)
+{
+    aprs_owner = 0; aprs_channel = (uint8_t)tap_find_ship_channel();
+    BLK->ctl = CTL_RUN;
+    assert(aprsrx_rx_set(1) && sampling_fast);
+    REG32(D2 + 4) = RING_ADDR + 2u * BLK->ridx;
+    for (unsigned i = 0; i < 400; i++) tap_pass(34, 300 + i % 9);
+    assert(TAP->addr && !TAP->ready && !TAP->id && REC->bias > 170 && REC->bias < 190 && (REC->floor16 >> 4) < 312);
+    unsigned rise = tap_at;
+    for (unsigned i = 0; i < 28; i++) tap_pass(34, 520);
+    for (unsigned i = 0; i < 12; i++) tap_pass(34, 303);
+    assert(TAP->ready && TAP->id == 1 && TAP->signal == 520 && !TAP->side);
+    /* The recording is one unbroken run that starts well before the rise. */
+    unsigned first = 0, found = 0;
+    for (unsigned t = rise - AIS_TAP_PRE - 34; t < rise + 200 && !found; t++) {
+        found = 1;
+        for (unsigned i = 0; i < AIS_TAP_N && found; i++)
+            found = REC->wave[(TAP->start + i) % AIS_TAP_N] == (uint8_t)(tap_wave(t + i) - REC->bias + 128);
+        first = t;
+    }
+    assert(found && first + 300 < rise && first + AIS_TAP_N > rise + 700);
+    /* Nothing overwrites a waiting burst; the next one is counted as missed. */
+    uint8_t was = REC->wave[0]; unsigned pos = REC->pos;
+    for (unsigned i = 0; i < 28; i++) tap_pass(34, 520);
+    for (unsigned i = 0; i < 12; i++) tap_pass(34, 303);
+    assert(TAP->missed == 1 && TAP->id == 1 && REC->wave[0] == was && REC->pos == pos);
+    TAP->ready = 0;
+    for (unsigned i = 0; i < 40; i++) tap_pass(34, 303);
+    for (unsigned i = 0; i < 40; i++) tap_pass(34, 520);
+    assert(TAP->ready && TAP->id == 2);
+    /* A steady carrier records once, not over and over. */
+    TAP->ready = 0;
+    for (unsigned i = 0; i < 500; i++) tap_pass(34, 520);
+    assert(!TAP->ready && TAP->id == 2);
+    /* Leaving the ship channel hands the frame slots back empty, with or without a sampler restart. */
+    aprs_channel = APRS_SOUND_UHF;
+    assert(!aprs_ais(aprs_channel));
+    aprsrx_rx_step(0);
+    assert(!TAP->addr && !TAP->ready);
+    for (unsigned i = 0; i < sizeof D.slot; i++) assert(!((uint8_t *)D.slot)[i]);
+    aprs_owner = APRS_NONE;
+    assert(aprsrx_rx_set(0));
+}
+
 int main(void)
 {
     aprsrx_init();
@@ -121,6 +182,9 @@ int main(void)
     tick();
     assert(BLK->state == ST_BUSY && !sampler_active);
     REG8(IER13) = 0;
-    puts("APRS sampler paths: A/B DMA, clocks, ownership, busy ADC, stock tone timer and stop passed");
+    BLK->ctl = CTL_STOP; aprs_owner = APRS_NONE;
+    assert(aprsrx_rx_set(0));
+    test_tap();
+    puts("APRS sampler paths: A/B DMA, clocks, ownership, busy ADC, stock tone timer, stop and AIS recording passed");
     return 0;
 }

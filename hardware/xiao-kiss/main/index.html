@@ -152,7 +152,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
   <div id="map" class="dark"><p>The map needs internet. The heard list works without it.</p></div>
   <aside>
     <nav><button id="tSta" class="sel">Heard</button><button id="tRaw">Raw</button></nav>
-    <div id="tune" hidden><span id="tuneNote" role="status">connecting…</span><button id="tuneGo" disabled>Listen for ships</button></div>
+    <div id="tune" hidden><span><span id="tuneNote" role="status">connecting…</span> <span id="aisN"></span></span><button id="tuneGo" disabled>Listen for ships</button></div>
     <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <span id="chips"><button class="chip" data-h="1">1h</button> <button class="chip" data-h="12">12h</button> <button class="chip" data-h="24">24h</button> <button class="chip" data-h="168">7d</button></span></div>
     <div class="list" id="list"></div>
@@ -1041,6 +1041,8 @@ async function status(){
   try{ const s=await (await fetch("/api/status",{cache:"no-store"})).json();
     document.getElementById("nFr").textContent=s.frames;
     document.getElementById("ble").textContent=s.ble_subscribed?"phone":"idle";
+    const a=s.ais; /* signals that rose on a ship channel; weak and colliding ones cannot be read */
+    document.getElementById("aisN").textContent=a?.bursts?`${a.bursts} signal${a.bursts>1?"s":""} heard, ${a.read} read.`:"";
     const path=s.return_path;
     document.getElementById("duplex").textContent=path?.receipts && path.age_ms<8000
       ? "↔ "+path.receipts+" ACK" : s.link.radio.seen && s.link.radio.age_ms<8000 ? "RX only" : "waiting";

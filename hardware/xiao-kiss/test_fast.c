@@ -20,6 +20,8 @@ static struct link_rx rx;
 static struct rin xin;
 static unsigned polls, dropped, info_requests, old_xiao;
 static uint32_t now_ms;
+static uint8_t burst_got[1280];
+static unsigned burst_pieces, burst_side, burst_start, burst_signal;
 #define BRR_REG registers[0x88261]
 /* Wire capture while tracking: what MAIN meant to send vs what left TDR. */
 static uint8_t expect[1 << 16], actual[1 << 16];
@@ -35,6 +37,12 @@ void host_tx(uint8_t b) {
     case LINK_EV_POLL: polls++; break;
     case LINK_EV_INFO_REQUEST: polls++; info_requests++; break;
     case LINK_EV_INPUT_RESULT: rin_result(&xin, rx.in_id, rx.in_result); break;
+    case LINK_EV_BURST:
+        assert(n == 8 + 256 && ax[2] < 5);
+        burst_pieces |= 1u << ax[2]; burst_side = ax[3];
+        burst_start = (unsigned)ax[4] << 8 | ax[5]; burst_signal = (unsigned)ax[6] << 8 | ax[7];
+        memcpy(burst_got + 256u * ax[2], ax + 8, 256);
+        break;
     }
 }
 /* DTC model state, read by host_tdr below. */
@@ -196,6 +204,17 @@ int main(void) {
     assert(EVT[0] == 0x03 && EVT[1] == 0x12);
     ticks(600);
     assert(EVT[0] == 0 && xin.last_result == LINK_IN_APPLIED);
+
+    /* A ship burst arrives in five pieces, byte for byte, and is then released. */
+    volatile struct ais_tap *tap = (volatile struct ais_tap *)&registers[AIS_TAP_ADDR];
+    for (unsigned i = 0; i < AIS_TAP_N; i++) registers[0x1eb00 + i] = (uint8_t)(i * 5 + i / 256);
+    tap->addr = 0x1eb00; tap->id = 7; tap->start = 0x123; tap->side = 1; tap->signal = 0x1f4; tap->ready = 1;
+    for (int i = 0; i < 6 && tap->ready; i++) assert(answer() == 1);
+    ticks(100);
+    assert(!tap->ready && burst_pieces == 31 && burst_side == 1 && burst_start == 0x123 && burst_signal == 0x1f4);
+    assert(!memcmp(burst_got, &registers[0x1eb00], AIS_TAP_N));
+    tap->addr = 0x1000; tap->ready = 1; burst_pieces = 0;  /* an address outside the receiver's memory sends nothing */
+    ticks(50); assert(!burst_pieces); tap->ready = 0;
 
     /* Lost activation: abandoned with a snapshot, never edited; the CPU takes over. */
     lose_next = 1;

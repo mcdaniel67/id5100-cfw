@@ -5,7 +5,10 @@
  * (an M-algorithm sequence decoder). Integers only. Tables: GMSK BT 0.4 through the nodes, notes/APRS-RADAR.md. */
 #include <stdint.h>
 #include <string.h>
-enum { AIS_PATHS = 128, AIS_SYMBOLS = 245, AIS_OPENING = 32, AIS_BYTES = 40 };
+#ifndef AIS_PATHS
+#define AIS_PATHS 128
+#endif
+enum { AIS_SYMBOLS = 245, AIS_OPENING = 32, AIS_BYTES = 40 };
 static const int16_t ais_pulse[128] = { /* x4096 */
     0, 0, 0, 0, 0, 0, 2, 8, 27, 67, 129, 207, 287, 356, 408, 442,
     462, 472, 475, 472, 465, 455, 444, 431, 418, 404, 390, 376, 362, 349, 335, 322,
@@ -55,7 +58,7 @@ static const int16_t ais_drift[4][104] = { /* x16384, orthonormal */
 #define AIS_OPEN_ENERGY 68085957LL
 struct ais_path { uint32_t cost; int32_t level; uint32_t recent; uint8_t bits[32]; };   /* recent: newest symbol in bit 0 */
 struct ais_work {
-    int16_t wave[4][4][256];             /* what 8 symbols add to each of the 4 samples of a step */
+    int16_t wave[4][8][16];              /* what 4 symbols add to each of the 4 samples of a step */
     struct ais_path a[AIS_PATHS], b[AIS_PATHS];
     struct { uint32_t cost; int32_t level; uint8_t from, bit; } next[2 * AIS_PATHS];
 };
@@ -100,12 +103,11 @@ static inline unsigned ais_read(struct ais_work *w, const uint8_t *x, unsigned n
     /* The opening as sent: 24 bits 0101.., then the flag 01111110, NRZI from level 0. Newest in bit 0. */
     uint32_t opening = 0; unsigned level = 0;
     for (unsigned k = 0; k < 32; k++) { const unsigned b = k < 24 ? k & 1 : k > 24 && k < 31; if (!b) level ^= 1; opening = opening << 1 | level; }
-    for (unsigned t = 0; t < 4; t++) for (unsigned g = 0; g < 4; g++) for (unsigned v = 0; v < 256; v++) {
+    for (unsigned t = 0; t < 4; t++) for (unsigned g = 0; g < 8; g++) for (unsigned v = 0; v < 16; v++) {
         int32_t s = 0;
-        for (unsigned j = 0; j < 8; j++) { const int32_t p = ais_pulse[4 * (8 * g + j) + t]; s += v >> j & 1 ? p : -p; }
+        for (unsigned j = 0; j < 4; j++) { const int32_t p = ais_pulse[4 * (4 * g + j) + t]; s += v >> j & 1 ? p : -p; }
         w->wave[t][g][v] = (int16_t)((int64_t)s * scale >> 14);          /* counts x64 */
     }
-    #define AIS_WAVE(r, t) (w->wave[t][0][(r) & 255] + w->wave[t][1][(r) >> 8 & 255] + w->wave[t][2][(r) >> 16 & 255] + w->wave[t][3][(r) >> 24])
     /* Level at the end of the opening: the average error of its last 12 symbols. */
     int32_t dc = 0;
     if (start < 8) return 0;
@@ -118,10 +120,14 @@ static inline unsigned ais_read(struct ais_work *w, const uint8_t *x, unsigned n
     struct ais_path *a = w->a, *b = w->b; unsigned count = 1;
     memset(a, 0, sizeof *a); a->level = dc * 16; a->recent = opening; a->bits[0] = opening & 1;
     for (unsigned k = 32; k < AIS_SYMBOLS && 4 * k + 4 <= n; k++) {
-        for (unsigned i = 0; i < count; i++) for (unsigned s = 0; s < 2; s++) {
-            const uint32_t r = a[i].recent << 1 | s; uint32_t c = a[i].cost; int32_t sum = 0;
-            for (unsigned t = 0; t < 4; t++) { int32_t e = x[4 * k + t] * 64 - AIS_WAVE(r, t) - a[i].level / 16; if (e > 2000) e = 2000; if (e < -2000) e = -2000; sum += e; c += (uint32_t)(e * e) >> 4; }
+        for (unsigned i = 0; i < count; i++) {
+          int32_t past[4];                                                 /* all but the newest four symbols, the same for both */
+          for (unsigned t = 0; t < 4; t++) { uint32_t r = a[i].recent >> 3; past[t] = 0; for (unsigned g = 1; g < 8; g++, r >>= 4) past[t] += w->wave[t][g][r & 15]; }
+          for (unsigned s = 0; s < 2; s++) {
+            const unsigned r = (a[i].recent << 1 | s) & 15; uint32_t c = a[i].cost; int32_t sum = 0;
+            for (unsigned t = 0; t < 4; t++) { int32_t e = x[4 * k + t] * 64 - past[t] - w->wave[t][0][r] - a[i].level / 16; if (e > 2000) e = 2000; if (e < -2000) e = -2000; sum += e; c += (uint32_t)(e * e) >> 4; }
             w->next[2 * i + s].cost = c; w->next[2 * i + s].level = a[i].level + sum * (int32_t)follow / 16; w->next[2 * i + s].from = (uint8_t)i; w->next[2 * i + s].bit = (uint8_t)s;
+          }
         }
         unsigned m = 2 * count, keep = m < AIS_PATHS ? m : AIS_PATHS;
         for (int lo = 0, hi = (int)m - 1, want = (int)keep - 1; m > keep && lo < hi;) {   /* quickselect: the cheapest first, in no order */
@@ -142,7 +148,6 @@ static inline unsigned ais_read(struct ais_work *w, const uint8_t *x, unsigned n
         }
         struct ais_path *q = a; a = b; b = q; count = keep;
     }
-    #undef AIS_WAVE
     return 0;
 }
 /* A recording → a message without FCS. A few tries around the measured timing and strength, the likeliest first. */

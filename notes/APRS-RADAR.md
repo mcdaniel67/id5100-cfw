@@ -67,32 +67,37 @@ through the UI and both runner frequency checks.
 ## AIS ships
 
 Channels 4 and 5 receive ship reports (marine 87B and 88B; ships alternate between
-them, so either one shows the same traffic at half the rate). The 9600 decoder runs
-without its descrambler. A message with a good checksum and a position (types 1–4, 9,
-18, 19 and 21) is rewritten in MAIN by `target/ais.h` as a local APRS item named by
-its nine-digit MMSI, for example `)477553000!4734.97N/12220.75Ws051/000Ship moored`,
-sent by `AIS` with path `NOGATE`. Last Heard, Radar, the phone page's map and KISS
-apps then show it like any other object, and an IGate that honors NOGATE leaves it
-out. Ships may fill the list, since no sending station is stored beside them. Ship
-names travel in message 5 and 24, which carry no position and are not used yet.
+them, so either one shows the same traffic at half the rate). MAIN records and the XIAO
+decodes, so ships need the XIAO; the radio's own Last Heard and Radar do not show them.
 
-Checked against published messages and a simulated transmitter (GMSK BT 0.4 through
-the AN11 RC nodes): 100 of 100 bursts with light noise, 67 of 100 with heavy noise,
-no false report in a minute of noise. That simulation was too kind: it assumed ±128
-counts at the detector. This is a hobby display, not a navigation aid.
+**In MAIN** (`target/ais_tap.h`, `target/modules/aprsrx/aprsrx.c`): on a ship channel the
+9600 decoder is off and the store of received frames holds a ring of 1280 samples at
+38400/s, 8 bits around the measured level. When signal strength rises 70 counts above the
+channel's own noise, 800 more samples are taken after the 480 already there and the ring
+waits for the link, which sends it as five `LINK_T_BURST` frames (about 90 ms). A burst
+that comes meanwhile is counted and lost. A steady carrier is recorded once. Leaving the
+channel empties the store before the packet decoder uses it again.
 
-**Real signals: the on-radio decoder does not work yet.** Several minutes on both
-channels gave no good report although ships were being received: signal strength shows
-bursts of 20–32 ms, about one every two seconds. In two complete bursts recorded from the
-sample ring, the known training and flag fit the three-node RC model with 96–98 % of
-the variance explained, but at only ±24–27 counts. The nodes take 35 dB off at 4.8 kHz, so
-the 13-tap inverse filter lifts ADC rounding noise over the data. `hardware/xiao-kiss/main/ais_burst.h`
-is the replacement: a sequence decoder in integers, meant for the XIAO, that keeps the 128
-likeliest bit sequences and compares the wave each would make with the samples. On six
-complete recorded bursts it read five with a good FCS, with positions that fit the area;
-one has not decoded. It is not connected yet: MAIN has to record bursts and send them over. Any replacement
-should be tested at ±25 counts with 10-bit rounding, and on recorded bursts. The G3RUH
-channels use the same filter and are probably affected too; that is not checked.
+**In the XIAO** (`main/ais_rx.h`, `main/ais_burst.h`): a sequence decoder in integers keeps
+the 64 likeliest bit sequences and compares the wave each would make with the samples. A
+message with a good FCS and a position (types 1–4, 9, 18, 19 and 21) is rewritten by
+`target/ais.h` as a local APRS item named by its nine-digit MMSI, for example
+`)477553000!4734.97N/12220.75Ws051/000Ship moored`, sent by `AIS` with path `NOGATE`. The
+phone page and KISS apps then take it like any other object, and an IGate that honors
+NOGATE leaves it out. Ship names travel in messages 5 and 24, which carry no position and
+are not used yet. Message 5 is longer than the recording.
+
+**Why not in MAIN:** real bursts are 20–32 ms long at only ±24–27 counts. The three RC
+nodes on AN11 take 35 dB off at 4.8 kHz, so the 13-tap inverse filter of the 9600 decoder
+lifts ADC rounding noise over the data; it read none in several minutes. The training and
+flag of recorded bursts fit the RC model with 96–98 % of the variance explained.
+
+**Checked:** on six complete recorded bursts, cut to the 1280 samples MAIN sends, the
+decoder reads five, with positions that fit the area. Simulated bursts at ±26 counts: 60
+of 60; no false report in noise. Recorder, link and assembly have host tests only; the whole
+path is not checked on a radio yet. Test any change at ±25 counts with whole-count rounding
+and on recorded bursts. The G3RUH channels use the inverse filter and are probably affected
+too; that is not checked. This is a hobby display, not a navigation aid.
 
 ## Receiver
 

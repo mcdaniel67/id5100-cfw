@@ -71,6 +71,9 @@ enum {
     LINK_T_MEMORIES = 0x0E, /* M->X: one programmed memory (target/radio_set.h) */
     LINK_T_SETTINGS = 0x0F, /* M->X: 12 menu settings (target/radio_set.h) */
     LINK_T_RECORD = 0x10,   /* M->X: one memory whole (target/radio_set.h) */
+    /* M->X: a piece of an AIS burst (target/ais_tap.h): id u16, piece 0-4, side, ring start u16, signal u16,
+     * then 256 samples. */
+    LINK_T_BURST = 0x11, LINK_BURST_HEAD = 9,
     LINK_RUN_MAX = 48,
     LINK_BLOCK = 0x444, /* MAIN display block mirrored at RAM 0xC94 */
 };

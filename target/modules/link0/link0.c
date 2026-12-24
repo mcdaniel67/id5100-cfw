@@ -45,6 +45,7 @@ void host_tdr(uint8_t b); /* the test checks the CPU never writes TDR under the 
 #endif
 #include "../../link_msg.h"
 #include "../../link_companion.h"
+#include "../../ais_tap.h"
 #define COMP ((struct link_companion *)&R(LINK_COMP_ADDR))
 #define BOX ((volatile struct link_msg_box *)&R(LINK_MSG_BOX_ADDR))
 #define MSGST ((volatile struct link_msg_state *)&R(LINK_MSG_STATE_ADDR))
@@ -727,6 +728,22 @@ static unsigned display(void) {
     return 0;
 }
 
+#ifdef LINK_FULL
+/* An AIS burst for the XIAO (../../ais_tap.h), one piece at a time. */
+static uint8_t burst_piece;
+static uint16_t burst_id;
+static unsigned burst_frame(void) {
+    volatile struct ais_tap *t = (volatile struct ais_tap *)&R(AIS_TAP_ADDR);
+    uint32_t at = t->addr;
+    if (!t->ready || at < 0x1e800u || at > 0x1f800u - AIS_TAP_N) { burst_piece = 0; return 0; }
+    if (burst_id != t->id) { burst_id = t->id; burst_piece = 0; }
+    uint8_t h[8] = {(uint8_t)(burst_id >> 8), (uint8_t)burst_id, burst_piece, t->side, (uint8_t)(t->start >> 8), (uint8_t)t->start,
+                    (uint8_t)(t->signal >> 8), (uint8_t)t->signal};
+    unsigned n = encode_typed(WIRE, LINK_T_BURST, h, sizeof h, &R(at + burst_piece * AIS_TAP_CHUNK), AIS_TAP_CHUNK);
+    if (++burst_piece == AIS_TAP_N / AIS_TAP_CHUNK) { burst_piece = 0; t->ready = 0; }
+    return n;
+}
+#endif
 static unsigned stats_frame(void) {
     uint8_t s[sizeof(struct link_stats)];
     s[0] = 0;
@@ -845,6 +862,9 @@ static unsigned next_frame(void) {
         peer.pending = 1;
         return encode_typed(WIRE, type, &kind, 1, peer.seq, 4);
     }
+#ifdef LINK_FULL
+    { unsigned n = burst_frame(); if (n) return n; }
+#endif
     if (rin.stats_due) return stats_frame();
     if (mode != MIRROR && !remote_active()) return 0; /* remote control needs the live screen */
     /* Half as often while the CPU carries the link (one byte per pass), so the

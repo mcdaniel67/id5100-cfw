@@ -334,8 +334,7 @@ static int test_g3ruh(void)
     return recovered!=16;
 }
 
-/* AIS: published messages with known answers, then a whole transmitter: 24-bit training, flag, NRZI, GMSK
- * (BT 0.4, +-2.4 kHz) through the same RC nodes, with receiver noise before, during and after each burst. */
+/* AIS: published messages with known answers. The burst decoder is hardware/xiao-kiss/main/ais_burst.h. */
 static unsigned armor(const char *s, uint8_t *out)
 {
     unsigned n = 0, v;
@@ -354,40 +353,10 @@ static int ais_is(const char *text, const char *want)
     if (n < 24 || !ais_frame(f, n) || strcmp((char *)f + 23, want)) { printf("FAIL AIS %s\n     want %s\n", n ? (char *)f + 23 : "nothing", want); return 1; }
     return 0;
 }
-static unsigned ais_burst(const uint8_t *m, unsigned n, double noise, double ppm, unsigned lead)
-{
-    static uint8_t sym[2048]; static double wave[2048 * 16];
-    uint8_t f[70]; unsigned i, k, ones = 0, count = 0, level = 0, bits_ = 0; uint16_t c;
-    memcpy(f, m, n); c = afsk_crc(f, n); f[n] = (uint8_t)c; f[n + 1] = (uint8_t)(c >> 8);
-    #define PUT(b) do { level ^= !(b); sym[count++] = (uint8_t)level; } while (0)
-    for (i = 0; i < 24; i++) PUT(i & 1);
-    for (i = 0; i < 8; i++) PUT(0x7e >> i & 1);
-    for (i = 0; i < 8 * (n + 2); i++) { unsigned b = f[i / 8] >> (i % 8) & 1u; PUT(b); ones = b ? ones + 1 : 0; if (ones == 5) { PUT(0); ones = 0; } }
-    for (i = 0; i < 8; i++) PUT(0x7e >> i & 1);
-    #undef PUT
-    bits_ = count;
-    for (i = 0; i < bits_ * 16; i++) {                      /* Gaussian filter, BT 0.4 */
-        double y = 0, w = 0;
-        for (int j = -24; j <= 24; j++) { double t = j / 16.0, g = exp(-2 * M_PI * M_PI * 0.16 * t * t / log(2)); int at = ((int)i + j) / 16; if ((int)i + j < 0) at = 0; if (at >= (int)bits_) at = (int)bits_ - 1; y += g * (sym[at] ? 1 : -1); w += g; }
-        wave[i] = y / w;
-    }
-    double a = 0, b = 0, l = 0, t = -(double)lead; unsigned phase = 0; uint32_t before = D.wr;
-    double held = 0;
-    for (k = 0; t < bits_ + 40.0; k++) {
-        if (!(k % 4)) held = grand();
-        double in = t < 0 || t >= bits_ ? 260 * held : 128 * wave[(unsigned)(t * 16)] + noise * held;
-        in = in > 400 ? 400 : in < -400 ? -400 : in;
-        double dt = 1.0 / (9600 * 64), ia = (in - a) / 10000, h = (a - b) / 100000, o = (b - l) / 1000;
-        a += dt * (ia - h) / 10e-9; b += dt * (h - o) / 1e-9; l += dt * o / 4.7e-9;
-        if (++phase == 16) { ais_sample(&D, (int)lrint(512 + l)); phase = 0; }
-        t += (1 + ppm * 1e-6) / 64;
-    }
-    return D.wr - before;
-}
 static int test_ais(void)
 {
     static const char ship[] = "177KQJ5000G?tO`K>RA1wUbN0TKH";
-    uint8_t m[64], f[AIS_WRAPPED_MAX]; unsigned n, i, good = 0, rough = 0; int bad = 0;
+    uint8_t m[64], f[AIS_WRAPPED_MAX]; unsigned n, i; int bad = 0;
     bad += ais_is(ship, ")477553000!4734.97N/12220.75Ws051/000Ship moored");
     bad += ais_is("B52K>;h00Fc>jpUlNV@ikwpUoP06", ")338087471!4041.07N/07404.33Ws080/000Boat");
     bad += ais_is("E>kb9O9aS@7PUh10dh19@;0Tah2cWrfP:l?M`00003vP100", ")993692028!3748.34N\\12222.19WNSF OAK BAY BR VAIS E Nav aid");
@@ -396,14 +365,7 @@ static int test_ais(void)
     if (ais_to_aprs(m, n, f)) { printf("FAIL AIS without a position\n"); bad++; }
     n = armor(ship, m); if (ais_to_aprs(m, 20, f)) { printf("FAIL short AIS accepted\n"); bad++; }
     m[0] = 5 << 2; if (ais_to_aprs(m, n, f)) { printf("FAIL AIS type 5 has no position\n"); bad++; }
-    n = armor(ship, m); afsk_init(&D);
-    for (i = 0; i < 100; i++) good += ais_burst(m, n, 30, (double)((int)(i % 5) - 2) * 50, 200 + 7 * i);
-    if (memcmp(D.slot[0].data + 23, ")477553000!4734.97N/", 20)) { printf("FAIL AIS burst contents\n"); bad++; }
-    for (i = 0; i < 100; i++) rough += ais_burst(m, n, 80, 0, 200 + 7 * i);
-    printf("AIS: known messages, %u/100 bursts, %u/100 with heavy noise, %u bad checksums\n", good, rough, D.st.crc_bad);
-    if (good < 98) bad++;
-    { unsigned was = D.wr; for (i = 0; i < 38400u * 60u; i++) ais_sample(&D, (int32_t)(512 + 80 * grand()));
-      printf("AIS: %u false reports in 60 s of noise\n", D.wr - was); if (D.wr != was) bad++; }
+    if (!bad) printf("AIS: known messages\n");
     return bad;
 }
 

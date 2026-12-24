@@ -666,6 +666,7 @@ reply cannot establish support for CAPS or a baud change.
 | `0A` MSG | both | Existing phone offer and result |
 | `0B` INPUT | both | Experimental link3 input offer and result |
 | `0C` CAPS | both | Proposed protocol version, capabilities and requested baud |
+| `11` BURST | M→X | Built: a piece of an AIS recording (`frames.h`, [AIS](APRS-RADAR.md#ais-ships)) |
 
 **Gating.** STATE, display and APRS always flow. DBG_REQ writes or calls and
 KEY are refused unless "Remote" is on in MENU > APRS. It defaults off, isn't

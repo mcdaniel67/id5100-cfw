@@ -21,6 +21,7 @@
 #include "afsk.h"
 #ifdef INTEGRATED_BUILD
 #include "../../aprs_channel.h"
+#include "../../ais_tap.h"
 #define FAST_PACKET aprs_fast(aprs_channel)
 #define AIS_PACKET aprs_ais(aprs_channel)
 #define RX_BAND aprs_owner
@@ -136,6 +137,82 @@ static uint8_t rd_low(uintptr_t a)
 #endif
     return REG8(a);
 }
+#if defined(INTEGRATED_BUILD)
+/* Recording of AIS bursts (ais_tap.h), laid over the frame slots: MAIN has no other RAM to spare. */
+struct recorder {
+    uint8_t wave[AIS_TAP_N];
+    uint16_t pos, have, left, bias, average, floor16;   /* floor16: the channel's noise x16 */
+    uint8_t phase, low;                                  /* 0 waiting, 1 recording, 2 until the signal is gone */
+};
+typedef char recorder_fits[sizeof(struct recorder) <= sizeof D.slot ? 1 : -1];
+#define REC ((struct recorder *)(void *)D.slot)
+#ifdef APRSRX_MMIO_TEST
+#define TAP ((volatile struct ais_tap *)(aprsrx_test_mmio + AIS_TAP_ADDR))
+#else
+#define TAP ((volatile struct ais_tap *)AIS_TAP_ADDR)
+#endif
+static void slots_wipe(void)
+{
+    uint8_t *p = (uint8_t *)D.slot;
+    unsigned i;
+    for (i = 0; i < sizeof D.slot; ++i) p[i] = 0;
+}
+/* The receiver stopped, lost samples or changed channel. The slots go back to frames, empty. */
+static void tap_reset(void)
+{
+    if (!TAP->addr) return;
+    TAP->ready = 0; TAP->addr = 0;
+    slots_wipe();
+}
+static void tap_sample(uint16_t s)
+{
+    struct recorder *r = REC;
+    int32_t v;
+    if (!TAP->addr || TAP->ready || !r->bias) return;
+    v = (int32_t)s - r->bias + 128;
+    r->wave[r->pos] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    r->pos = (uint16_t)(r->pos + 1u == AIS_TAP_N ? 0u : r->pos + 1u);
+    if (r->have < AIS_TAP_N) r->have++;
+    if (r->phase == 1u && !--r->left) {
+        TAP->start = r->pos; TAP->id++; TAP->ready = 1;
+        r->phase = 2; r->have = 0;
+    }
+}
+/* Once a pass: follow the signal strength. The converter belongs to stock; only its result is read. */
+static void tap_step(void)
+{
+    struct recorder *r = REC;
+    const uint16_t rssi = REG16(0x880A2u - 0x5eu * sampling_band) & 0x3ffu, mean = BLK->lvl_mean;
+    unsigned above;
+    if (!TAP->addr) {
+        slots_wipe();
+        TAP->side = sampling_band; TAP->ready = 0; TAP->signal = 0;
+        r->average = rssi; r->floor16 = (uint16_t)(rssi * 16u);
+        TAP->addr = (uint32_t)(uintptr_t)r->wave;
+        return;
+    }
+    if (!mean) return;                      /* first level measurement still running */
+    if (!r->phase && (!r->bias || (uint16_t)(mean - r->bias + 40u) > 80u)) { r->bias = mean; r->have = 0; }
+    r->average = (uint16_t)((r->average * 3u + rssi + 2u) / 4u);
+    above = r->average > (r->floor16 >> 4) + AIS_TAP_RISE;
+    if (above) {
+        r->low = 0;
+        if (!r->phase) {
+            if (TAP->ready) { TAP->missed++; r->phase = 2; }
+            else if (r->have >= AIS_TAP_PRE) { r->phase = 1; r->left = AIS_TAP_N - AIS_TAP_PRE; TAP->signal = 0; }
+            else r->phase = 2;
+        }
+        if (r->phase == 1u && rssi > TAP->signal) TAP->signal = rssi;
+    } else if (r->phase == 2u && ++r->low > 3u) r->phase = 0;
+    /* The noise moves slowly; a steady carrier becomes the new floor in a few seconds. */
+    if (rssi * 16u > r->floor16) { if (!(BLK->elapsed & 1u)) r->floor16++; }
+    else if (rssi * 16u < r->floor16) { if (!(BLK->elapsed & 1u)) r->floor16--; }
+}
+#else
+static void tap_reset(void) {}
+static void tap_sample(uint16_t s) { (void)s; }
+static void tap_step(void) {}
+#endif
 static uint8_t busy_byte(void) { return rd_low(BUSY_BAND0 + 0x20u * sampling_band); }
 
 /* Transmit in progress on either band (notes/APRS-TX.md): the stock TX path
@@ -167,6 +244,7 @@ static inline __attribute__((always_inline)) void profile_changed(void)
 
 static inline __attribute__((always_inline)) void reset_decoder(void)
 {
+    tap_reset();
     afsk_reset_link(&D);
 }
 
@@ -195,7 +273,9 @@ void aprsrx_rx_step(unsigned budget)
     volatile struct rxblk *b = BLK;
     uint8_t f = hw_check();
     if (f) { b->fault = f; b->state = ST_FAULT; return; }
+    if (!AIS_PACKET) tap_reset();           /* an AIS to 9600 baud change need not restart the sampler */
     drain(budget);
+    if (AIS_PACKET) tap_step();
     b->wr = D.wr; b->frames = D.st.frames;
     b->crc_bad = D.st.crc_bad; b->flags = D.st.flags;
 }
@@ -251,7 +331,7 @@ static void drain(unsigned budget)
         b->overruns++;
         ridx = widx;
         pend = 0;
-        afsk_reset_link(&D);
+        reset_decoder();
         return;
     }
     if (n > b->max_backlog) b->max_backlog = n;
@@ -286,7 +366,8 @@ static void drain(unsigned budget)
         uint16_t s = sampler_sample(ridx);
         uint32_t wr0 = D.wr;
         uint16_t t0 = REG16(TPU0_TCNT), dt;
-        if (sampling_fast) (AIS_PACKET ? ais_sample : g3ruh_sample)(&D, s);
+        if (AIS_PACKET) tap_sample(s);
+        else if (sampling_fast) g3ruh_sample(&D, s);
         else afsk_sample(&D, s);
         dt = (uint16_t)(REG16(TPU0_TCNT) - t0);
         b->cyc_sum += dt;

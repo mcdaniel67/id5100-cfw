@@ -57,6 +57,12 @@ void web_frame(const uint8_t *ax, unsigned len) {
     atomic_fetch_add(&frames_total, 1);
 }
 
+static atomic_uint ais_count[4];
+void web_ais(unsigned bursts, unsigned read, unsigned shown, unsigned dropped) {
+    atomic_store(&ais_count[0], bursts); atomic_store(&ais_count[1], read);
+    atomic_store(&ais_count[2], shown); atomic_store(&ais_count[3], dropped);
+}
+
 /* ---- head mirror (link v0) ---- */
 #define FB_BYTES (320 * 128 / 8) /* head framebuffer: 16 pages x 320 columns */
 static uint8_t head_block[LINK_BLOCK], fb[FB_BYTES];
@@ -251,6 +257,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              "\"runs\":%lu,\"commits\":%lu,\"refreshes\":%lu,\"wire_lost\":%lu}},"
              "\"return_path\":{\"polls\":%u,\"receipts\":%u,\"age_ms\":%lu},"
              "\"baud\":%u,"
+             "\"ais\":{\"bursts\":%u,\"read\":%u,\"shown\":%u,\"dropped\":%u},"
              "\"fb\":{\"count\":%lu,\"age_ms\":%lu},"
              "\"phone_kiss\":{\"queued\":%lu,\"offered\":%lu,\"accepted\":%lu,"
              "\"sent\":%lu,\"failed\":%lu,\"rejected\":%lu,\"expired\":%lu,\"dropped\":%u,"
@@ -271,6 +278,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              atomic_load(&polls), atomic_load(&receipts),
              (unsigned long)(confirmed ? now_ms() - confirmed : 0),
              LINK_BAUD,
+             atomic_load(&ais_count[0]), atomic_load(&ais_count[1]), atomic_load(&ais_count[2]), atomic_load(&ais_count[3]),
              (unsigned long)fb_count, (unsigned long)(fb_valid ? now_ms() - fb_at_ms : 0),
              (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
              (unsigned long)phone_view.accepted, (unsigned long)phone_view.sent,

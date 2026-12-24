@@ -20,9 +20,23 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "local_config.h"
 #include "phone_kiss.h"
 #include "radio_api.h"
+#include "ais_rx.h"
 /* Phone -> radio KISS. MAIN refuses every frame until the TNC is switched on at
  * the radio (MENU > Modchip). */
 static StreamBufferHandle_t phone_rx;
+/* AIS bursts: the first one starts the decoder's task, which runs below this file's loop. */
+static struct ais_rx ais;
+static TaskHandle_t ais_task;
+static void ais_loop(void *arg) {
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ais_rx_decode(&ais);
+    }
+}
+static void ais_piece(const uint8_t *p, unsigned n) {
+    if (!ais_task && xTaskCreate(ais_loop, "ais", 3072, NULL, 1, &ais_task) != pdPASS) { ais_task = NULL; ais.dropped++; return; }
+    if (ais_rx_piece(&ais, p, n)) xTaskNotifyGive(ais_task);
+}
 static atomic_uint phone_dropped;
 #include "soc/gpio_sig_map.h"
 
@@ -264,6 +278,7 @@ void app_main(void) {
     ESP_ERROR_CHECK(ble_gatts_add_svcs(services));
     nimble_port_freertos_init(host);
     web_start();
+    vTaskPrioritySet(NULL, 2); /* above the AIS decoder: MAIN waits for answers */
     static struct parser p;
     static struct link_rx link;
     static uint8_t kiss[MAX_WIRE];
@@ -289,6 +304,12 @@ void app_main(void) {
             uart_flush_input(UART_NUM_1);
             continue;
         }
+        const unsigned ship = ais_rx_take(&ais);
+        if (ship) {
+            web_frame(ais.frame, ship);
+            if ((uint16_t)id != BLE_HS_CONN_HANDLE_NONE) deliver(id, kiss, encode(kiss, ais.frame, ship, 1));
+        }
+        web_ais(ais.bursts, ais.read, ais.shown, ais.dropped);
         for (int i = 0; i < n; i++) {
             unsigned len = feed(&p, bytes[i]);
             if (!len)
@@ -328,6 +349,9 @@ void app_main(void) {
                 break;
             case LINK_EV_RECEIPT:
                 web_receipt(&link);
+                break;
+            case LINK_EV_BURST:
+                ais_piece(ax, ax_len);
                 break;
             case LINK_EV_STATE:
                 web_state(&link);

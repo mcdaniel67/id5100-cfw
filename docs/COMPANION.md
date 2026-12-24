@@ -282,8 +282,10 @@ XIAO keeps the latest report of 48 ships, apart from the last 128 APRS frames, s
 do not push stations out. The MarineTraffic link in a pop-up sends that site the ship's
 number. Not for navigation.
 
-The page is ready before the reception is: the decoder in MAIN does not yet read real
-ship signals ([AIS](../notes/APRS-RADAR.md#ais-ships)). Checked in a browser with made-up ships only.
+The bar also counts the signals heard and how many could be read. The radio records each
+signal and the XIAO decodes it ([AIS](../notes/APRS-RADAR.md#ais-ships)), so both need firmware with
+this feature. The decoder reads recorded real signals; the whole path is not checked on a
+radio yet.
 
 ## APRSdroid
 

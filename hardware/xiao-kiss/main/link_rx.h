@@ -24,7 +24,7 @@ struct link_rx {
 };
 
 enum { LINK_EV_NONE, LINK_EV_AX25, LINK_EV_COMMIT, LINK_EV_STATS, LINK_EV_POLL, LINK_EV_RECEIPT,
-       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST, LINK_EV_STATE, LINK_EV_MEMORIES, LINK_EV_SETTINGS, LINK_EV_RECORD };
+       LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST, LINK_EV_STATE, LINK_EV_MEMORIES, LINK_EV_SETTINGS, LINK_EV_RECORD, LINK_EV_BURST };
 
 static inline unsigned link_covered_all(const struct link_rx *r) {
     for (unsigned i = 0; i < LINK_BLOCK; i++)
@@ -117,6 +117,10 @@ static inline int link_rx_body(struct link_rx *r, const uint8_t *body, unsigned 
         *ax = body + 1;
         *ax_len = len - 1;
         return LINK_EV_RECORD;
+    case LINK_T_BURST:
+        *ax = body + 1;
+        *ax_len = len - 1;
+        return LINK_EV_BURST;
     case LINK_T_STATS:
         if (len != 1 + sizeof(struct link_stats))
             break;
