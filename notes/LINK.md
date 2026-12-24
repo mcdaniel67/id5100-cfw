@@ -435,8 +435,8 @@ a CRC of the memory as it was read, checks each field, and only then calls stock
 load and store routines (`FFF27D37`, `FFF274DF`), so a memory changed at the radio
 meanwhile is not overwritten. It then reads the record back and answers `refused` if it
 differs. A DV memory can be edited but none can be made. Other actions answer `busy`
-while the series runs. This is tested against stock's code in a simulator with a model
-EEPROM, not yet on a radio.
+while the series runs. Storing, editing and clearing were
+checked on a radio, with every other memory unchanged.
 
 Names and options for the `settings` values are served at `/settings.json`:
 groups of `[id, label, options or a number format, highest value]`, the last only
