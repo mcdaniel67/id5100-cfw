@@ -20,7 +20,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .sub{color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .raw{font:12px/1.35 ui-monospace,monospace;word-break:break-all}.raw .age{float:right;margin-left:8px}
 .sym{display:inline-block;width:1.4em;text-align:center}
-.lbl{background:none;border:0;box-shadow:none;color:#fff;font-weight:600;text-shadow:0 0 3px #000,0 0 3px #000;padding:0}
+.leaflet-tooltip.lbl{background:none;border:0;box-shadow:none;color:#fff;font-weight:600;text-shadow:0 0 3px #000,0 0 3px #000;padding:0}
 .leaflet-tooltip.lbl:before{display:none}
 .dark .leaflet-tile{filter:brightness(.62) invert(1) contrast(.9) hue-rotate(200deg) saturate(.35)}
 .head{padding:10px 12px 8px;border-bottom:1px solid var(--line)}
@@ -86,14 +86,18 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .fkeys button{grid-row:1;min-width:0;min-height:48px;padding:2px;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 12px/1.2 system-ui,sans-serif;cursor:pointer}.fkeys button:disabled{opacity:.45;cursor:default}
 #radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media (max-width:560px){.sides{grid-template-columns:1fr}}
+#tune{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}#tune span{flex:1;min-width:0;color:var(--dim)}
+#tune button{flex:none;min-height:44px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}#tune button:disabled{opacity:.45}
+.flag{margin-left:6px;font-weight:400}.old{opacity:.5}.sos .call{color:#ff6b5f}.leaflet-popup a{color:#0b62b0}
+@media (max-width:760px){.tabs a{padding:4px 9px}}
 </style>
 </head>
 <body>
 <header>
   <b>ID-5100</b>
-  <span class="tabs"><a href="#radio" id="tabRadio">Radio</a><a href="#aprs" id="tabAprs">APRS</a><a href="/apps">Apps</a></span>
+  <span class="tabs"><a href="#radio" id="tabRadio">Radio</a><a href="#aprs" id="tabAprs">APRS</a><a href="#ships" id="tabShips">Ships</a><a href="/apps">Apps</a></span>
   <span class="pill"><span class="dot" id="live"></span><span id="liveText">connecting…</span></span>
-  <span class="pill aprsonly">stations <i id="nSta">0</i></span>
+  <span class="pill aprsonly"><span id="nWhat">stations</span> <i id="nSta">0</i></span>
   <span class="pill aprsonly">frames <i id="nFr">0</i></span>
   <span class="pill">BLE <i id="ble">–</i></span>
   <span class="pill">Radio <i id="duplex">–</i></span>
@@ -148,6 +152,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
   <div id="map" class="dark"><p>The map needs internet. The heard list works without it.</p></div>
   <aside>
     <nav><button id="tSta" class="sel">Heard</button><button id="tRaw">Raw</button></nav>
+    <div id="tune" hidden><span id="tuneNote" role="status">connecting…</span><button id="tuneGo" disabled>Listen for ships</button></div>
     <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <span id="chips"><button class="chip" data-h="1">1h</button> <button class="chip" data-h="12">12h</button> <button class="chip" data-h="24">24h</button> <button class="chip" data-h="168">7d</button></span></div>
     <div class="list" id="list"></div>
@@ -160,9 +165,9 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 (()=>{
 const $=i=>document.getElementById(i);
 function show(){
-  const radio=location.hash!=="#aprs";
-  $("radio").hidden=!radio; $("aprs").hidden=radio; document.body.classList.toggle("onradio",radio);
-  $("tabRadio").classList.toggle("sel",radio); $("tabAprs").classList.toggle("sel",!radio);
+  const ships=location.hash==="#ships", radio=!ships&&location.hash!=="#aprs"; /* the APRS and Ships tabs share the map and the list */
+  $("radio").hidden=!radio; $("aprs").hidden=radio; document.body.classList.toggle("onradio",radio); $("tune").hidden=!ships;
+  $("tabRadio").classList.toggle("sel",radio); $("tabAprs").classList.toggle("sel",!radio&&!ships); $("tabShips").classList.toggle("sel",ships);
   if(!radio) window.dispatchEvent(new Event("aprs-shown"));
 }
 addEventListener("hashchange",show); show();
@@ -344,15 +349,42 @@ async function refresh(){
   try{ state=await api(); }catch(e){ state=null; }
   const now=state?.remote?[state.main,state[state.main]?.mode,state.scan].join():"";
   if(now!==sig){ sig=now; keysStale=true; }
-  paint(); if($("mem").open) markMemories();
+  paint(); paintTune(); if($("mem").open) markMemories();
 }
+/* Ships tab: turn the APRS side's dial to a ship channel and back, one step at a time as a hand would.
+ * The order is the radio's (target/aprs_channel.h), and the dial wraps round. */
+const DIAL=[144390000,144350000,440800000,161975000,162025000], SHIPS=[161975000,162025000], HOME=DIAL[0];
+let tuning=false, tuneSays="";
+const aprsSide=()=>state?.remote&&state.aprs?.on?state[state.aprs.side]:null;
+function paintTune(){
+  if($("tune").hidden) return;
+  const s=aprsSide(), on=!!s&&SHIPS.includes(s.hz);
+  $("tuneGo").textContent=on?"Back to APRS":"Listen for ships"; $("tuneGo").disabled=!s||tuning||!DIAL.includes(s.hz);
+  $("tuneNote").textContent=tuning?"Tuning…":tuneSays?tuneSays:!state?"The radio is not answering":!state.remote?WHY.remote_off:
+    !s?"Turn APRS on first (Radio tab)":on?`Listening on ${mhz(s.hz)}. APRS waits meanwhile.`:`The radio is on ${mhz(s.hz)}, not on a ship channel`;
+}
+$("tuneGo").onclick=async()=>{
+  if(tuning||!aprsSide()) return;
+  const goal=SHIPS.includes(aprsSide().hz)?[HOME]:SHIPS; tuning=true; tuneSays=""; paintTune();
+  try{
+    for(let i=0;i<DIAL.length&&!goal.includes(aprsSide()?.hz);i++){
+      const at=DIAL.indexOf(aprsSide()?.hz), n=DIAL.length; if(at<0) throw 0;
+      const up=Math.min(...goal.map(g=>(DIAL.indexOf(g)-at+n)%n)), down=Math.min(...goal.map(g=>(at-DIAL.indexOf(g)+n)%n));
+      const j=await api(`dial ${state.aprs.side} ${up<down?1:-1}`); if(!j.ok) throw j.error;
+      for(let k=0;k<25&&(aprsSide()?.hz===DIAL[at]);k++){ await new Promise(q=>setTimeout(q,120)); await refresh(); }
+      if(aprsSide()?.hz===DIAL[at]) throw 0; /* it did not move */
+    }
+    if(!goal.includes(aprsSide()?.hz)) throw 0;
+  }catch(e){ tuneSays=typeof e==="string"&&WHY[e]||"The radio did not change channel, try again"; setTimeout(()=>{ tuneSays=""; paintTune(); },5000); }
+  tuning=false; paintTune();
+};
 async function poll(){
   if(visible()){
     /* The radio's screen may trail a press, and nothing says when it is back Home: look again on a later poll. */
     if(settle&&!--settle) keysStale=true;
     if(keysWhy==="not_home"&&++ticks%5===0) keysStale=true;
     await refresh(); await loadKeys();
-  }
+  }else if(!document.hidden&&!$("tune").hidden){ await refresh(); return setTimeout(poll,1500); }
   setTimeout(poll,state?.remote?400:1500);
 }
 document.addEventListener("visibilitychange",()=>{ keysStale=true; });
@@ -860,9 +892,35 @@ const SYM={">":"🚗","k":"🛻","u":"🚚","v":"🚐","j":"🚙","<":"🏍️",
 const icon = p => p&&SYM[p.sym]||"📍";
 
 /* ---------- state ---------- */
+/* ---------- ships: AIS reports, which the radio passes on as APRS items from AIS via NOGATE (target/ais.h) ---------- */
+const isShip=f=>f.src==="AIS"&&/^NOGATE/.test(f.path);
+const MID={US:"303 338 366 367 368 369",CA:"316",MX:"345",PA:"351 352 353 354 355 356 357 370 371 372 373 374",LR:"636 637",MH:"538",HK:"477",CN:"412 413 414",TW:"416",JP:"431 432",
+  KR:"440 441",SG:"563 564 565 566",PH:"548",AU:"503",BS:"308 309 311",BM:"310",KY:"319",VG:"378",MT:"215 229 248 249 256",CY:"209 210 212",GB:"232 233 234 235",NO:"257 258 259",DK:"219 220",
+  DE:"211 218",NL:"244 245 246",GR:"237 239 240 241",IT:"247",FR:"226 227 228",PT:"255 263",SE:"265 266",FI:"230",RU:"273"};
+const LAND={}; for(const [c,l] of Object.entries(MID)) for(const m of l.split(" ")) LAND[m]=c;
+const SOS=/^97[024]/; /* search and rescue transponder, man overboard, emergency beacon */
+function flag(id){ /* the country is in the number; where depends on what it belongs to */
+  const c=LAND[id.slice(...(/^00/.test(id)?[2,5]:/^111/.test(id)?[3,6]:/^9[89]/.test(id)?[2,5]:[0,3]))];
+  return c?String.fromCodePoint(...[...c].map(x=>x.charCodeAt(0)+127397)):"";
+}
+function shipParts(c){ /* "051/012NAME Boat at anchor" */
+  const m=/^(?:(\d{3})\/(\d{3}))?(?:(.*) )?(Ship|Boat|AIS base|SAR aircraft|Nav aid)( [^]*)?$/.exec(c); if(!m) return {what:c};
+  return {crs:+m[1]||null, kn:m[2]===undefined?null:+m[2], title:(m[3]||"").trim(), what:m[4], doing:(m[5]||"").trim()};
+}
+const shipLine=s=>[s.what,s.doing,s.kn?`${s.kn} kn`:s.kn===0&&!s.doing?"stopped":"",s.kn&&s.crs?`${s.crs}°`:""].filter(Boolean).join(" · ");
+const OLD=6e5; /* ten minutes without a report: shown faint, it has probably moved */
+function shipIcon(n,s){
+  const moving=s.kn>0&&s.crs, sos=SOS.test(n)||/DISTRESS/.test(s.doing), c=sos?"#ff6b5f":s.what==="Boat"?"#5fd38d":s.what==="Ship"?"#5fb3ff":"#f0b35a";
+  const d=moving?"M12 2 18 21 12 17 6 21Z":s.what==="Ship"||s.what==="Boat"?"M12 7a5 5 0 1 0 .01 0Z":"M12 5 19 12 12 19 5 12Z";
+  return `<svg class="${Date.now()-s.last>OLD?"old":""}" width="24" height="24" viewBox="0 0 24 24" style="transform:rotate(${moving?s.crs:0}deg)"><path d="${d}" fill="${c}" stroke="#000" stroke-width="1.2"/></svg>`;
+}
 const LS="id5100.v1";
 let st=JSON.parse(localStorage.getItem(LS)||"null")||{stations:{},log:[],lastSeq:0,boot:0};
-const save=()=>{st.log=st.log.slice(-400);localStorage.setItem(LS,JSON.stringify(st));};
+st.ships=st.ships||{}; st.shipLog=st.shipLog||[];
+const onShips=()=>location.hash==="#ships", shown=()=>onShips()?st.ships:st.stations;
+const save=()=>{st.log=st.log.slice(-400);st.shipLog=st.shipLog.slice(-100);
+  for(const n of Object.keys(st.ships).sort((a,b)=>st.ships[b].last-st.ships[a].last).filter((n,i)=>i>=300||Date.now()-st.ships[n].last>6048e5)){ delete st.ships[n]; drop(n); }
+  localStorage.setItem(LS,JSON.stringify(st));};
 /* The map library comes from the internet, which the phone may not have. It is fetched when the
  * APRS tab is first shown, without holding anything else up, and tried again while the tab is open. */
 let map=null, mapLoading=false;
@@ -878,12 +936,13 @@ async function loadMap(){
     document.getElementById("map").textContent="";
     map=L.map("map",{worldCopyJump:true}).setView([0,0],2);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(map);
-    for(const [n,s] of Object.entries(st.stations)) draw(n,s);
+    for(const l of [st.stations,st.ships]) for(const [n,s] of Object.entries(l)) draw(n,s);
     render();
   }catch(e){ setTimeout(loadMap,15000); }
   mapLoading=false;
 }
-const markers={}, trails={}; let fitted=false, view="sta";
+const markers={}, trails={}, fitted={}; let view="sta";
+function drop(n){ markers[n]?.remove(); trails[n]?.remove(); delete markers[n]; delete trails[n]; }
 
 function ago(ms){const s=Math.max(0,(Date.now()-ms)/1000|0);
   return s<60?s+"s":s<3600?(s/60|0)+"m":s<86400?(s/3600|0)+"h"+((s%3600)/60|0)+"m":(s/86400|0)+"d";}
@@ -892,8 +951,10 @@ function esc(s){return s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;
 function ingest(hex, when){
   const f=ax25(hex2b(hex)); if(!f) return;
   const line=tnc2(f), a=aprs(f);
-  st.log.push({t:when,line});
-  const s=st.stations[a.name]||(st.stations[a.name]={first:when,n:0,track:[]});
+  const ship=isShip(f)&&a.pos, all=ship?st.ships:st.stations;
+  (ship?st.shipLog:st.log).push({t:when,line});
+  const s=all[a.name]||(all[a.name]={first:when,n:0,track:[]});
+  if(ship){ const p=shipParts(a.comment); Object.assign(s,p,{ship:1,title:p.title||s.title||""}); }
   s.n++; s.last=when; s.line=line; s.comment=a.comment||s.comment; s.kind=a.kind; s.via=a.via;
   if(a.pos){ s.lat=a.pos.lat; s.lon=a.pos.lon; s.sym=a.pos.sym; s.table=a.pos.table;
     if(a.pos.spd!==undefined){s.spd=a.pos.spd;s.crs=a.pos.crs;}
@@ -905,21 +966,21 @@ function ingest(hex, when){
 }
 function draw(name,s){
   if(!map||s.lat===undefined) return;
-  const html=`<span style="font-size:20px">${icon(s)}</span>`;
+  const html=s.ship?shipIcon(name,s):`<span style="font-size:20px">${icon(s)}</span>`;
   const ic=L.divIcon({html,className:"",iconSize:[24,24],iconAnchor:[12,12]});
-  const pop=`<b>${esc(name)}</b><br>${esc(s.comment||"")}<br><small>${s.n} heard · last ${ago(s.last)} ago${s.spd!==undefined?` · ${s.spd} km/h ${s.crs}°`:""}</small>`;
-  if(!markers[name]){ markers[name]=L.marker([s.lat,s.lon],{icon:ic}).addTo(map).bindTooltip(name,{permanent:true,direction:"right",offset:[10,0],className:"lbl"}).bindPopup(pop); }
-  else markers[name].setLatLng([s.lat,s.lon]).setIcon(ic).setPopupContent(pop);
+  const pop=s.ship?`<b>${esc(s.title||name)}</b> ${flag(name)}<br>${s.title?esc(name)+"<br>":""}${esc(shipLine(s))}<br><small>${s.n} heard · last ${ago(s.last)} ago</small>${/^[2-7]/.test(name)?`<br><a href="https://www.marinetraffic.com/en/ais/details/ships/mmsi:${esc(name)}" target="_blank" rel="noopener noreferrer">Look it up on MarineTraffic</a>`:""}`:`<b>${esc(name)}</b><br>${esc(s.comment||"")}<br><small>${s.n} heard · last ${ago(s.last)} ago${s.spd!==undefined?` · ${s.spd} km/h ${s.crs}°`:""}</small>`;
+  if(!markers[name]){ markers[name]=L.marker([s.lat,s.lon],{icon:ic}).addTo(map).bindTooltip(esc(s.title||name),{permanent:true,direction:"right",offset:[10,0],className:"lbl"}).bindPopup(pop); }
+  else markers[name].setLatLng([s.lat,s.lon]).setIcon(ic).setPopupContent(pop).setTooltipContent(esc(s.title||name));
   if(s.track.length>1){ if(!trails[name]) trails[name]=L.polyline(s.track,{color:"#5fb3ff",weight:2,opacity:.7}).addTo(map); else trails[name].setLatLngs(s.track); }
 }
 /* ---------- filter: time window chips + callsign search, applied to list, raw log and map ---------- */
 const FL="id5100.filter";
 let flt=Object.assign({h:0,q:""},JSON.parse(localStorage.getItem(FL)||"{}"));
-const since=()=>flt.h?Date.now()-flt.h*3600e3:0;
+const since=()=>flt.h||onShips()?Date.now()-(flt.h||1)*3600e3:0; /* ships move on: the last hour unless a chip says more */
 const qOk=s=>!flt.q||s.toUpperCase().includes(flt.q);
-const staOk=(n,s,t0)=>s.last>=t0&&(qOk(n)||qOk(s.via||""));
+const staOk=(n,s,t0)=>s.last>=t0&&(qOk(n)||(s.ship?qOk((s.title||"")+" "+shipLine(s)):qOk(s.via||"")));
 function applyMap(t0){
-  for(const [n,m] of Object.entries(markers)){const on=staOk(n,st.stations[n],t0);
+  for(const [n,m] of Object.entries(markers)){const s=shown()[n], on=!!s&&staOk(n,s,t0);
     if(on!==map.hasLayer(m)) on?m.addTo(map):m.remove();
     const tr=trails[n]; if(tr&&on!==map.hasLayer(tr)) on?tr.addTo(map):tr.remove();}
 }
@@ -935,29 +996,30 @@ qIn.addEventListener("input",()=>{flt.q=qIn.value.trim().toUpperCase(); setFilte
 
 function render(){
   const t0=since();
-  const all=Object.keys(st.stations), names=all.filter(n=>staOk(n,st.stations[n],t0)).sort((a,b)=>st.stations[b].last-st.stations[a].last);
+  const ships=onShips(), of=shown(), all=Object.keys(of), names=all.filter(n=>staOk(n,of[n],t0)).sort((a,b)=>of[b].last-of[a].last);
+  document.getElementById("nWhat").textContent=ships?"ships":"stations"; qIn.placeholder=ships?"name, number":"callsign";
   document.getElementById("nSta").textContent=names.length===all.length?all.length:`${names.length}/${all.length}`;
-  applyMap(t0);
+  if(map){ if(ships) for(const n of names) draw(n,of[n]); applyMap(t0); } /* redrawn as they age */
   const filtered=flt.h||flt.q;
   const L2=document.getElementById("list");
   if(view==="sta"){
-    L2.innerHTML=names.map(n=>{const s=st.stations[n];
-      return `<div class="row" data-n="${esc(n)}"><div class="top"><span><span class="sym">${s.lat!==undefined?icon(s):"·"}</span><span class="call">${esc(n)}</span></span><span class="age">${ago(s.last)} · ${s.n}×</span></div><div class="sub">${esc(s.comment||s.line||"")}</div></div>`;}).join("")||`<div class="row sub">${filtered?"No stations match the filter.":"Nothing heard yet. Frames show up here as the radio decodes them."}</div>`;
+    L2.innerHTML=names.map(n=>{const s=of[n];
+      if(ships) return `<div class="row${Date.now()-s.last>OLD?" old":""}${SOS.test(n)||/DISTRESS/.test(s.doing)?" sos":""}" data-n="${esc(n)}"><div class="top"><span><span class="call">${esc(s.title||n)}</span><span class="flag">${flag(n)}</span></span><span class="age">${ago(s.last)} · ${s.n}×</span></div><div class="sub">${esc((s.title?n+" · ":"")+shipLine(s))}</div></div>`;
+      return `<div class="row" data-n="${esc(n)}"><div class="top"><span><span class="sym">${s.lat!==undefined?icon(s):"·"}</span><span class="call">${esc(n)}</span></span><span class="age">${ago(s.last)} · ${s.n}×</span></div><div class="sub">${esc(s.comment||s.line||"")}</div></div>`;}).join("")||`<div class="row sub">${ships?filtered?"No ships match the filter.":"No ships in the last hour. A moving ship reports every few seconds, one at anchor every three minutes.":filtered?"No stations match the filter.":"Nothing heard yet. Frames show up here as the radio decodes them."}</div>`;
   } else {
-    L2.innerHTML=st.log.filter(l=>l.t>=t0&&qOk(l.line.slice(0,l.line.indexOf(":")))).slice(-200).reverse().map(l=>`<div class="row raw"><span class="age">${ago(l.t)}</span>${esc(l.line)}</div>`).join("")||`<div class="row sub">${filtered?"No frames match the filter.":"No frames yet."}</div>`;
+    L2.innerHTML=(ships?st.shipLog:st.log).filter(l=>l.t>=t0&&qOk(ships?l.line:l.line.slice(0,l.line.indexOf(":")))).slice(-200).reverse().map(l=>`<div class="row raw"><span class="age">${ago(l.t)}</span>${esc(l.line)}</div>`).join("")||`<div class="row sub">${filtered?"No frames match the filter.":"No frames yet."}</div>`;
   }
-  document.getElementById("foot").textContent=`stored in this browser · ${st.log.length} log lines`;
-  if(map&&!fitted){const pts=names.map(n=>st.stations[n]).filter(s=>s.lat!==undefined).map(s=>[s.lat,s.lon]);
-    if(pts.length){map.fitBounds(pts,{padding:[30,30],maxZoom:12});fitted=true;}}
+  document.getElementById("foot").textContent=ships?"not for navigation · kept in this browser":`stored in this browser · ${st.log.length} log lines`;
+  if(map&&!fitted[ships]){const pts=names.map(n=>of[n]).filter(s=>s.lat!==undefined).map(s=>[s.lat,s.lon]);
+    if(pts.length){map.fitBounds(pts,{padding:[30,30],maxZoom:12});fitted[ships]=true;}}
 }
 document.getElementById("list").addEventListener("click",e=>{const r=e.target.closest("[data-n]"); if(!r) return;
-  const s=st.stations[r.dataset.n]; if(map&&s&&s.lat!==undefined){map.setView([s.lat,s.lon],13); markers[r.dataset.n].openPopup();}});
+  const s=shown()[r.dataset.n]; if(map&&s&&s.lat!==undefined){map.setView([s.lat,s.lon],13); markers[r.dataset.n].openPopup();}});
 for(const [id,v] of [["tSta","sta"],["tRaw","raw"]]) document.getElementById(id).onclick=()=>{view=v;
   document.getElementById("tSta").classList.toggle("sel",v==="sta");document.getElementById("tRaw").classList.toggle("sel",v==="raw");render();};
-document.getElementById("clear").onclick=()=>{if(!confirm("Forget stored history in this browser?"))return;
-  for(const m of Object.values(markers)) m.remove(); for(const t of Object.values(trails)) t.remove();
-  for(const k in markers) delete markers[k]; for(const k in trails) delete trails[k];
-  st={stations:{},log:[],lastSeq:st.lastSeq,boot:st.boot}; save(); render();};
+document.getElementById("clear").onclick=()=>{if(!confirm(onShips()?"Forget the ships stored in this browser?":"Forget the APRS history stored in this browser?"))return;
+  for(const n in shown()) drop(n);
+  if(onShips()){ st.ships={}; st.shipLog=[]; }else{ st.stations={}; st.log=[]; } save(); render();};
 
 /* ---------- polling ---------- */
 function setLive(ok,txt){document.getElementById("live").classList.toggle("on",ok);document.getElementById("liveText").textContent=txt;}
@@ -988,7 +1050,7 @@ async function status(){
   }catch(e){}
   setTimeout(status,10000);
 }
-addEventListener("aprs-shown",loadMap); loadMap();
+addEventListener("aprs-shown",()=>{ loadMap(); render(); }); loadMap();
 setFilter(); poll(); status(); setInterval(render,15000);
 </script>
 </body>

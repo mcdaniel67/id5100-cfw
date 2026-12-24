@@ -270,6 +270,21 @@ A tapped control shows as pending until the radio reports the result. The
 page shows a new value only when the radio's status has it. It has no PTT or
 other transmit control.
 
+## Ships tab
+
+Ship reports (AIS) on the same kind of map and list as the APRS tab: arrows point where a
+ship is heading, dots are stopped. A row shows the number or name, the flag, speed,
+heading and what the ship says it is doing. **Listen for ships** turns the APRS side to a
+ship channel and **Back to APRS** returns it to 144.390; APRS is not received
+meanwhile. It needs APRS on and remote control on. Reports older than ten minutes
+are faint, and those older than an hour are hidden unless a time button is chosen. The
+XIAO keeps the latest report of 48 ships, apart from the last 128 APRS frames, so ships
+do not push stations out. The MarineTraffic link in a pop-up sends that site the ship's
+number. Not for navigation.
+
+The page is ready before the reception is: the decoder in MAIN does not yet read real
+ship signals ([AIS](../notes/APRS-RADAR.md#ais-ships)). Checked in a browser with made-up ships only.
+
 ## APRSdroid
 
 Use a BLE-capable build: Bluetooth LE, KISS, empty init string. Service

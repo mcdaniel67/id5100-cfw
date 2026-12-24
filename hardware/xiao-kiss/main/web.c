@@ -29,6 +29,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "frames.h"
+#include "heard.h"
 #include "link_rx.h"
 #include "phone_kiss.h"
 #include "remote_in.h"
@@ -39,15 +40,7 @@
 #include "web.h"
 #include "apps.h"
 
-#define RING 128 /* frames kept for the web UI; browsers keep their own history */
-
-struct slot {
-    uint32_t seq, at_ms;
-    uint16_t len;
-    uint8_t ax[MAX_AX];
-};
-static struct slot ring[RING];
-static uint32_t next_seq = 1;
+static struct heard heard; /* for the web page; browsers keep their own history */
 static SemaphoreHandle_t lock;
 static atomic_uint frames_total, ota_ok, ota_fail;
 static atomic_int connected;
@@ -59,11 +52,7 @@ void web_frame(const uint8_t *ax, unsigned len) {
     if (!lock || len > MAX_AX)
         return;
     xSemaphoreTake(lock, portMAX_DELAY);
-    struct slot *s = &ring[next_seq % RING];
-    s->seq = next_seq++;
-    s->at_ms = now_ms();
-    s->len = len;
-    memcpy(s->ax, ax, len);
+    heard_add(&heard, ax, len, now_ms());
     xSemaphoreGive(lock);
     atomic_fetch_add(&frames_total, 1);
 }
@@ -213,28 +202,28 @@ static esp_err_t get_frames(httpd_req_t *r) {
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     static char buf[2 * MAX_AX + 64]; /* httpd runs one request at a time */
     xSemaphoreTake(lock, portMAX_DELAY);
-    uint32_t last = next_seq - 1, first = last >= RING ? last - RING + 1 : 1;
-    if (since + 1 > first)
-        first = since + 1;
+    uint32_t last = heard.seq;
     snprintf(buf, sizeof buf, "{\"now\":%lu,\"seq\":%lu,\"frames\":[", (unsigned long)now_ms(),
              (unsigned long)last);
     xSemaphoreGive(lock);
     httpd_resp_send_chunk(r, buf, HTTPD_RESP_USE_STRLEN);
-    for (uint32_t seq = first; seq <= last; seq++) {
+    for (int first = 1;; first = 0) {
+        const uint8_t *ax;
+        unsigned len;
+        uint32_t at;
         xSemaphoreTake(lock, portMAX_DELAY);
-        const struct slot *s = &ring[seq % RING];
-        int ok = s->seq == seq;
+        since = heard_next(&heard, since, &ax, &len, &at);
         int n = 0;
-        if (ok) {
-            n = snprintf(buf, sizeof buf, "%s{\"s\":%lu,\"t\":%lu,\"h\":\"", seq == first ? "" : ",",
-                         (unsigned long)s->seq, (unsigned long)s->at_ms);
-            for (unsigned i = 0; i < s->len; i++)
-                n += snprintf(buf + n, sizeof buf - n, "%02x", s->ax[i]);
+        if (since && since <= last) {
+            n = snprintf(buf, sizeof buf, "%s{\"s\":%lu,\"t\":%lu,\"h\":\"", first ? "" : ",",
+                         (unsigned long)since, (unsigned long)at);
+            for (unsigned i = 0; i < len; i++)
+                n += snprintf(buf + n, sizeof buf - n, "%02x", ax[i]);
             n += snprintf(buf + n, sizeof buf - n, "\"}");
         }
         xSemaphoreGive(lock);
-        if (ok)
-            httpd_resp_send_chunk(r, buf, n);
+        if (!n) break; /* the rest came in meanwhile: next time */
+        httpd_resp_send_chunk(r, buf, n);
     }
     httpd_resp_send_chunk(r, "]}", 2);
     return httpd_resp_send_chunk(r, NULL, 0);
@@ -388,17 +377,14 @@ void web_app_snapshot(struct app_feed *feed) {
     feed->stats_seen = link_view.stats_seen;
     feed->stats_age = feed->now - stats_at_ms;
     feed->lost = link_be32(link_view.stats.ax_lost);
-    for (unsigned i = 0; i < RING; ++i) {
-        uint32_t seq = next_seq - 1 - i;
-        const struct slot *p = &ring[seq % RING];
-        if (!seq || p->seq != seq)
-            break;
+    for (unsigned i = 0; i < HEARD_FRAMES && i < heard.frames; ++i) {
+        const struct heard_slot *p = &heard.ring[(heard.frames - 1 - i) % HEARD_FRAMES];
         unsigned age = (feed->now - p->at_ms) / 60000;
         if (age < APP_BINS)
             feed->bins[age]++;
         if (i < APP_ROWS) {
             struct app_packet *row = &feed->rows[feed->count++];
-            row->seq = seq;
+            row->seq = p->seq;
             row->at = p->at_ms;
             row->len = p->len;
             memcpy(row->data, p->ax, p->len < sizeof row->data ? p->len : sizeof row->data);
