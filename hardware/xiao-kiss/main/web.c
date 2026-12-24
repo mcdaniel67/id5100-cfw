@@ -208,9 +208,9 @@ static esp_err_t get_frames(httpd_req_t *r) {
     xSemaphoreGive(lock);
     httpd_resp_send_chunk(r, buf, HTTPD_RESP_USE_STRLEN);
     for (int first = 1;; first = 0) {
-        const uint8_t *ax;
-        unsigned len;
-        uint32_t at;
+        const uint8_t *ax = NULL;
+        unsigned len = 0;
+        uint32_t at = 0;
         xSemaphoreTake(lock, portMAX_DELAY);
         since = heard_next(&heard, since, &ax, &len, &at);
         int n = 0;
