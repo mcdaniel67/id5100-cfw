@@ -86,9 +86,11 @@ channels gave no good report although ships were being received: signal strength
 bursts of 20–32 ms, about one every two seconds. In two complete bursts recorded from the
 sample ring, the known training and flag fit the three-node RC model with 96–98 % of
 the variance explained, but at only ±24–27 counts. The nodes take 35 dB off at 4.8 kHz, so
-the 13-tap inverse filter lifts ADC rounding noise over the data. Offline, a sequence
-decoder (one-symbol pulse from the same RC model, 128 survivors) read one of the two
-with a good FCS and a plausible position; the other has not decoded. Any replacement
+the 13-tap inverse filter lifts ADC rounding noise over the data. `hardware/xiao-kiss/main/ais_burst.h`
+is the replacement: a sequence decoder in integers, meant for the XIAO, that keeps the 128
+likeliest bit sequences and compares the wave each would make with the samples. On six
+complete recorded bursts it read five with a good FCS, with positions that fit the area;
+one has not decoded. It is not connected yet: MAIN has to record bursts and send them over. Any replacement
 should be tested at ±25 counts with 10-bit rounding, and on recorded bursts. The G3RUH
 channels use the same filter and are probably affected too; that is not checked.
 
