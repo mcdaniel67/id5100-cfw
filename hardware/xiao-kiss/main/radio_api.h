@@ -39,7 +39,7 @@
 #include "../../../target/radio_set.h"
 
 #define RADIO_API_V 1
-#define RADIO_REQ_MAX 24u
+#define RADIO_REQ_MAX 88u     /* "write" with a full name */
 #define RADIO_REPLY_MAX 1200u
 #define RADIO_FRESH_MS 3000u /* STATE comes ~5 times a second while remote control is on */
 #define RADIO_LIST_STALL_MS 1500u /* a list that stopped arriving is asked for again */
@@ -91,7 +91,17 @@ struct radio_view {
     uint16_t setting[RADIO_SETTINGS], setting_next; /* next: the first id not here yet */
     uint8_t setting_asked;
     uint32_t setting_ms;       /* last request or arrival */
+    uint8_t rec[RADIO_RECORD_LEN], rec_state;   /* one memory whole: 0 none, 1 asked for, 2 here */
+    uint16_t rec_n, rec_id;
+    uint32_t rec_ms;
+    struct {                   /* storing or clearing a memory: a run of SET requests, the last one does it */
+        uint32_t value[RADIO_EDIT_CLEAR + 1], at_ms;
+        uint8_t on, step, last, tries, state;   /* state: RADIO_JOB_* once one has run */
+        uint16_t n, id;
+    } job;
 };
+enum { RADIO_JOB_NONE, RADIO_JOB_WORKING, RADIO_JOB_APPLIED, RADIO_JOB_REFUSED, RADIO_JOB_BUSY, RADIO_JOB_NO_ANSWER, RADIO_JOB_REMOTE_OFF };
+#define RADIO_RECORD_FRESH_MS 600000u /* how long a read memory may be edited; the radio checks it again */
 
 static inline void radio_state(struct radio_view *v, const uint8_t *body, uint32_t now) {
     unsigned n = body[1] == LINK_STATE_V4 ? LINK_STATE4_LEN : body[1] == LINK_STATE_V3 ? LINK_STATE3_LEN : LINK_STATE_LEN;
@@ -237,7 +247,59 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
             n += (unsigned)snprintf(out + n, size - n, "}");
         }
     }
+    if (v->job.state) {
+        static const char *const states[] = {"", "working", "applied", "refused", "busy", "no_answer", "remote_off"};
+        n += (unsigned)snprintf(out + n, size - n, ",\"edit\":{\"channel\":%u,\"state\":\"%s\"}", v->job.n, states[v->job.state]);
+    }
     return n + (unsigned)snprintf(out + n, size - n, "}");
+}
+static inline void radio_record(struct radio_view *v, const uint8_t *b, unsigned len, uint32_t now) {
+    if (len != RADIO_RECORD_LEN || v->rec_state != 1 || (b[0] << 8 | b[1]) != v->rec_n) return;
+    memcpy(v->rec, b, len);
+    v->rec_state = 2;
+    v->rec_ms = now;
+}
+/* Runs whenever MAIN polls. One request at a time; busy is tried again, anything else ends it. */
+static inline void radio_job_step(struct radio_view *v, struct rin *r, uint32_t now) {
+    if (!v->job.on) return;
+    rin_expire(r, now);
+    if (r->state != RIN_EMPTY) return;
+    if (v->job.id) {
+        if (r->last_id != v->job.id) { v->job.on = 0; v->job.state = RADIO_JOB_NO_ANSWER; return; }
+        if (r->last_result == LINK_IN_BUSY) {
+            if (now - v->job.at_ms < 150u) return;
+            if (++v->job.tries > 20) { v->job.on = 0; v->job.state = RADIO_JOB_BUSY; return; }
+        } else if (r->last_result != LINK_IN_APPLIED) {
+            v->job.on = 0;
+            v->job.state = r->last_result == LINK_IN_UNAUTHORIZED ? RADIO_JOB_REMOTE_OFF : RADIO_JOB_REFUSED;
+            return;
+        } else if (v->job.step == v->job.last) {
+            v->job.on = 0;
+            v->job.state = RADIO_JOB_APPLIED;
+            v->rec_state = 0;
+            if (v->book) v->book->count = v->book->next = v->book->asked = v->book->truncated = 0; /* the list is out of date */
+            return;
+        } else {
+            v->job.step = v->job.last == RADIO_EDIT_CLEAR ? RADIO_EDIT_CLEAR : (uint8_t)(v->job.step + 1);
+            v->job.tries = 0;
+        }
+    }
+    v->job.at_ms = now;
+    v->job.id = rin_set(r, RADIO_SET_EDIT, v->job.step, v->job.value[v->job.step], now);
+}
+static inline void radio_put32(uint8_t *p, uint32_t x) { p[0] = (uint8_t)(x >> 24); p[1] = (uint8_t)(x >> 16); p[2] = (uint8_t)(x >> 8); p[3] = (uint8_t)x; }
+static inline void radio_job_start(struct radio_view *v, unsigned last) {
+    uint8_t all[4 + 4 * RADIO_EDIT_STEPS];
+    radio_put32(all, v->rec_n);
+    for (unsigned i = 1; i <= RADIO_EDIT_STEPS; i++) radio_put32(all + 4 * i, v->job.value[i]);
+    v->job.value[RADIO_EDIT_BEGIN] = (uint32_t)v->rec_n << 16 | radio_crc(v->rec, RADIO_RECORD_LEN);
+    v->job.value[last] = radio_crc(all, last == RADIO_EDIT_CLEAR ? 4 : sizeof all);
+    v->job.n = v->rec_n;
+    v->job.id = 0;
+    v->job.step = v->job.tries = 0;
+    v->job.last = (uint8_t)last;
+    v->job.on = 1;
+    v->job.state = RADIO_JOB_WORKING;
 }
 static inline unsigned radio_error(char *out, unsigned size, const char *why) {
     return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":0,\"error\":\"%s\"}", RADIO_API_V, why);
@@ -246,7 +308,7 @@ static inline unsigned radio_error(char *out, unsigned size, const char *why) {
 static inline int radio_is_request(const uint8_t *b, unsigned len) {
     static const char *const words[] = {"status", "dial ", "main ", "tune ", "memory ", "mode ", "memories ",
         "keys", "press ", "back", "power ", "duplex ", "tone ", "skip ", "scan ", "monitor ",
-        "volume ", "squelch ", "oper ", "tonevalue ", "settings ", "step ", "set "};
+        "volume ", "squelch ", "oper ", "tonevalue ", "settings ", "step ", "set ", "channel ", "write ", "clear "};
     for (unsigned i = 0; i < sizeof words / sizeof *words; i++)
         if (len >= strlen(words[i]) && !memcmp(b, words[i], strlen(words[i]))) return 1;
     return 0;
@@ -392,6 +454,113 @@ static inline unsigned radio_back(struct radio_view *v, struct rin *r, char *out
     uint16_t id = popup ? rin_key_on(r, 1, RADIO_POPUP_BACK, now) : rin_key_on(r, v->s[LINK_STATE_SCREEN], RADIO_KEY_MENU, now);
     return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":%u}", RADIO_API_V, id);
 }
+static const char *const radio_modes[] = {"fm", "fm-n", 0, "am", "am-n", "dv"};
+/* "channel <n>": one memory whole. The first answer says pending; ask again for the rest. */
+static inline unsigned radio_channel(struct radio_view *v, struct rin *r, const char *arg, char *out, unsigned size, uint32_t now) {
+    char *end, name[33], place[8] = "";
+    if (*arg < '0' || *arg > '9') return radio_error(out, size, "bad_request");
+    unsigned long want = strtoul(arg, &end, 10);
+    if (*end || want > 999) return radio_error(out, size, "bad_request");
+    if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
+    if (v->rec_n != want || !v->rec_state || now - v->rec_ms > (v->rec_state == 1 ? 1500u : 2000u)) {
+        rin_expire(r, now);
+        if (r->state != RIN_EMPTY) return radio_error(out, size, "busy");
+        v->rec_id = rin_set(r, RADIO_SET_RECORD, 0, want, now);
+        v->rec_n = (uint16_t)want;
+        v->rec_state = 1;
+        v->rec_ms = now;
+    }
+    if (v->rec_state == 1) {
+        if (r->last_id == v->rec_id && r->last_result == LINK_IN_REFUSED) { v->rec_state = 0; return radio_error(out, size, "old_firmware"); }
+        if (r->last_id == v->rec_id && r->last_result == LINK_IN_BUSY) { v->rec_state = 0; return radio_error(out, size, "busy"); }
+        return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"channel\":%lu,\"pending\":1}", RADIO_API_V, want);
+    }
+    const uint8_t *b = v->rec, *p = b + RADIO_RECORD_RAW;
+    if (b[2] < 26 && b[3] < 100) snprintf(place, sizeof place, "%c%02u", 'A' + b[2], b[3]);
+    unsigned n = (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"channel\":%lu,\"etag\":\"%04x\",\"empty\":%d,\"memory\":\"%s\"",
+        RADIO_API_V, want, radio_crc(b, RADIO_RECORD_LEN), b[4] & RADIO_RECORD_EMPTY, place);
+    if (!(b[4] & RADIO_RECORD_EMPTY)) {
+        static const char *const duplexes[] = {"off", "minus", "plus", "other"};
+        static const uint16_t unit[] = {5000, 6250};
+        unsigned kind = p[0] >> 5, okind = p[0] >> 2 & 7, tone = p[10] >> 4, t1 = p[5] >> 2, t2 = (p[5] & 3u) << 4 | p[6] >> 4, mode = p[6] & 15, c = tone == RADIO_REC_TSQL ? t2 : t1;
+        uint32_t hz = (uint32_t)(p[0] & 3) << 16 | (uint32_t)p[1] << 8 | p[2], offset = (uint32_t)p[3] << 8 | p[4];
+        hz = kind < 2 ? hz * unit[kind] : hz * 25000u / 3u;
+        offset = okind < 2 ? offset * unit[okind] : offset * 25000u / 3u;
+        radio_text(name, p + 11, 16);
+        n += (unsigned)snprintf(out + n, size - n, ",\"hz\":%lu,\"name\":\"%s\",\"mode\":\"%s\",\"duplex\":\"%s\",\"offset_hz\":%lu,\"skip\":\"%s\",\"tone\":\"%s\"",
+            (unsigned long)hz, name, mode < 6 && radio_modes[mode] ? radio_modes[mode] : "other", duplexes[p[10] >> 2 & 3], (unsigned long)offset,
+            b[4] & RADIO_RECORD_PSKIP ? "pskip" : b[4] & RADIO_RECORD_SKIP ? "skip" : "off",
+            !tone ? "off" : tone == RADIO_REC_TONE ? "tone" : tone == RADIO_REC_TSQL ? "tsql" : tone == RADIO_REC_DTCS ? "dtcs" : "other");
+        if ((tone == RADIO_REC_TONE || tone == RADIO_REC_TSQL) && c < 50) n += (unsigned)snprintf(out + n, size - n, ",\"tone_hz\":%u.%u", radio_ctcss[c] / 10, radio_ctcss[c] % 10);
+        if (tone == RADIO_REC_DTCS && p[7] < 104) n += (unsigned)snprintf(out + n, size - n, ",\"dtcs\":\"%03u\"", radio_dtcs[p[7]]);
+    }
+    return n + (unsigned)snprintf(out + n, size - n, "}");
+}
+static inline char *radio_word(char **at) { /* the next word, cut off in place */
+    char *w = *at, *e = strchr(w, ' ');
+    if (e) { *e = 0; *at = e + 1; } else *at = w + strlen(w);
+    return w;
+}
+/* "clear <n> <etag>" and "write <n> <etag> <hz> <mode> <duplex> <offset hz> <tone> <tone value or -> <A00 or -> <skip> <name>".
+ * The etag is the one "channel" gave: the radio stores nothing if the memory has changed since. */
+static inline unsigned radio_write(struct radio_view *v, struct rin *r, char *q, int clear, char *out, unsigned size, uint32_t now) {
+    char *end, *w = radio_word(&q);
+    unsigned long n = strtoul(w, &end, 10);
+    if (*w < '0' || *w > '9' || *end || n > 999) return radio_error(out, size, "bad_request");
+    w = radio_word(&q);
+    unsigned long etag = strtoul(w, &end, 16);
+    if (strlen(w) != 4 || *end) return radio_error(out, size, "bad_request");
+    if (!radio_live(v, now)) return radio_error(out, size, "remote_off");
+    if (v->rec_state != 2 || v->rec_n != n || now - v->rec_ms > RADIO_RECORD_FRESH_MS || etag != radio_crc(v->rec, RADIO_RECORD_LEN))
+        return radio_error(out, size, "changed");
+    const uint8_t *p = v->rec + RADIO_RECORD_RAW;
+    int blank = v->rec[4] & RADIO_RECORD_EMPTY;
+    uint32_t *x = v->job.value;
+    if (clear) {
+        if (*q) return radio_error(out, size, "bad_request");
+        if (blank) return radio_error(out, size, "refused");
+    } else {
+        static const char *const duplexes[] = {"off", "minus", "plus"}, *const skips_[] = {"off", "skip", "pskip"};
+        char *hz = radio_word(&q), *mode = radio_word(&q), *duplex = radio_word(&q), *offset = radio_word(&q), *tone = radio_word(&q),
+             *value = radio_word(&q), *place = radio_word(&q), *skip = radio_word(&q);
+        unsigned m, d, s, t, i, c = blank ? 8 : p[5] >> 2, ts = blank ? 8 : (p[5] & 3u) << 4 | p[6] >> 4, dt = blank ? 0 : p[7], len = (unsigned)strlen(q);
+        char text[8];
+        x[RADIO_EDIT_HZ] = (uint32_t)strtoul(hz, &end, 10);
+        if (*hz < '1' || *hz > '9' || *end || strlen(hz) != 9) return radio_error(out, size, "bad_request");
+        x[RADIO_EDIT_OFFSET] = (uint32_t)strtoul(offset, &end, 10);
+        if (*offset < '0' || *offset > '9' || *end || strlen(offset) > 8) return radio_error(out, size, "bad_request");
+        for (m = 0; m < 6; m++) if (radio_modes[m] && !strcmp(mode, radio_modes[m])) break;
+        for (d = 0; d < 3; d++) if (!strcmp(duplex, duplexes[d])) break;
+        for (s = 0; s < 3; s++) if (!strcmp(skip, skips_[s])) break;
+        if (m == 6 || d == 3 || s == 3 || (m == 5 && (blank || (p[6] & 15) != 5))) return radio_error(out, size, "bad_request");
+        if (!strcmp(tone, "off")) t = 0;
+        else if (!strcmp(tone, "other") && !blank) t = p[10] >> 4;     /* a cross tone this page cannot make: keep it */
+        else if (!strcmp(tone, "dtcs")) {
+            for (i = 0; i < 104; i++) { snprintf(text, sizeof text, "%03u", radio_dtcs[i]); if (!strcmp(text, value)) break; }
+            if (i == 104) return radio_error(out, size, "bad_request");
+            t = RADIO_REC_DTCS; dt = i;
+        } else {
+            for (i = 0; i < 50; i++) { snprintf(text, sizeof text, "%u.%u", radio_ctcss[i] / 10, radio_ctcss[i] % 10); if (!strcmp(text, value)) break; }
+            if (i == 50 || (strcmp(tone, "tone") && strcmp(tone, "tsql"))) return radio_error(out, size, "bad_request");
+            if (tone[1] == 'o') { t = RADIO_REC_TONE; c = i; } else { t = RADIO_REC_TSQL; ts = i; }
+        }
+        x[RADIO_EDIT_FIELDS] = (uint32_t)m << 28 | d << 26 | t << 22 | (c & 63u) << 16 | (ts & 63u) << 8 | (dt & 127u);
+        if (!strcmp(place, "-")) x[RADIO_EDIT_PLACE] = s << 16 | 0xffffu;
+        else if (strlen(place) == 3 && *place >= 'A' && *place <= 'Z' && place[1] >= '0' && place[1] <= '9' && place[2] >= '0' && place[2] <= '9')
+            x[RADIO_EDIT_PLACE] = s << 16 | (unsigned)(*place - 'A') << 8 | (unsigned)((place[1] - '0') * 10 + place[2] - '0');
+        else return radio_error(out, size, "bad_request");
+        if (len > 16) return radio_error(out, size, "bad_request");
+        for (i = 0; i < 16; i++) {
+            uint8_t ch = i < len ? (uint8_t)q[i] : ' ';
+            if (ch < 0x20 || ch > 0x7e) return radio_error(out, size, "bad_request");
+            x[RADIO_EDIT_NAME + i / 4] = x[RADIO_EDIT_NAME + i / 4] << 8 | ch;
+        }
+    }
+    rin_expire(r, now);
+    if (r->state != RIN_EMPTY) return radio_error(out, size, "busy");
+    radio_job_start(v, clear ? RADIO_EDIT_CLEAR : RADIO_EDIT_STORE);
+    return (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"id\":0,\"edit\":%lu}", RADIO_API_V, n);
+}
 /* Handles one request (not NUL-terminated); returns the reply length. */
 static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint8_t *b, unsigned len,
                                  char *out, unsigned size, uint32_t now) {
@@ -402,10 +571,14 @@ static inline unsigned radio_api(struct radio_view *v, struct rin *r, const uint
     q[len] = 0;
     if (!strcmp(q, "status")) return radio_status(v, r, out, size, now);
     if (!strcmp(q, "keys")) return radio_keys(v, out, size, now);
+    if (v->job.on) return radio_error(out, size, "busy");   /* nothing between its steps */
     if (!strcmp(q, "back")) return radio_back(v, r, out, size, now);
     if (!strncmp(q, "press ", 6)) return radio_press(v, r, q + 6, out, size, now);
     if (!strncmp(q, "memories ", 9)) return radio_list(v, r, q + 9, out, size, now);
     if (!strncmp(q, "settings ", 9)) return radio_settings_page(v, r, q + 9, out, size, now);
+    if (!strncmp(q, "channel ", 8)) return radio_channel(v, r, q + 8, out, size, now);
+    if (!strncmp(q, "write ", 6)) return radio_write(v, r, q + 6, 0, out, size, now);
+    if (!strncmp(q, "clear ", 6)) return radio_write(v, r, q + 6, 1, out, size, now);
     if (!strncmp(q, "set ", 4)) return radio_set_setting(v, r, q + 4, out, size, now);
     /* "<verb> <a|b>" and, except for main, " <argument>" */
     char *arg = strchr(q, ' '), *end;

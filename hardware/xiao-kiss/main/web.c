@@ -131,6 +131,12 @@ void web_memories(const uint8_t *body, unsigned len) {
     radio_memories(&book, body, len, now_ms());
     xSemaphoreGive(lock);
 }
+void web_record(const uint8_t *body, unsigned len) {
+    if (!lock) return;
+    xSemaphoreTake(lock, portMAX_DELAY);
+    radio_record(&radio, body, len, now_ms());
+    xSemaphoreGive(lock);
+}
 void web_settings(const uint8_t *body, unsigned len) {
     if (!lock) return;
     xSemaphoreTake(lock, portMAX_DELAY);
@@ -148,6 +154,7 @@ unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now) {
     unsigned n = 0;
     if (!lock) return 0;
     xSemaphoreTake(lock, portMAX_DELAY);
+    radio_job_step(&radio, &remote, now);
     if (rin_offerable(&remote, now)) n = rin_offer(wire, seq, &remote, now);
     xSemaphoreGive(lock);
     return n;

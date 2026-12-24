@@ -572,7 +572,8 @@ COMP_CODE static unsigned comp_poll_type(void) {
 }
 /* Memories or settings the resident read (target/radio_set.c). */
 typedef char wire_below_list[WIRE_ADDR + MAX_WIRE <= LINK_LIST_ADDR ? 1 : -1];
-typedef char list_types[(int)LINK_LIST_MEMORIES == (int)LINK_T_MEMORIES && (int)LINK_LIST_SETTINGS == (int)LINK_T_SETTINGS ? 1 : -1];
+typedef char list_types[(int)LINK_LIST_MEMORIES == (int)LINK_T_MEMORIES && (int)LINK_LIST_SETTINGS == (int)LINK_T_SETTINGS &&
+                        (int)LINK_LIST_RECORD == (int)LINK_T_RECORD ? 1 : -1];
 static unsigned list_frame(void) {
     unsigned n = COMP->list_len;
     COMP->list_len = 0;

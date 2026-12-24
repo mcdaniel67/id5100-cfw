@@ -20,7 +20,7 @@
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
 #define LINK_COMP_PASSES_PER_S 1130u  /* main-loop passes, approximate */
 
-enum { LINK_LIST_MEMORIES = 0x0e, LINK_LIST_SETTINGS = 0x0f }; /* LINK_T_* (frames.h) */
+enum { LINK_LIST_MEMORIES = 0x0e, LINK_LIST_SETTINGS = 0x0f, LINK_LIST_RECORD = 0x10 }; /* LINK_T_* (frames.h) */
 enum link_set_state { LINK_SET_IDLE = 0, LINK_SET_REQUESTED = 1, LINK_SET_DONE = 2 };
 enum link_comp_link { LINK_COMP_IDLE = 0, LINK_COMP_ACTIVE = 1 };
 

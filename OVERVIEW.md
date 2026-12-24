@@ -81,7 +81,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 | `0FD4..10D3` | Display-block tail: APRS draw list (ADL v1), home or panel |
 | `1CC00..1CC9F`, `1CCA0..1CCFF` | APRS editor, passive frequency watch table |
 | `1CD00..1CFFF` | Bounded Last Heard history and detail snapshot; own motion at `1CFE0` |
-| `1B700..1B76F`, `1B800` | RX control, DMA ring of 1024 u16 |
+| `1B700..1B76F`, `1B780..1B7BF`, `1B800` | RX control, memory edit staging (`radio_set.c`), DMA ring of 1024 u16 |
 | `1D000..1E7FF` | NI7O3/NI7O4 RAM module region, 6 KB |
 | `1E800..1F7FF` | Permanent RX/module writable state, 4 KB |
 | `1F800+` | Headerless debug utilities |

@@ -14,6 +14,7 @@ unsigned web_rin_offer(uint8_t *wire, const uint8_t seq[4], uint32_t now); /* 0 
 void web_rin_result(uint16_t id, uint8_t result);
 
 void web_memories(const uint8_t *body, unsigned len); /* LINK_T_MEMORIES after the type */
+void web_record(const uint8_t *body, unsigned len); /* LINK_T_RECORD after the type */
 void web_settings(const uint8_t *body, unsigned len); /* LINK_T_SETTINGS after the type */
 void web_state(const struct link_rx *r);      /* LINK_T_STATE: both sides */
 /* One Radio API request (radio_api.h), the same for HTTP and Bluetooth. */

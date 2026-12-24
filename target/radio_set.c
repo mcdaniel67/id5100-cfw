@@ -13,6 +13,8 @@ void radio_test_eeprom(uint32_t at, uint8_t *to, uint32_t n);
 #define RD8(a) radio_test_ram[a]
 #define WR8(a, v) (radio_test_ram[a] = (v))
 #define CALL(fn, a, b, c) radio_test_call(fn, a, b, c)
+uint32_t radio_test_call4(uint32_t fn, uint32_t a, uint32_t b, uint32_t c, uint32_t d);
+#define CALL4 radio_test_call4
 uint8_t radio_test_rom(uint32_t a);
 #define ROM8(a) radio_test_rom(a)
 #else
@@ -22,6 +24,7 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define ROM8(a) rd(a)
 #define EEPROM_READ ((uint32_t (*)(uint32_t, uint8_t *, uint32_t))0xfff1f08cu)
 #define CALL(fn, a, b, c) (((uint32_t (*)(uint32_t, uint32_t, uint32_t))(fn))(a, b, c))
+#define CALL4(fn, a, b, c, d) (((uint32_t (*)(uint32_t, uint32_t, uint32_t, uint32_t))(fn))(a, b, c, d))
 #endif
 
 #define MODE_OF       0xfff26e87u /* 1 VFO, 2 memory, 0/3/4 call, DR, weather */
@@ -71,6 +74,13 @@ static __attribute__((noipa)) uint8_t rd(uint32_t a) { return *(volatile uint8_t
 #define BANKS         26u
 #define EMPTY_MAP     0x10364u    /* bit set: memory not programmed */
 #define BANK_TABLE    0x104dcu    /* per memory: flags << 5 | bank, channel in it */
+/* Stock's own memory editor (FFF57248) loads a memory here, changes it here and stores it from here. */
+#define EDIT_BUFFER   0x10cacu    /* a working record; +90 skip, +91 bank, +92 channel in it */
+#define EDIT_LOAD     0xfff27d37u /* (memory, side): an empty one gives a blank record */
+#define EDIT_STORE    0xfff274dfu /* (0 store | 1 clear, 1 from EDIT_BUFFER, memory, side); reloads that side */
+#define BAND_DEFAULTS 0xfff28682u /* (record, band) */
+#define FM_DEFAULTS   0xfff5510eu /* (record): call signs, digital squelch off */
+#define BAND_STEP     0xfff28812u /* (band): tuning step */
 
 static uint32_t rd32(uint32_t a)
 {
@@ -295,8 +305,10 @@ static int scan_stop_busy(void)
            RD8(0xb44u) || RD8(0x13ed6u);
 }
 
+static uint8_t edit_step(unsigned step, uint32_t value);
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value)
 {
+    if (what == RADIO_SET_EDIT) return edit_step(side, value);
     if (side > 1u) return RADIO_SET_REFUSED;
     if (what == RADIO_SET_SETTING) return stock_busy(side) ? RADIO_SET_BUSY : set_setting(value); /* the whole radio's */
     /* APRS owns that side's frequency, mode and tone; its power and levels are still the user's. */
@@ -337,19 +349,18 @@ static struct { uint16_t next; uint8_t on, settings; } list;
 typedef char settings_fit[RADIO_SETTINGS_PAGE * 2 <= RADIO_LIST_ENTRY ? 1 : -1];
 typedef char list_fits[LINK_LIST_ADDR + RADIO_LIST_HEAD + RADIO_LIST_ENTRY <= LINK_MSG_BOX_ADDR ? 1 : -1];
 static void put16(uint32_t a, uint32_t v) { WR8(a, (uint8_t)(v >> 8)); WR8(a + 1u, (uint8_t)v); }
+static uint32_t steps_hz(uint32_t steps, unsigned kind)
+{
+    return kind == 0u ? steps * 5000u : kind == 1u ? steps * 6250u :
+           kind == 2u ? steps * 25000u / 3u : 0u;   /* 8.33 kHz: at most 137 MHz, fits */
+}
 static void list_entry(uint32_t p, unsigned n)
 {
     uint8_t rec[RECORD_USED];
     uint32_t hz;
     unsigned i;
     EEPROM_READ(n * RECORD, rec, RECORD_USED);
-    hz = (uint32_t)(rec[0] & 3u) << 16 | (uint32_t)rec[1] << 8 | rec[2];
-    switch (rec[0] >> 5) {
-    case 0: hz *= 5000u; break;
-    case 1: hz *= 6250u; break;
-    case 2: hz = hz * 25000u / 3u; break;   /* 8.33 kHz: at most 137 MHz, fits */
-    default: hz = 0; break;
-    }
+    hz = steps_hz((uint32_t)(rec[0] & 3u) << 16 | (uint32_t)rec[1] << 8 | rec[2], rec[0] >> 5);
     put16(p, n);
     WR8(p + 2u, RD8(BANK_TABLE + 2u * n) & 0x1fu);
     WR8(p + 3u, RD8(BANK_TABLE + 2u * n + 1u));
@@ -407,6 +418,159 @@ static uint8_t list_start(uint32_t from, uint8_t settings)
     return RADIO_SET_APPLIED;
 }
 
+static unsigned empty(unsigned n) { return RD8(EMPTY_MAP + n / 8u) >> (n & 7u) & 1u; }
+static void record_body(uint8_t *b, unsigned n)
+{
+    unsigned i, bit = n & 7u;
+    for (i = 0; i < RADIO_RECORD_LEN; ++i) b[i] = 0;
+    b[0] = (uint8_t)(n >> 8);
+    b[1] = (uint8_t)n;
+    b[2] = RD8(BANK_TABLE + 2u * n) & 0x1fu;
+    b[3] = RD8(BANK_TABLE + 2u * n + 1u);
+    if (empty(n)) { b[4] = RADIO_RECORD_EMPTY; return; }
+    b[4] = (uint8_t)((RD8(PSKIP_MAP + n / 8u) >> bit & 1u) ? RADIO_RECORD_PSKIP :
+                     (RD8(SKIP_MAP + n / 8u) >> bit & 1u) ? RADIO_RECORD_SKIP : 0u);
+    EEPROM_READ(n * RECORD, b + RADIO_RECORD_RAW, RECORD_USED);
+}
+static uint8_t record_send(uint32_t n)
+{
+    uint8_t b[RADIO_RECORD_LEN];
+    unsigned i;
+    if (n >= MEMORIES) return RADIO_SET_REFUSED;
+    if (list.on || RD8(COMP(list_len))) return RADIO_SET_BUSY;
+    record_body(b, n);
+    for (i = 0; i < RADIO_RECORD_LEN; ++i) WR8(LINK_LIST_ADDR + i, b[i]);
+    WR8(COMP(list_type), LINK_LIST_RECORD);
+    WR8(COMP(list_len), RADIO_RECORD_LEN);
+    return RADIO_SET_APPLIED;
+}
+
+#define EDIT_ALL (4u + 4u * RADIO_EDIT_STEPS)
+struct radio_edit { uint32_t on; uint8_t all[EDIT_ALL]; uint16_t seen, got; };   /* all: the number, then steps 1-8 */
+#define EDIT_ON 0x45444954u    /* "EDIT": this RAM is not cleared at boot */
+/* Between the receiver's control block and its ring (OVERVIEW RAM map): the resident's own 4 KB is full. */
+#define EDIT_STATE 0x1b780u
+typedef char edit_fits[EDIT_STATE + sizeof(struct radio_edit) <= 0x1b7c0u ? 1 : -1];
+#ifdef RADIO_SET_HOST_TEST
+static struct radio_edit edit;
+#else
+#define edit (*(struct radio_edit *)EDIT_STATE)
+#endif
+typedef char record_fits[RADIO_RECORD_RAW + RECORD_USED == RADIO_RECORD_LEN ? 1 : -1];
+static uint32_t edit32(const uint8_t *p) { return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]; }
+static void edit_put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16); p[2] = (uint8_t)(v >> 8); p[3] = (uint8_t)v; }
+#define STEP(s) edit32(edit.all + 4u * (s))
+
+/* The record keeps a count of steps: refuse what it would round. */
+static int step_kind(uint32_t hz)
+{
+    unsigned kind = CALL(STEP_CLASS, hz, CALL(BAND_OF, hz, 0, 0), 0);
+    if (kind > 2u) return -1;
+    if (kind == 2u ? steps_hz((hz * 3u + 12500u) / 25000u, 2u) != hz : hz % (kind ? 6250u : 5000u)) return -1;
+    return (int)kind;
+}
+static void edit_nibbles(uint32_t at, unsigned keep, unsigned v) { WR8(at, (uint8_t)((RD8(at) & keep) | v)); }
+
+static uint8_t edit_store(unsigned n, unsigned side)
+{
+    const uint32_t rec = EDIT_BUFFER, hz = STEP(RADIO_EDIT_HZ), offset = STEP(RADIO_EDIT_OFFSET),
+                   f = STEP(RADIO_EDIT_FIELDS), place = STEP(RADIO_EDIT_PLACE);
+    const unsigned mode = f >> 28, duplex = f >> 26 & 3u, tone = f >> 22 & 15u, ctcss = f >> 16 & 63u,
+                   tsql = f >> 8 & 63u, dtcs = f & 127u, skip = place >> 16, bank = place >> 8 & 0xffu, channel = place & 0xffu;
+    const unsigned blank = empty(n);
+    const uint8_t *name = edit.all + 4u * RADIO_EDIT_NAME;
+    uint8_t now[RADIO_RECORD_LEN];
+    unsigned i;
+    int kind, shift;
+    if (hz > 999999999u || CALL(OUT_OF_RANGE, hz, 0, 0) || (kind = step_kind(hz)) < 0) return RADIO_SET_REFUSED;
+    if (offset > 99999999u || offset % 5000u) {           /* the offset has 16 bits of its own step count */
+        if (offset > 99999999u || offset % 6250u) return RADIO_SET_REFUSED;
+        shift = 1;
+    } else shift = 0;
+    if (duplex > 2u || tone > 11u || tone == 2u || tone == 4u || ctcss >= 50u || tsql >= 50u || dtcs >= 104u || skip > 2u) return RADIO_SET_REFUSED;
+    if (!(bank < BANKS && channel < 100u) && !(bank == 0xffu && channel == 0xffu)) return RADIO_SET_REFUSED;
+    for (i = 0; i < 16u; ++i)
+        if (name[i] < 0x20u || name[i] > 0x7eu) return RADIO_SET_REFUSED;
+    for (i = 0; bank != 0xffu && i < MEMORIES; ++i)       /* one memory per place in a bank */
+        if (i != n && !empty(i) && (RD8(BANK_TABLE + 2u * i) & 0x1fu) == bank && RD8(BANK_TABLE + 2u * i + 1u) == channel) return RADIO_SET_REFUSED;
+
+    CALL(EDIT_LOAD, n, side, 0);
+    /* DV may stay in a memory that has it, never be put into one: with GPS Auto TX it can transmit by itself. */
+    if (mode == 5u ? blank || RD8(rec + 9u) != 5u : mode > 4u || mode == 2u || CALL(OPER_NOT, mode, hz, 0)) return RADIO_SET_REFUSED;
+    if (blank) {
+        put16(rec, hz >> 16); put16(rec + 2u, hz);
+        CALL(BAND_DEFAULTS, rec, CALL(BAND_OF, hz, 0, 0), 0);
+        WR8(rec + 9u, (uint8_t)mode);
+        CALL(FM_DEFAULTS, rec, 0, 0);
+    } else if (CALL(BAND_OF, rd32(rec), 0, 0) != CALL(BAND_OF, hz, 0, 0)) {
+        WR8(rec + 10u, (uint8_t)CALL(BAND_STEP, CALL(BAND_OF, hz, 0, 0), 0, 0));
+    }
+    put16(rec, hz >> 16); put16(rec + 2u, hz);
+    put16(rec + 4u, offset >> 16); put16(rec + 6u, offset);
+    WR8(rec + 8u, (uint8_t)(shift << 4 | kind));
+    WR8(rec + 9u, (uint8_t)mode);
+    edit_nibbles(rec + 12u, 0xf3u, duplex << 2);
+    WR8(rec + 13u, (uint8_t)(ctcss << 2 | tsql >> 4));
+    WR8(rec + 14u, (uint8_t)(tsql << 4 | tone));
+    WR8(rec + 15u, (uint8_t)dtcs);
+    for (i = 0; i < 16u; ++i) WR8(rec + 41u + i, name[i]);
+    WR8(rec + 90u, (uint8_t)skip);
+    WR8(rec + 91u, (uint8_t)bank);
+    WR8(rec + 92u, (uint8_t)channel);
+    CALL4(EDIT_STORE, 0, 1, n, side);
+
+    /* What the radio really holds now, field by field. */
+    record_body(now, n);
+    if (now[4] != (skip == 2u ? RADIO_RECORD_PSKIP : skip ? RADIO_RECORD_SKIP : 0) || now[2] != (bank & 0x1fu) || now[3] != channel ||
+        steps_hz((uint32_t)(now[5] & 3u) << 16 | (uint32_t)now[6] << 8 | now[7], now[5] >> 5) != hz ||
+        steps_hz((uint32_t)now[8] << 8 | now[9], now[5] >> 2 & 7u) != offset) return RADIO_SET_REFUSED;
+    for (i = 0; i < 16u; ++i) if (now[16u + i] != name[i]) return RADIO_SET_REFUSED;
+    return RADIO_SET_APPLIED;
+}
+
+static uint8_t edit_step(unsigned step, uint32_t value)
+{
+    uint8_t body[RADIO_RECORD_LEN];
+    unsigned n, side, other, aprs;
+    if (step == RADIO_EDIT_BEGIN) {
+        edit.on = value >> 16 < MEMORIES ? EDIT_ON : 0;
+        edit_put32(edit.all, value >> 16);
+        edit.seen = (uint16_t)value;
+        edit.got = 0;
+        return edit.on ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+    }
+    if (edit.on != EDIT_ON || step > RADIO_EDIT_CLEAR) return RADIO_SET_REFUSED;
+    if (step <= RADIO_EDIT_STEPS) {
+        edit_put32(edit.all + 4u * step, value);
+        edit.got |= (uint16_t)(1u << step);
+        return RADIO_SET_APPLIED;
+    }
+    n = edit32(edit.all);
+    side = CALL(MAIN_SIDE, 0, 0, 0) & 1u;
+    aprs = RD8(0x1c3c8u) == 1u && RD8(0x1c3c9u) ? RD8(0x1c3cau) : 2u;
+    if (side == aprs) side ^= 1u;                         /* stock reloads this side; APRS keeps its own */
+    other = side ^ 1u;
+    if (stock_busy(side) || stock_busy(other)) return RADIO_SET_BUSY;   /* the steps are kept: ask again */
+    edit.on = 0;                                          /* one try */
+    record_body(body, n);
+    if (radio_crc(body, sizeof body) != edit.seen) return RADIO_SET_REFUSED;   /* changed since it was shown */
+    if (step == RADIO_EDIT_STORE) {
+        uint8_t result;
+        if (edit.got != 0x1feu || value != radio_crc(edit.all, EDIT_ALL)) return RADIO_SET_REFUSED;
+        result = edit_store(n, side);
+        if (result == RADIO_SET_APPLIED && other != aprs && CALL(MODE_OF, other, 0, 0) == 2u && (CALL(MEMORY_NUMBER, other, 0, 0) & 0xffffu) == n)
+            CALL(LOAD_MEMORY, other, 0, 0);
+        CALL(REDRAW, 0, 0, 0);
+        return result;
+    }
+    if (value != radio_crc(edit.all, 4) || empty(n)) return RADIO_SET_REFUSED;
+    for (side = 0; side < 2u; ++side)                     /* not from under a side that shows it, or APRS came from it */
+        if ((CALL(MEMORY_NUMBER, side, 0, 0) & 0xffffu) == n) return RADIO_SET_REFUSED;
+    CALL4(EDIT_STORE, 1, 1, n, other ^ 1u);
+    CALL(REDRAW, 0, 0, 0);
+    return empty(n) ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+}
+
 void radio_set_tick(void)
 {
     uint8_t result = RADIO_SET_UNAUTHORIZED;
@@ -416,6 +580,7 @@ void radio_set_tick(void)
     if (rd32(COMP(grant_left)))          /* the module checked; check again where it matters */
         result = what == RADIO_SET_LIST || what == RADIO_SET_SETTINGS ?
                  list_start(rd32(COMP(set_value)), what == RADIO_SET_SETTINGS) :
+                 what == RADIO_SET_RECORD ? record_send(rd32(COMP(set_value))) :
                  radio_set(what, RD8(COMP(set_side)), rd32(COMP(set_value)));
     WR8(COMP(set_result), result);
     WR8(COMP(set_state), LINK_SET_DONE);

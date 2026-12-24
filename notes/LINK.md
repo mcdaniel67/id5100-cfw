@@ -400,6 +400,9 @@ against one works on the other.
 | `step <a/b> <kHz/auto>` | VFO tuning step: 5, 6.25, 10, 12.5, 15, 20, 25, 30 or 50 (no 5, 6.25 or 15 above 550 MHz); 8.33, 25 or `auto` on the air band |
 | `settings reload`, `settings <n>` | Refresh the menu snapshot, then read pages from index n through the final null cursor |
 | `set <id> <value>` | Change a menu setting: its stored option index. Only those with a fourth field in `/settings.json`. **The radio stores it** |
+| `channel <n>` | One memory whole (0–999), with an `etag`. Answers `pending` first; ask again. An empty one has `empty: 1` |
+| `write <n> <etag> <hz> <mode> <duplex> <offset hz> <tone> <value or -> <A00 or -> <skip> <name>` | Store a memory, read within the last ten minutes. The name is the rest of the line, up to 16 characters. **The radio stores it** |
+| `clear <n> <etag>` | Erase a memory. Refused while either side shows it. **The radio stores it** |
 
 ```json
 {"v":1,"ok":1,"remote":1,"last":{"id":3,"result":"applied"},"age_ms":90,"main":"b","tx":0,
@@ -425,6 +428,16 @@ channel; `power`, `volume` and `squelch` still work, and everything else for
 that side answers `aprs_side`. Other `mode` values are `vfo`, `memory` and `other`.
 
 With STATE version 4 each side also has `oper`, `volume`, `squelch` and `dtcs`.
+`write` and `clear` answer at once and then run as a series of requests; `status` carries
+`edit: {channel, state}` with `working`, then `applied`, `refused`, `busy`, `no_answer` or
+`remote_off`. MAIN collects the pieces in its own RAM, compares a CRC over all of them and
+a CRC of the memory as it was read, checks each field, and only then calls stock's own
+load and store routines (`FFF27D37`, `FFF274DF`), so a memory changed at the radio
+meanwhile is not overwritten. It then reads the record back and answers `refused` if it
+differs. A DV memory can be edited but none can be made. Other actions answer `busy`
+while the series runs. This is tested against stock's code in a simulator with a model
+EEPROM, not yet on a radio.
+
 Names and options for the `settings` values are served at `/settings.json`:
 groups of `[id, label, options or a number format, highest value]`, the last only
 where `set` may change it. MAIN keeps its own list (`radio_setting_editable`):

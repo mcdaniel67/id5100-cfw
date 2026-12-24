@@ -70,6 +70,7 @@ enum {
     LINK_INFO_REQUEST_LEN = 6, LINK_INFO_REPLY_LEN = 18,
     LINK_T_MEMORIES = 0x0E, /* M->X: one programmed memory (target/radio_set.h) */
     LINK_T_SETTINGS = 0x0F, /* M->X: 12 menu settings (target/radio_set.h) */
+    LINK_T_RECORD = 0x10,   /* M->X: one memory whole (target/radio_set.h) */
     LINK_RUN_MAX = 48,
     LINK_BLOCK = 0x444, /* MAIN display block mirrored at RAM 0xC94 */
 };

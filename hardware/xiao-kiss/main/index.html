@@ -66,6 +66,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .mem .row{display:flex;gap:6px;align-items:center;padding:6px 12px;border-top:1px solid var(--line)}.mem .row div{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem .row small{display:block;color:var(--dim)}.mem p{margin:0;padding:0 12px 12px;color:var(--dim)}
 .side .go [data-n]{flex:0 0 52px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.side .go .send{flex:0 0 52px;font-size:14px}
 .mem .find{flex-wrap:wrap}#memQ{flex:1 0 100%}#memB{flex:1}.mem select{min-height:44px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:16px system-ui,sans-serif;padding:0 8px}
+#ed{margin:auto;width:min(100vw - 24px,440px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;color:var(--fg);overflow:auto}#ed::backdrop{background:#000a}#ed h2{margin:0 0 8px;font-size:16px}
+#edForm{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ed [hidden]{display:none}#edForm label{display:block;min-width:0;font-size:12px;color:var(--dim)}#edForm input,#edForm select{display:block;box-sizing:border-box;width:100%;margin-top:3px}
+#ed table{width:100%;border-collapse:collapse;font-size:14px}#ed th,#ed td{text-align:left;padding:6px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}#ed th{color:var(--dim);font-weight:400}#ed tr.diff td{font-weight:600}#ed tr.diff td:last-child{color:var(--acc)}
+#ed .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}#edClear{margin-right:auto}#edNote{min-height:1.3em}
 #cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b,#cfg .row select{max-width:55%}#cfg .row select.ok{border-color:var(--acc)}#cfg .row b{flex:none;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
@@ -114,8 +118,24 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <div class="find"><input id="cfgQ" type="search" aria-label="Find a setting" placeholder="beep, GPS, units…" autocomplete="off" spellcheck="false"><button id="cfgNew" title="Read them from the radio again">Reload</button></div>
     <p id="cfgNote"></p><div id="cfgList"></div></details>
   <details class="mem" id="mem"><summary>Memories</summary>
-    <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><select id="memB" aria-label="Bank"><option value="">All banks</option></select><button id="memNew" title="Read them from the radio again">Reload</button></div>
+    <div class="find"><input id="memQ" type="search" aria-label="Find a memory" placeholder="name, A73 or 146.5" autocomplete="off" spellcheck="false"><select id="memB" aria-label="Bank"><option value="">All banks</option></select><button id="memNew" title="Read them from the radio again">Reload</button><button id="memAdd" disabled>Add</button></div>
     <p id="memNote"></p><div id="memList"></div></details>
+  <dialog id="ed" class="mem" aria-labelledby="edTitle"><h2 id="edTitle"></h2>
+    <form id="edForm">
+      <label>Frequency, MHz<input name="hz" inputmode="decimal" autocomplete="off" placeholder="146.520"></label>
+      <label>Name<input name="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
+      <label>Mode<select name="mode"></select></label>
+      <label>Duplex<select name="duplex"><option value="off">Off</option><option value="minus">DUP−</option><option value="plus">DUP+</option></select></label>
+      <label>Offset, MHz<input name="offset" inputmode="decimal" autocomplete="off"></label>
+      <label>Tone<select name="tone"></select></label>
+      <label>Tone value<select name="value"></select></label>
+      <label>Bank<select name="bank"></select></label>
+      <label>Place in bank<select name="place"></select></label>
+      <label>Scan skip<select name="skip"><option value="off">Off</option><option value="skip">Skip</option><option value="pskip">P-skip</option></select></label>
+    </form>
+    <table id="edDiff" hidden><thead><tr><th></th><th>Now</th><th>After</th></tr></thead><tbody></tbody></table>
+    <p id="edNote" role="status"></p>
+    <div class="acts"><button id="edClear">Clear memory</button><button id="edBack">Cancel</button><button id="edGo">Review</button></div></dialog>
     <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
       <div class="meta"><span id="lcdState">waiting for the radio…</span><span id="lcdAge"></span></div>
@@ -155,7 +175,7 @@ const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip ›
   refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
   aprs_side:"APRS is using that side",not_shown:"That key is no longer on the radio's bar",tx_key:"That key can transmit, so this page will not press it",
   writes_memory:"That key overwrites a memory, so this page will not press it",
-  blocked:"This page will not press that key",old_firmware:"The radio needs a newer firmware for this",bad_request:"The radio's firmware does not know that request",no_answer:"No answer from the radio",offline:"XIAO unreachable"};
+  blocked:"This page will not press that key",old_firmware:"The radio needs a newer firmware for this",changed:"It has changed since it was read",bad_request:"The radio's firmware does not know that request",no_answer:"No answer from the radio",offline:"XIAO unreachable"};
 /* Settings under each side. A tile shows only when status carries its key, and only ever shows what status says. */
 const CTL=[["power","Power",{low:"Low",mid:"Mid",high:"High"}],["duplex","Duplex",{off:"Off",minus:"Minus",plus:"Plus"}],
   ["tone","Tone",{off:"Off",tone:"Tone",tsql:"TSQL",dtcs:"DTCS"}],["skip","Skip",{off:"Off",skip:"Skip",pskip:"P-skip"}],
@@ -446,6 +466,7 @@ function drawMemories(){
     row.className="row"; text.textContent=m.name||mhz(m.hz); sub.textContent=[m.memory||m.channel,mhz(m.hz)].join(" · ");
     text.append(sub); row.append(text);
     const star=make("button","star"); star.setAttribute("aria-label","Favorite"); star.fav={channel:m.channel,hz:m.hz,name:m.name,memory:m.memory}; paintStar(star,star.fav); row.append(star);
+    const pen=make("button","","Edit"); pen.edit=m.channel; pen.setAttribute("aria-label",`Edit ${m.name||mhz(m.hz)}`); row.append(pen);
     for(const c of "ab"){ const b=document.createElement("button"); b.textContent=c.toUpperCase(); b.dataset.go=`memory ${c} ${m.channel}`; b.title=`Put it on side ${b.textContent}`; row.append(b); }
     box.append(row);
   }
@@ -457,12 +478,112 @@ function markMemories(){
     const [,c,n]=b.dataset.go.split(" "), s=state?.remote?state[c]:null;
     b.disabled=!s; b.classList.toggle("on",s?.channel===+n);
   }
+  $("memAdd").disabled=!state?.remote||loading||!mems||cut;
 }
 $("mem").addEventListener("toggle",()=>{ if($("mem").open&&!mems) loadMemories(); });
 $("memQ").addEventListener("input",()=>{ if(mems) drawMemories(); });
 $("memB").addEventListener("change",()=>{ if(mems) drawMemories(); });
 $("memNew").addEventListener("click",()=>loadMemories(true));
-$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
+$("memList").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) b.edit!==undefined?openEditor(b.edit):b.fav?toggleFav(b.fav):push(b.dataset.go,b); });
+/* ---- memory editor: read the memory whole, change it, compare, then write. The radio itself
+   refuses the write if the memory is no longer what was read here. ---- */
+const ed=$("ed"), F=$("edForm").elements, wait=ms=>new Promise(r=>setTimeout(r,ms));
+const MODES={fm:"FM","fm-n":"FM-N",am:"AM","am-n":"AM-N",dv:"DV"}, TONES={off:"Off",tone:"Tone",tsql:"TSQL",dtcs:"DTCS"};
+let old=null, plan=null, writing=false, opening=0;
+async function readMemory(n){
+  for(let i=0;i<25;i++){
+    const j=await api(`channel ${n}`);
+    if(!j.ok&&j.error!=="busy") throw new Error(j.error==="bad_request"?WHY.old_firmware:WHY[j.error]||j.error);
+    if(j.ok&&!j.pending) return j;
+    await wait(150);
+  }
+  throw new Error(WHY.no_answer);
+}
+const toHz=t=>{ const m=/^(\d{1,3})(?:[.,](\d{0,6}))?$/.exec(t.trim()); return m?+m[1]*1e6+ +(m[2]||"").padEnd(6,"0"):NaN; };
+const taken=(bank,n)=>(mems||[]).find(m=>m.channel!==old.channel&&m.memory===bank+n);
+function toneValues(want){
+  const t=F.tone.value, list=t==="dtcs"?DTCS:t==="tone"||t==="tsql"?CTCSS:[]; F.value.textContent="";
+  for(const x of list) F.value.add(new Option(x)); if(list.length) F.value.value=want&&list.includes(want)?want:t==="dtcs"?"023":"100.0";
+  F.value.parentNode.hidden=!list.length;
+}
+function places(want){
+  const b=F.bank.value; F.place.textContent=""; F.place.parentNode.hidden=!b; if(!b) return;
+  for(let i=0;i<100;i++){ const n=String(i).padStart(2,"0"), o=new Option(n,n), m=taken(b,n); if(m){ o.disabled=true; o.text=`${n} (${m.name||mhz(m.hz)})`; } F.place.add(o); }
+  const free=[...F.place.options].find(o=>!o.disabled); F.place.value=want||free?.value||"";
+}
+function offsets(){ F.offset.parentNode.hidden=F.duplex.value==="off"; }
+function edStep(review,note=""){
+  $("edForm").hidden=review; $("edDiff").hidden=!review; $("edBack").textContent=review?"Back":"Cancel"; $("edNote").textContent=note;
+  $("edGo").textContent=!review?"Review":plan?.clear?"Clear it":"Write to radio"; $("edClear").hidden=review||!old||!!old.empty; $("edGo").hidden=false;
+  for(const b of ed.querySelectorAll("button")) b.disabled=false;
+}
+async function openEditor(n,bank=""){
+  const mine=++opening; old=plan=null; $("edTitle").textContent=`Memory ${n}`; edStep(false,"reading…"); $("edForm").hidden=$("edGo").hidden=true; if(!ed.open) ed.showModal();
+  let j; try{ j=await readMemory(n); }catch(e){ if(mine===opening) $("edNote").textContent=e.message==="Failed to fetch"?WHY.offline:e.message; return; }
+  if(mine!==opening||!ed.open) return;
+  old=j; const other=!j.empty&&(!MODES[j.mode]||j.duplex==="other");
+  $("edTitle").textContent=j.empty?`New memory, channel ${n}`:`Memory ${j.memory||n}${j.name?", "+j.name:""}`;
+  F.mode.textContent=F.tone.textContent=F.bank.textContent="";
+  for(const k in MODES) if(k!=="dv"||j.mode==="dv") F.mode.add(new Option(MODES[k],k));
+  for(const k in TONES) F.tone.add(new Option(TONES[k],k)); if(j.tone==="other") F.tone.add(new Option("Keep as it is","other"));
+  F.bank.add(new Option("None","")); for(const b of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") F.bank.add(new Option(b));
+  F.hz.value=j.empty?"":mhz(j.hz); F.name.value=j.name||""; F.mode.value=j.mode||"fm"; F.duplex.value=j.duplex||"off"; F.offset.value=j.empty?"":String(j.offset_hz/1e6);
+  F.tone.value=j.tone||"off"; F.skip.value=j.skip||"off"; F.bank.value=j.memory?j.memory[0]:bank; toneValues(j.tone==="dtcs"?j.dtcs:j.tone_hz?Number(j.tone_hz).toFixed(1):""); places(j.memory?.slice(1)); offsets();
+  edStep(false); if(other){ $("edForm").hidden=$("edGo").hidden=true; $("edNote").textContent="This memory uses a mode this page cannot edit"; }
+}
+const placeOf=m=>m.memory||"None", toneOf=m=>(m.tone==="other"?"Other":TONES[m.tone])+(m.tone==="dtcs"?" "+m.dtcs:m.tone==="tone"||m.tone==="tsql"?" "+Number(m.tone_hz).toFixed(1):"");
+const LINES=[["Frequency",m=>mhz(m.hz)],["Name",m=>m.name||"—"],["Mode",m=>MODES[m.mode]||"Other"],["Duplex",m=>m.duplex==="off"?"Off":`${{minus:"DUP−",plus:"DUP+"}[m.duplex]||"Other"} ${m.offset_hz/1e6}`],["Tone",toneOf],["Bank",placeOf],["Scan skip",m=>({off:"Off",skip:"Skip",pskip:"P-skip"})[m.skip]]];
+function review(clear){
+  if(!old) return;
+  let now={empty:1};
+  if(!clear){
+    const hz=toHz(F.hz.value), off=F.duplex.value==="off"?old.offset_hz||0:toHz(F.offset.value), name=F.name.value.trimEnd(), bad=t=>{ $("edNote").textContent=t; };
+    if(!(hz>=1e8&&hz<1e9)) return bad("Enter the frequency in MHz, like 146.520");
+    if(!(off>=0&&off<1e8)) return bad("Enter the offset in MHz, like 0.6");
+    if(!/^[ -~]*$/.test(name)) return bad("The radio's names take plain letters, digits and signs only");
+    if(F.bank.value&&(!F.place.value||taken(F.bank.value,F.place.value))) return bad("That place in the bank is taken");
+    now={hz,name,mode:F.mode.value,duplex:F.duplex.value,offset_hz:off,tone:F.tone.value,tone_hz:F.value.value,dtcs:F.value.value,memory:F.bank.value?F.bank.value+F.place.value:"",skip:F.skip.value};
+  }
+  const body=$("edDiff").tBodies[0]; body.textContent=""; let changes=0;
+  for(const [label,get] of LINES){
+    const a=old.empty?"—":get(old), b=now.empty?"—":get(now), tr=make("tr",a!==b?"diff":""); changes+=a!==b;
+    tr.append(make("th","",label),make("td","",a),make("td","",b)); body.append(tr);
+  }
+  if(!changes) return void($("edNote").textContent="Nothing is changed");
+  plan={clear,now,q:clear?`clear ${old.channel} ${old.etag}`:`write ${old.channel} ${old.etag} ${now.hz} ${now.mode} ${now.duplex} ${now.offset_hz} ${now.tone} ${now.tone==="off"||now.tone==="other"?"-":F.value.value} ${now.memory||"-"} ${now.skip} ${now.name}`};
+  edStep(true,clear?"This erases the memory in the radio.":old.empty?`This fills empty channel ${old.channel}.`:"This replaces the memory in the radio.");
+}
+const FAILED={refused:"The radio refused it and changed nothing. Check the frequency, offset and bank place, or whether the memory changed or a side is showing it.",busy:"The radio stayed busy, so nothing was written",remote_off:WHY.remote_off,no_answer:"The radio did not confirm it. Open this memory again to see what it holds.",changed:"This memory was read too long ago or has changed. Go back, cancel and open it again."};
+async function writeMemory(){
+  const n=old.channel, p=plan; writing=true; for(const b of ed.querySelectorAll("button")) b.disabled=true; $("edNote").textContent="writing…";
+  let end="no_answer";
+  try{
+    let j; for(let i=0;i<15;i++){ j=await api(p.q); if(j.ok||j.error!=="busy") break; await wait(200); }
+    if(!j.ok) end=j.error;
+    else for(let i=0;i<60;i++){ await wait(200); const s=await api("status"); if(s.edit?.channel===n&&s.edit.state!=="working"){ end=s.edit.state; break; } }
+  }catch(e){ end="no_answer"; }
+  writing=false;
+  if(end!=="applied"){ for(const b of ed.querySelectorAll("button")) b.disabled=false; $("edGo").hidden=true; $("edNote").textContent=FAILED[end]||WHY[end]||end; return; }
+  let is=null; try{ is=await readMemory(n); }catch(e){}
+  if(mems){
+    mems=mems.filter(m=>m.channel!==n);
+    const m=is||{channel:n,...p.now}; if(!m.empty) mems.push({channel:n,memory:m.memory,hz:m.hz,name:m.name});
+  }
+  if(p.clear&&favs.some(f=>f.channel===n)){ favs=favs.filter(f=>f.channel!==n); saveFavs(); }
+  freshenFavs(); if(mems) drawMemories(); ed.close();
+  say(!is?"Written, but it could not be read back":p.clear?`Channel ${n} is empty now`:`Saved ${is.name||mhz(is.hz)}`);
+}
+$("memAdd").addEventListener("click",()=>{
+  const used=new Set(mems.map(m=>m.channel)); let n=0; while(used.has(n)) n++;
+  if(n>999) say("All 1000 memories are used"); else openEditor(n,/^[A-Z]$/.test($("memB").value)?$("memB").value:"");
+});
+F.tone.addEventListener("change",()=>toneValues()); F.bank.addEventListener("change",()=>places());
+F.duplex.addEventListener("change",()=>{ offsets(); if(F.duplex.value!=="off"&&!(toHz(F.offset.value)>0)) F.offset.value=toHz(F.hz.value)>3e8?"5":"0.6"; });
+$("edForm").addEventListener("submit",e=>{ e.preventDefault(); review(false); });
+$("edClear").addEventListener("click",()=>review(true));
+$("edBack").addEventListener("click",()=>{ if($("edForm").hidden&&plan){ plan=null; edStep(false); } else ed.close(); });
+$("edGo").addEventListener("click",()=>plan?writeMemory():review(false));
+ed.addEventListener("cancel",e=>{ if(writing) e.preventDefault(); });
 /* ---- the radio's menu settings: values from the radio, names from settings.json.
    A fourth field there is the highest value of one the radio lets us change. ---- */
 let cfg=null, cfgNames=null, cfgBusy=false;

@@ -239,6 +239,12 @@ Remote control). Requests are in [LINK](../notes/LINK.md#radio-api).
   skip (memory mode), tuning step (VFO mode), scan and monitor. Volume and squelch use steps 0–32.
   Operating mode offers FM/FM-N or air-band AM/AM-N where supported.
   Each control appears when MAIN reports the corresponding capability.
+- **Edit memories:** **Edit** beside a memory, or **Add** for the lowest empty channel.
+  Change the frequency, name, mode, duplex, tone, bank place or scan skip, then
+  **Review** shows the old and new values side by side. Nothing is written until
+  **Write to radio**. **Clear memory** erases one, after the same comparison.
+  Clearing is refused while either side is showing that memory. There is no undo:
+  keep a copy of your memories from the radio's SD card save.
 - **Radio settings:** open the list to read stored menu values, search by
   setting or group, and tap Reload to read them again. Display, sound, speech,
   units and scan timers can be changed here and are stored in the radio.

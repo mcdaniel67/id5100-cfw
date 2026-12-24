@@ -20,7 +20,38 @@ enum radio_set_what { RADIO_SET_HZ = 1, RADIO_SET_MEMORY = 2, RADIO_SET_MODE = 3
                       RADIO_SET_TONE_VALUE = 15, /* RADIO_TONE_* << 8 | index in stock's list */
                       RADIO_SET_SETTINGS = 16, /* send the menu settings from this id on */
                       RADIO_SET_STEP = 17, /* VFO mode: stock's step index, 14 = Auto (air band) */
-                      RADIO_SET_SETTING = 18 /* menu setting id << 8 | value; the side is ignored */ };
+                      RADIO_SET_SETTING = 18, /* menu setting id << 8 | value; the side is ignored */
+                      RADIO_SET_RECORD = 19, /* send one memory whole, empty or not */
+                      RADIO_SET_EDIT = 20    /* one step of storing a memory; the side is the step, RADIO_EDIT_* */ };
+/* Storing takes every step, in any order between the first and the last. Nothing
+ * is written until STORE or CLEAR, and then only if the memory still is what the
+ * phone was shown (SEEN: radio_crc of the LINK_T_RECORD body it got) and, for
+ * STORE, if the fields arrived whole (radio_crc of the 36 bytes of steps 1-8 and
+ * the number, in struct order). */
+enum { RADIO_EDIT_BEGIN = 0,  /* memory << 16 | SEEN */
+       RADIO_EDIT_HZ = 1, RADIO_EDIT_OFFSET = 2,
+       RADIO_EDIT_FIELDS = 3, /* enum below */
+       RADIO_EDIT_NAME = 4,   /* and 5, 6, 7: four characters each */
+       RADIO_EDIT_PLACE = 8,  /* skip (0, 1, 2 PSKIP) << 16 | bank << 8 | channel in it; bank and channel 255: none */
+       RADIO_EDIT_STORE = 9,  /* crc of the fields */
+       RADIO_EDIT_CLEAR = 10, /* crc of the number alone */
+       RADIO_EDIT_STEPS = 8 };
+/* RADIO_EDIT_FIELDS: mode << 28 | duplex << 26 | tone << 22 | TONE index << 16 |
+ * TSQL index << 8 | DTCS index. Tone is the record's own 0-11 (RADIO_REC_*). */
+enum { RADIO_REC_TONE = 1, RADIO_REC_TSQL = 3, RADIO_REC_DTCS = 5 };
+static inline uint16_t radio_crc(const uint8_t *p, unsigned n)
+{
+    uint16_t c = 0xffffu;
+    while (n--) {
+        unsigned i;
+        c ^= *p++;
+        for (i = 0; i < 8u; ++i) c = (uint16_t)(c >> 1 ^ (c & 1u ? 0x8408u : 0u));
+    }
+    return c;
+}
+/* LINK_T_RECORD: number u16, bank, channel, flags, then the first 27 bytes of the stored
+ * record (notes/APRS-DIAL.md), zero when empty. */
+enum { RADIO_RECORD_LEN = 32, RADIO_RECORD_RAW = 5, RADIO_RECORD_EMPTY = 1, RADIO_RECORD_SKIP = 2, RADIO_RECORD_PSKIP = 4 };
 /* DV (5) is refused: with GPS Auto TX set, DV can transmit by itself. */
 enum { RADIO_OPER_FM = 0, RADIO_OPER_FMN = 1, RADIO_OPER_AM = 3, RADIO_OPER_AMN = 4 };
 enum { RADIO_LEVEL_MAX = 32 };

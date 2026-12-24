@@ -291,5 +291,49 @@ int main(void) {
         ask("status", 24000); assert(!strstr(out, "power") && !strstr(out, "scan") && !strstr(out, "monitor"));
         HAS("\"signal_raw\":496},\"b\":{");
     }
+    {   /* One memory whole, storing it, clearing it. */
+        static struct radio_view e; static struct rin q; uint32_t t = 100000; unsigned i;
+        static const uint8_t rec[27] = {0x05, 0x5a, 0x86, 3, 0x20, 12 << 2, 9 << 4 | 1, 0, 0x40, 0xe4, 1 << 4 | 2 << 2, 'N','I','7','O',' ','"','U',' ',' ',' ',' ',' ',' ',' ',' ',' '};
+        uint8_t body[32] = {0, 6, 2, 17, 2}, all[36]; char tag[8], cmd[96]; const char *at;
+        #define EASK(c) (assert(radio_api(&e, &q, (const uint8_t *)(c), (unsigned)strlen(c), out, sizeof out, t) == strlen(out)), out)
+        #define ANSWER(res) do { uint8_t w_[64], z_[4] = {0}; radio_job_step(&e, &q, t); assert(rin_offerable(&q, t)); rin_offer(w_, z_, &q, t); rin_result(&q, q.id, (res)); t += 10; } while (0)
+        memcpy(body + 5, rec, 27);
+        EASK("channel 6"); HAS("remote_off"); memset(&e, 0, sizeof e);
+        s[LINK_STATE_FLAGS] = 0; s[LINK_STATE_SCREEN] = 3; radio_state(&e, s, t);
+        EASK("channel 1000"); HAS("bad_request"); EASK("channel x"); HAS("bad_request");
+        EASK("channel 6"); HAS("\"pending\":1"); assert(q.cls == RADIO_SET_RECORD && q.value == 6 && q.set);
+        EASK("channel 6"); HAS("pending"); ANSWER(LINK_IN_APPLIED);
+        body[1] = 7; radio_record(&e, body, 32, t); EASK("channel 6"); HAS("pending"); body[1] = 6;      /* another one's */
+        radio_record(&e, body, 32, t); EASK("channel 6"); puts(out);
+        HAS("\"empty\":0,\"memory\":\"C17\",\"hz\":443550000,\"name\":\"NI7O \\\"U\",\"mode\":\"fm-n\",\"duplex\":\"plus\",\"offset_hz\":5000000,\"skip\":\"skip\",\"tone\":\"tone\",\"tone_hz\":100.0");
+        at = strstr(out, "etag\":\""); memcpy(tag, at + 7, 4); tag[4] = 0;
+        static const char *const wrong[] = {"145350000 fm off 0 off - - off", "14535000 fm off 0 off - - off X", "145350000 dv off 0 off - - off X", "145350000 fm up 0 off - - off X",
+            "145350000 fm off 0 tone 100.1 - off X", "145350000 fm off 0 dtcs 24 - off X", "145350000 fm off 0 off - a00 off X", "145350000 fm off 0 off - A0 off X", "145350000 fm off 0 off - - no X",
+            "145350000 fm off 0 off - - off 12345678901234567", "145350000 fm off -1 off - - off X", "145350000 fm off 0 off - - off A\x7f"};
+        for (i = 1; i < sizeof wrong / sizeof *wrong; i++) { snprintf(cmd, sizeof cmd, "write 6 %s %s", tag, wrong[i]); EASK(cmd); HAS("bad_request"); assert(!e.job.on); }
+        EASK("write 6 zzzz 145350000 fm off 0 off - - off X"); HAS("bad_request"); EASK("write 6 0000 145350000 fm off 0 off - - off X"); HAS("changed");
+        snprintf(cmd, sizeof cmd, "write 7 %s 145350000 fm off 0 off - - off X", tag); EASK(cmd); HAS("changed");
+        snprintf(cmd, sizeof cmd, "write 6 %s 145350000 fm minus 600000 tsql 123.0 B05 pskip MY NAME  16 CHAR", tag); EASK(cmd); HAS("\"edit\":6"); assert(e.job.on);
+        EASK("status"); HAS("\"edit\":{\"channel\":6,\"state\":\"working\"}"); EASK("dial a 1"); HAS("busy"); EASK("channel 6"); HAS("busy");
+        for (i = 0; i <= 9; i++) {
+            if (i == 4) { ANSWER(LINK_IN_BUSY); radio_job_step(&e, &q, t); assert(q.state == RIN_EMPTY); t += 200; radio_state(&e, s, t); }  /* busy: the same step again, later */
+            ANSWER(LINK_IN_APPLIED); assert(q.cls == RADIO_SET_EDIT && q.code == i && q.value == e.job.value[i]);
+        }
+        radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"applied\""); assert(!e.job.on && !e.rec_state);
+        assert(e.job.value[0] == (6u << 16 | radio_crc(body, 32)) && e.job.value[1] == 145350000 && e.job.value[2] == 600000 && e.job.value[3] == (0u << 28 | 1u << 26 | 3u << 22 | 12u << 16 | 18u << 8));
+        assert(e.job.value[4] == 0x4d59204e && e.job.value[7] == 0x43484152 && e.job.value[8] == (2u << 16 | 1u << 8 | 5));
+        memset(all, 0, 4); all[3] = 6; for (i = 1; i < 9; i++) radio_put32(all + 4 * i, e.job.value[i]); assert(e.job.value[9] == radio_crc(all, 36));
+        EASK(cmd); HAS("changed");                                                                      /* read it again first */
+        #define READ() do { EASK("channel 6"); ANSWER(LINK_IN_APPLIED); radio_record(&e, body, 32, t); } while (0)
+        READ(); EASK(cmd); ANSWER(LINK_IN_APPLIED); ANSWER(LINK_IN_REFUSED); radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"refused\"");
+        EASK(cmd); radio_job_step(&e, &q, t); t += RIN_TTL_MS; radio_state(&e, s, t); radio_job_step(&e, &q, t); EASK("status"); HAS("no_answer");
+        snprintf(cmd, sizeof cmd, "clear 6 %s", tag); EASK(cmd); ANSWER(LINK_IN_APPLIED); ANSWER(LINK_IN_APPLIED); assert(q.code == RADIO_EDIT_CLEAR && q.value == radio_crc(all, 4));
+        radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"applied\"");
+        memset(body + 4, 0, 28); body[2] = 0x1f; body[3] = 0xff; body[4] = 1; READ(); EASK("channel 6"); HAS("\"empty\":1,\"memory\":\"\"}"); 
+        at = strstr(out, "etag\":\""); memcpy(tag, at + 7, 4); snprintf(cmd, sizeof cmd, "clear 6 %s", tag); EASK(cmd); HAS("refused");
+        snprintf(cmd, sizeof cmd, "write 6 %s 146520000 fm off 600000 off - - off ", tag); EASK(cmd); HAS("\"ok\":1"); assert(e.job.value[3] == (8u << 16 | 8u << 8) && e.job.value[4] == 0x20202020 && e.job.value[8] == 0xffff);
+        e.job.on = 0; memset(&q, 0, sizeof q); t += 5000; radio_state(&e, s, t); EASK("channel 9"); ANSWER(LINK_IN_REFUSED); EASK("channel 9"); HAS("old_firmware");
+        assert(radio_is_request((const uint8_t *)"write 6 ", 8) && radio_is_request((const uint8_t *)"channel 6", 9));
+    }
     puts("radio api: ok");
 }
