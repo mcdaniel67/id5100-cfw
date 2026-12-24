@@ -16,7 +16,9 @@ and that side is idle analog FM, the same entry as the APRS key is used; it give
 30 s after boot. AUTO is never stored, so it is always off after a restart. If stock
 kept the APRS frequency as the VFO's own, leaving APRS still returns to the stored
 one. Turning APRS off, or taking the side for something else, is remembered too.
-Holding QUICK at power-on skips all of it. Host tests only so far; not checked on a radio.
+Holding QUICK at power-on skips all of it. Checked on a radio on side A: on, off and a channel
+change are each stored, and after a power cycle APRS came back disarmed on the same channel
+within 16 s. Side B and the return to a different earlier frequency have host tests only.
 
 ## Dial hook
 
