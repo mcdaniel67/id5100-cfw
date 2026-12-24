@@ -144,7 +144,7 @@ static struct {
     char heard_by[APRS_VIEW_CALL];
 } side_state;
 static int side_home(void);
-static int side_touch(unsigned side, unsigned code);
+static int main_side_touch(unsigned code);
 static unsigned monitor_model(struct aprs_view_input *, struct aprs_view_station *, const uint8_t *, unsigned, unsigned, struct aprs_view *);
 #include "radio_data.h"
 #include "message_data.h"
@@ -785,7 +785,7 @@ uint32_t aprs_ui_action(uint32_t event)
      * always stay stock. */
     if ((event == 0x21u || event == 0x22u) && side_state.shown && !side_state.warn && side_state.side==focus() && !STATE->owned &&
         live_match && cls >= 1 && cls <= 4 && cls == rd8(0xce9u) && !detail &&
-        side_touch(side_state.side, code) && side_home() && !rd8(0xacfcu) && head_has_adl()) {
+        main_side_touch(code) && side_home() && !rd8(0xacfcu) && head_has_adl()) {
         if (event == 0x21u && !STATE->controls.pressed) {
             struct aprs_control_context open = ctx;
             open.home_entry_allowed = 1;
@@ -1117,15 +1117,14 @@ static void side_tick(void)
     side_state.crc = (uint16_t)crc;
     if (crc != previous) side_dirty();
 }
-/* Touch codes the stock head sends for each dual-watch half:
- * `tools/headsim/home_drill.py --touch` (classes 3 and 4 agree). */
-static int side_touch(unsigned side, unsigned code)
+/* Touch codes the stock head sends for the half of the MAIN side, left or right alike; the other
+ * half has its own set, which selects that side. 1F is the frequency of a VFO.
+ * `tools/headsim/home_drill.py --touch` prints both. */
+static int main_side_touch(unsigned code)
 {
-    static const uint8_t right[] = {0x06, 0x23, 0x24, 0x25, 0x26, 0x27, 0x2d};
-    static const uint8_t left[] = {0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x1c};
-    const uint8_t *set = side ? right : left;
-    unsigned n = side ? sizeof right : sizeof left, i;
-    for (i = 0; i < n; ++i) if (set[i] == code) return 1;
+    static const uint8_t codes[] = {0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x1c, 0x1f};
+    unsigned i;
+    for (i = 0; i < sizeof codes; ++i) if (codes[i] == code) return 1;
     return 0;
 }
 void aprs_ui_tick(void)

@@ -248,7 +248,7 @@ static void test_last_heard_back(void)
         aprs_ui_tick(); aprs_ui_tick();
         assert(aprs_channel==1 && channel_ready());
         for (unsigned pass=0;pass<2;++pass) {
-            key(3+b,b?0x24:0x0d);
+            key(3+b,pass?0x1f:0x0d);
             assert(!aprs_ui_action(0x21));
             aprs_ui_tick(); release();
             assert(STATE->owned && EDITOR->page==EDITOR_STATUS && !tune.legacy);
@@ -808,7 +808,7 @@ static void test_side_events(void)
     w16(flags, BEACON_PENDING);
     w32(now, 17000); aprs_ui_tick();
     assert(side_state.warn && memmem(rec, ADL_SIZE, "Select B to send  4m", 20));
-    mapped = 0x55; key(3, 0x24);
+    mapped = 0x55; key(3, 0x0d);
     assert(aprs_ui_action(0x21) == mapped && !STATE->pending_open);
     release();
     dashboard_in.pending = 0; w16(flags, 0);
@@ -846,8 +846,10 @@ static void test_side(void)
     assert(!(aprs_ui_test_ram[0x12423] & 1));
     /* A tap on the other half stays stock; a tap on the APRS half opens the page. */
     mapped = 0x77;
-    key(3, 0x0d); assert(aprs_ui_action(0x21) == mapped && !STATE->pending_open); release();
-    key(3, 0x24); assert(!aprs_ui_action(0x21) && STATE->pending_open == 2);
+    /* The codes name the MAIN side and the other one, not left and right: B is MAIN here. */
+    static const uint8_t other[]={0x05,0x06,0x23,0x24,0x25,0x26,0x27,0x2d,0x30};
+    for (unsigned i=0;i<sizeof other;++i) { key(3, other[i]); assert(aprs_ui_action(0x21) == mapped && !STATE->pending_open); release(); }
+    key(3, 0x1f); assert(!aprs_ui_action(0x21) && STATE->pending_open == 2);
     assert(!aprs_ui_action(0x22));                   /* the hold is consumed too */
     aprs_ui_tick(); assert(pushes == 1 && STATE->owned && !side_state.shown);
     release();

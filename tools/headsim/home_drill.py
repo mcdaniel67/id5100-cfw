@@ -83,11 +83,16 @@ TOUCH = 0x080334F0
 TOUCH_RESULT = 0x2000A000
 
 
-def touch_codes(image: bytes, cls=HOME_CLASS, step=4):
+MAIN_IS_B = 0x80      # +0x68: the MAIN side is B
+MODES = (0x90, 0x114)  # per side, bits 6-7: 2 = VFO
+
+
+def touch_codes(image: bytes, cls=HOME_CLASS, step=4, main_b=False, vfo=False):
     """Key codes the stock head emits for taps on dual-watch home, per half."""
     from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
     drill = HomeDrill(image)
-    drill.paint(home_block(True, cls))
+    drill.paint(home_block(True, cls, {DUALWATCH: DUALWATCH_BIT | (MAIN_IS_B if main_b else 0),
+                                       **{at: 0x90 if vfo else 0x10 for at in MODES}}))
     uc = drill.head.uc
     halves = {"left": set(), "right": set()}
     for y in range(24, 108, step):            # below the chips, above the soft keys
@@ -109,14 +114,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, default=ROOT / "work/images/F_app.bin")
     parser.add_argument("--raster", type=Path, help="save the dual-watch home framebuffer as PBM")
-    parser.add_argument("--touch", action="store_true", help="print the per-half touch codes (class 3 and 4)")
+    parser.add_argument("--touch", action="store_true", help="print the touch codes per half, for each MAIN side")
     args = parser.parse_args()
     image = args.image.read_bytes()
     if args.touch:
-        for cls in (3, 4):
-            halves = touch_codes(image, cls)
+        for cls, main_b, vfo in ((c, b, v) for c in (3, 4) for b in (False, True) for v in (False, True)):
+            halves = touch_codes(image, cls, main_b=main_b, vfo=vfo)
             for half in ("left", "right"):
-                print(f"class {cls} {half}: " + " ".join(f"{code:02x}" for code in sorted(halves[half])))
+                side = "MAIN " if (half == "right") == main_b else "other"
+                print(f"class {cls} {'VFO   ' if vfo else 'memory'} {half:5} {side}: " + " ".join(f"{code:02x}" for code in sorted(halves[half])))
         return
     union = set()
     for cls in (1, 2, 3, 4):

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ID-5100</title>
 <style>
-:root{--bg:#111418;--panel:#191d23;--line:#2a3039;--fg:#e6e8eb;--dim:#8b939e;--acc:#5fb3ff;--ok:#5fd38d;--warn:#f0b35a}
+:root{--bg:#111418;--panel:#191d23;--line:#2a3039;--fg:#e6e8eb;--dim:#8b939e;--acc:#5fb3ff;--ok:#5fd38d;--warn:#f0b35a;--bad:#ff6b5f}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,sans-serif}
 header{display:flex;gap:14px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
 header b{font-size:15px;letter-spacing:.02em}.pill{color:var(--dim);font-variant-numeric:tabular-nums}.pill i{font-style:normal;color:var(--fg)}
@@ -69,7 +69,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 #ed,#rs{margin:auto;width:min(100vw - 24px,440px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:12px;color:var(--fg);overflow:auto}#ed::backdrop,#rs::backdrop{background:#000a}#ed h2,#rs h2{margin:0 0 8px;font-size:16px}
 #edForm{display:grid;grid-template-columns:1fr 1fr;gap:8px}#ed [hidden],#rs [hidden],.find [hidden]{display:none}#edForm label{display:block;min-width:0;font-size:12px;color:var(--dim)}#edForm input,#edForm select{display:block;box-sizing:border-box;width:100%;margin-top:3px}
 #ed table{width:100%;border-collapse:collapse;font-size:14px}#ed th,#ed td{text-align:left;padding:6px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}#ed th{color:var(--dim);font-weight:400}#ed tr.diff td{font-weight:600}#ed tr.diff td:last-child{color:var(--acc)}
-#ed .acts,#rs .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}#edClear{margin-right:auto}#rsList{max-height:50dvh;overflow:auto}#rsList div{padding:6px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}#rsList small{display:block;color:var(--dim)}#edNote{min-height:1.3em}
+#rsList{max-height:50dvh;overflow:auto}#rsList div{padding:6px 0;border-top:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}#rsList small{display:block;color:var(--dim)}#edNote{min-height:1.3em}
 #cfg{margin-bottom:12px}.mem h3{margin:0;padding:10px 12px 4px;font-size:12px;color:var(--acc)}#cfg .row{cursor:default;justify-content:space-between}#cfg .row div{white-space:normal}#cfg .row b,#cfg .row select{max-width:55%}#cfg .row select.ok{border-color:var(--acc)}#cfg .row b{flex:none;text-align:right;overflow-wrap:anywhere}
 .side .top .star{margin:0 8px 0 auto;min-width:44px;font-size:18px;background:var(--bg);color:var(--dim);border-color:var(--line)}.side .top .star.on,.mem .star.on{color:var(--warn);border-color:var(--warn)}
 #favs{margin-bottom:12px}#favs small{display:block;color:var(--dim);font-size:11px;margin-bottom:4px}#favs div{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
@@ -86,6 +86,12 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
 .fkeys button{grid-row:1;min-width:0;min-height:48px;padding:2px;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 12px/1.2 system-ui,sans-serif;cursor:pointer}.fkeys button:disabled{opacity:.45;cursor:default}
 #radio .head{border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 @media (max-width:560px){.sides{grid-template-columns:1fr}}
+/* What a button does shows the same way everywhere. next: goes on, nothing changes yet. write: changes the radio.
+   risk: erases; filled on the last step. exit: leaves, always at the left. */
+.acts{display:flex;gap:6px;margin-top:8px}.acts .next,.acts .write,.acts .risk.last{margin-left:auto}
+button.next,button.write,button.risk.last{color:#0b0d10!important;border-color:transparent!important}button.next{background:var(--acc)!important}button.write{background:var(--ok)!important}
+button.risk{color:var(--bad)!important;border-color:var(--bad)!important}button.risk.last{background:var(--bad)!important;color:#0b0d10!important}
+#ask{margin:auto;width:min(100vw - 24px,360px);box-sizing:border-box;padding:12px;color:var(--fg)}#ask::backdrop{background:#000a}#ask h2{margin:0 0 8px;font-size:16px}#ask p{padding:0 0 4px}
 #tune{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}#tune span{flex:1;min-width:0;color:var(--dim)}
 #tune button{flex:none;min-height:44px;padding:0 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--fg);font:600 14px system-ui,sans-serif;cursor:pointer}#tune button:disabled{opacity:.45}
 .flag{margin-left:6px;font-weight:400}.old{opacity:.5}.sos .call{color:#ff6b5f}.leaflet-popup a{color:#0b62b0}
@@ -126,7 +132,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <div class="find"><button id="memUndo" hidden></button><button id="memSave" disabled>Back up</button><button id="memLoad" disabled>Restore</button><input id="memFile" type="file" accept=".csv,text/csv" hidden></div>
     <p id="memNote"></p><div id="memList"></div></details>
   <dialog id="rs" class="mem" aria-labelledby="rsTitle"><h2 id="rsTitle"></h2><p id="rsNote" role="status"></p><div id="rsList"></div>
-    <div class="acts"><button id="rsStop">Cancel</button><button id="rsGo">Write to radio</button></div></dialog>
+    <div class="acts"><button id="rsStop" class="exit">Cancel</button><button id="rsGo" class="write">Write to radio</button></div></dialog>
   <dialog id="ed" class="mem" aria-labelledby="edTitle"><h2 id="edTitle"></h2>
     <form id="edForm">
       <label>Frequency, MHz<input name="hz" inputmode="decimal" autocomplete="off" placeholder="146.520"></label>
@@ -142,7 +148,7 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     </form>
     <table id="edDiff" hidden><thead><tr><th></th><th>Now</th><th>After</th></tr></thead><tbody></tbody></table>
     <p id="edNote" role="status"></p>
-    <div class="acts"><button id="edClear">Clear memory</button><button id="edBack">Cancel</button><button id="edGo">Review</button></div></dialog>
+    <div class="acts"><button id="edBack" class="exit">Cancel</button><button id="edClear" class="risk">Clear memory</button><button id="edGo" class="next">Review</button></div></dialog>
     <div class="head" id="mirror" hidden><div class="bezel"><canvas id="lcd" width="320" height="128"></canvas>
       <div class="keys"><button data-k="menu">MENU</button><button data-k="home">HOME</button><button data-k="dr">DR</button><button data-k="quick">QUICK</button></div></div>
       <div class="meta"><span id="lcdState">waiting for the radio…</span><span id="lcdAge"></span></div>
@@ -156,9 +162,10 @@ nav button.sel{color:var(--fg);border-color:var(--acc)}
     <div class="filt"><input id="q" type="search" placeholder="callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <span id="chips"><button class="chip" data-h="1">1h</button> <button class="chip" data-h="12">12h</button> <button class="chip" data-h="24">24h</button> <button class="chip" data-h="168">7d</button></span></div>
     <div class="list" id="list"></div>
-    <div class="foot"><span id="foot"></span><button id="clear" title="Forget stored history in this browser">clear</button></div>
+    <div class="foot"><span id="foot"></span><button id="clear" class="risk" title="Forget stored history in this browser">clear</button></div>
   </aside>
 </main>
+<dialog id="ask" class="mem"><h2 id="askTitle"></h2><form method="dialog" class="acts"><button class="exit" value="">Cancel</button><button id="askGo" class="risk last" value="go">Forget</button></form></dialog>
 <script>
 "use strict";
 /* ---------- Radio tab: a client of the Radio API (radio_api.h). ---------- */
@@ -551,7 +558,9 @@ function offsets(){ F.offset.parentNode.hidden=F.duplex.value==="off"; }
 function edStep(review,note=""){
   $("edForm").hidden=review; $("edDiff").hidden=!review; $("edBack").textContent=review?"Back":"Cancel"; $("edNote").textContent=note;
   $("edGo").textContent=!review?"Review":plan?.clear?"Clear it":"Write to radio"; $("edClear").hidden=review||!old||!!old.empty; $("edGo").hidden=false;
+  $("edGo").className=!review?"next":plan?.clear?"risk last":"write";
   for(const b of ed.querySelectorAll("button")) b.disabled=false;
+  if(review){ $("edGo").disabled=true; setTimeout(()=>{ if(!writing) $("edGo").disabled=false; },500); } /* a double tap on Review must not write */
 }
 async function openEditor(n,bank=""){
   const mine=++opening; old=plan=null; $("edTitle").textContent=`Memory ${n}`; edStep(false,"reading…"); $("edForm").hidden=$("edGo").hidden=true; if(!ed.open) ed.showModal();
@@ -892,6 +901,11 @@ const SYM={">":"🚗","k":"🛻","u":"🚚","v":"🚐","j":"🚙","<":"🏍️",
 const icon = p => p&&SYM[p.sym]||"📍";
 
 /* ---------- state ---------- */
+/* A question with the page's own buttons. True if the action was chosen. */
+function ask(title,go){
+  const d=document.getElementById("ask"), b=document.getElementById("askGo"); document.getElementById("askTitle").textContent=title; b.textContent=go; d.returnValue=""; d.showModal();
+  return new Promise(done=>d.addEventListener("close",()=>done(d.returnValue==="go"),{once:true}));
+}
 /* ---------- ships: AIS reports, which the radio passes on as APRS items from AIS via NOGATE (target/ais.h) ---------- */
 const isShip=f=>f.src==="AIS"&&/^NOGATE/.test(f.path);
 const MID={US:"303 338 366 367 368 369",CA:"316",MX:"345",PA:"351 352 353 354 355 356 357 370 371 372 373 374",LR:"636 637",MH:"538",HK:"477",CN:"412 413 414",TW:"416",JP:"431 432",
@@ -1017,7 +1031,7 @@ document.getElementById("list").addEventListener("click",e=>{const r=e.target.cl
   const s=shown()[r.dataset.n]; if(map&&s&&s.lat!==undefined){map.setView([s.lat,s.lon],13); markers[r.dataset.n].openPopup();}});
 for(const [id,v] of [["tSta","sta"],["tRaw","raw"]]) document.getElementById(id).onclick=()=>{view=v;
   document.getElementById("tSta").classList.toggle("sel",v==="sta");document.getElementById("tRaw").classList.toggle("sel",v==="raw");render();};
-document.getElementById("clear").onclick=()=>{if(!confirm(onShips()?"Forget the ships stored in this browser?":"Forget the APRS history stored in this browser?"))return;
+document.getElementById("clear").onclick=async()=>{if(!await ask(onShips()?"Forget the ships stored in this browser?":"Forget the APRS history stored in this browser?","Forget"))return;
   for(const n in shown()) drop(n);
   if(onShips()){ st.ships={}; st.shipLog=[]; }else{ st.stations={}; st.log=[]; } save(); render();};
 

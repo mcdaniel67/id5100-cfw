@@ -862,13 +862,18 @@ class SimulatedE2ETests(unittest.TestCase):
         self.assertEqual(ui.modchip_request(), 30 * 60 * 1130)
         self.assertEqual(ui.read(0x1C3F8, 1), b"\x00")   # no TX command byte
 
-        # Revoke once a grant is present.
+        # Once more keeps it on for good, and once more revokes.
         ui.modchip_peer(grant_s=1800, now_ms=10000)
         ui.set_clock(10000, 0, 0, 0)
         ui.tick()
         ui.page()
         panel = self.screen().panel()
         self.assertIn("30 min", panel.rows[0].text)
+        ui.key(0x1D, 0x0C)
+        self.assertEqual(ui.action(0x21), 0)
+        ui.release()
+        ui.page()
+        self.assertIn("Always", self.screen().panel().rows[0].text)
         ui.key(0x1D, 0x0C)
         self.assertEqual(ui.action(0x21), 0)
         ui.release()

@@ -11,7 +11,8 @@ On MAIN 1.80 with the native dial hook and a 1.26+ head, F3's final
 assigned stock action wins. Turning that side's dial cycles the APRS
 channels. The other dial stays stock. Press APRS on the other side twice
 within four seconds to move it. The first side restores before transfer.
-A focused tap opens Last Heard. Back from Last Heard preserves the mode.
+A focused tap opens Last Heard, on either side (the head's touch codes name the MAIN half
+and the other half, not left and right; some spots between its zones send nothing). Back from Last Heard preserves the mode.
 Entry never arms. Exiting, moving or changing channels disarms. A due
 beacon waits if the stock TX selector is elsewhere. See [APRS-DIAL](APRS-DIAL.md).
 
