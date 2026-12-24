@@ -17,6 +17,9 @@ int aprs_settings_apply(unsigned quiescent); /* RAM apply; boots still disarmed 
 int aprs_settings_save(unsigned quiescent);
 /* Note the APRS mode for the next power-up. 1: nothing to do or a save has begun; 0: not now. */
 void aprs_settings_origin(uint8_t origin[APRS_ORIGIN_BYTES]);
+/* Remote control always on. Set: 1 once it is stored or being stored, else ask again. */
+unsigned aprs_settings_remote(void);
+int aprs_settings_remote_set(unsigned on,unsigned quiescent);
 int aprs_settings_remember(uint8_t resume,const uint8_t origin[APRS_ORIGIN_BYTES],unsigned quiescent);
 void aprs_settings_abort(void);
 void aprs_settings_step(uint32_t now,unsigned quiescent);

@@ -549,7 +549,10 @@ repairs a sum collision.
 MENU > Modchip (`notes/MENU-NATIVE.md` "Slots") is the front-panel switch
 for the XIAO. Its page lists:
 
-- **Remote control**: OK or QUICK grants 30 minutes, or revokes.
+- **Remote control**: OK or QUICK steps Off, 30 min, Always. Always is stored in the
+  settings record (byte 91) once AUTO is disarmed, so it also holds after power-off; the
+  resident tops the grant up. Only this page sets or clears it. `remote-revoke` over the
+  cable cannot outlast it.
 - **Phone TNC**: On, Off, or "Start APRS" when no APRS side can transmit;
   `M`/`m` through the service command byte ([above](#phone-kiss-tnc)).
 - **Link**: No module, Quiet or Active (SCI4 running).

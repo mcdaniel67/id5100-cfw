@@ -25,6 +25,7 @@ static inline unsigned aprs_pref_band(const struct aprs_preferences *p) { return
 static inline unsigned aprs_pref_km(const struct aprs_preferences *p) { return (p->band & APRS_PREF_KM) != 0; }
 static inline unsigned aprs_pref_smart(const struct aprs_preferences *p) { return (p->band & APRS_PREF_SMART) != 0; }
 typedef char preferences_wire_size[(sizeof(struct aprs_preferences)==64u)?1:-1];
+#define APRS_RECORD_REMOTE 91u         /* record byte: 1 = remote control is always on (MENU > Modchip) */
 /* The origin travels in the same record, outside the 64-byte structure. */
 void aprs_origin_encode(uint8_t record[APRS_RECORD_BYTES], const uint8_t origin[APRS_ORIGIN_BYTES]);
 void aprs_origin_decode(const uint8_t record[APRS_RECORD_BYTES], uint8_t origin[APRS_ORIGIN_BYTES]);

@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include "esp_app_desc.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
@@ -163,6 +164,13 @@ void web_rin_result(uint16_t id, uint8_t result) {
 static int token_ok(httpd_req_t *r) {
     char tok[64];
     return httpd_req_get_hdr_value_str(r, "X-Token", tok, sizeof tok) == ESP_OK && !strcmp(tok, OTA_TOKEN);
+}
+/* A browser names the site a request comes from: another site's page must not press keys here. */
+static int own_site(httpd_req_t *r) {
+    char from[80], host[72];
+    if (!httpd_req_get_hdr_value_len(r, "Origin")) return 1; /* not a browser */
+    return httpd_req_get_hdr_value_str(r, "Origin", from, sizeof from) == ESP_OK &&
+        httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) == ESP_OK && strstr(from, "://") && !strcasecmp(strstr(from, "://") + 3, host);
 }
 static esp_err_t reply_json(httpd_req_t *r, const char *status, const char *body) {
     if (status) httpd_resp_set_status(r, status);
@@ -504,6 +512,7 @@ static esp_err_t get_fb(httpd_req_t *r) {
 
 /* POST /api/touch?x=&y= : a tap on the 320x128 head screen (the radio decides). */
 static esp_err_t post_touch(httpd_req_t *r) {
+    if (!own_site(r)) return reply_json(r, "403 Forbidden", "{\"error\":\"origin\"}");
     uint32_t x = query_u32(r, "x", UINT32_MAX), y = query_u32(r, "y", UINT32_MAX);
     char buf[48];
     if (x >= 320 || y >= 128) return reply_json(r, "400 Bad Request", "{\"error\":\"x<320, y<128\"}");
@@ -517,6 +526,7 @@ static esp_err_t post_touch(httpd_req_t *r) {
  * [class of the screen shown, key]. The class comes from the mirrored block. */
 #define SCREEN_CLASS 0x55
 static esp_err_t post_key(httpd_req_t *r) {
+    if (!own_site(r)) return reply_json(r, "403 Forbidden", "{\"error\":\"origin\"}");
     char q[32], v[12], buf[48];
     uint8_t code = 0;
     if (httpd_req_get_url_query_str(r, q, sizeof q) == ESP_OK && httpd_query_key_value(q, "k", v, sizeof v) == ESP_OK)

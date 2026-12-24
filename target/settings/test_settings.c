@@ -108,6 +108,17 @@ static void resume(void)
     s->status=SETTINGS_RAM;assert(!aprs_settings_remember(0,one,1));s->status=SETTINGS_SAVED;
     assert(aprs_settings_remember(0,two,1)&&s->save_requested);for(i=0;i<200&&s->save_requested;++i) aprs_settings_step(i,1);
     aprs_settings_init();assert(s->active.band==APRS_PREF_KM);
+    /* Remote control always on: kept apart from APRS mode, across power-up, a menu save and mode changes. */
+    assert(!aprs_settings_remote()&&aprs_settings_remote_set(0,1)&&!s->save_requested);
+    assert(!aprs_settings_remote_set(1,0)&&!aprs_settings_remote());
+    s->status=SETTINGS_RAM;assert(!aprs_settings_remote_set(1,1)&&!aprs_settings_remote());s->status=SETTINGS_SAVED;
+    #define SETTLE() for(i=0;i<200&&s->save_requested;++i) aprs_settings_step(i,1);aprs_settings_init();assert(s->status==SETTINGS_SAVED)
+    assert(aprs_settings_remote_set(1,1)&&s->save_requested);SETTLE();assert(aprs_settings_remote()&&s->active.band==APRS_PREF_KM);
+    assert(aprs_settings_remote_set(1,1)&&!s->save_requested);
+    assert(aprs_settings_remember(on,one,1));SETTLE();assert(aprs_settings_remote()&&s->active.band==(APRS_PREF_KM|on));
+    s->draft.interval_s=240;assert(aprs_settings_save(1));SETTLE();assert(aprs_settings_remote()&&s->active.interval_s==240&&(aprs_settings_origin(got),!memcmp(got,one,sizeof one)));
+    assert(aprs_settings_remote_set(0,1));SETTLE();assert(!aprs_settings_remote()&&s->active.band==(APRS_PREF_KM|on)&&(aprs_settings_origin(got),!memcmp(got,one,sizeof one)));
+    #undef SETTLE
     /* An older build reads only bytes 73-77 and the packet. */
     p.band=on;aprs_preferences_encode(data,&p,9);assert(!data[73]&&!data[76]&&!data[77]&&data[78]==on&&aprs_preferences_decode(data,&q,&seq)&&q.band==on);
 }

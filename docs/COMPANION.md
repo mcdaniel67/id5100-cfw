@@ -20,9 +20,15 @@ in the [roadmap](../notes/ROADMAP.md#1-companion-modchip).
 | **Companion** | `--companion` | XIAO; PC renderer with your head image for the mirror and taps | Received APRS and an opt-in phone KISS TNC, MENU > Modchip, and a screen mirror with web touch/HOME/DR/MENU/QUICK at 153,600 while granted |
 | **Standalone** | no flag | Nothing | APRS on the radio. SCI4 untouched. Use it when no XIAO is wired. |
 
-Remote input is off at boot. Only a debug-cable `remote-auth` or the grant on
-MENU > Modchip turns it on; the embedder and the audit refuse an image that
+Remote input is off until you turn it on. MENU > Modchip > Remote control steps
+through Off, 30 min and Always; Always holds after power-off. A debug-cable
+`remote-auth` also grants a limited time. The embedder and the audit refuse an image that
 starts granted.
+
+**With Always, anyone on that Wi-Fi network, or in Bluetooth range, can tune the radio
+and edit its memories and settings at any time.** There is no password. It
+suits a home network, not a shared one. It cannot transmit: PTT and voice keys are refused,
+and the phone TNC keeps its own switch, off at power-up. Pages of other web sites are refused.
 
 **The renderer is required for the mirror and for touch.** The XIAO only
 relays MAIN's 0x444-byte display block. `tools/headsim/live.py` runs on a PC

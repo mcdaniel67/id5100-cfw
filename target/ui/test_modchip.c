@@ -67,7 +67,13 @@ int main(void)
     fresh();
     modchip_render(&s, &v, page);
     assert(row_is(2, 1, "Remote control", "30 min"));
+    assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_ALWAYS);
+    v.always = 1;
+    fresh();
+    modchip_render(&s, &v, page);
+    assert(row_is(2, 1, "Remote control", "Always"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_REVOKE);
+    v.always = 0;
 
     /* The other row: the phone KISS TNC. */
     assert(modchip_key(&s, &v, MODCHIP_DOWN) == MODCHIP_NONE && s.selected == MODCHIP_TNC);

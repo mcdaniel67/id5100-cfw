@@ -76,6 +76,21 @@ int aprs_settings_remember(uint8_t resume,const uint8_t origin[APRS_ORIGIN_BYTES
 #endif
     return 1;
 }
+unsigned aprs_settings_remote(void) { return SETTINGS->magic==APRS_SETTINGS_MAGIC && SETTINGS->journal.record[APRS_RECORD_REMOTE]==1u; }
+int aprs_settings_remote_set(unsigned on,unsigned quiescent)
+{
+#ifdef APRS_STORAGE_ENABLE
+    struct aprs_settings *s=SETTINGS;
+    if(aprs_settings_remote()==(on!=0)) return 1;
+    if(!quiescent || aprs_settings_busy() || s->status==SETTINGS_RAM || !aprs_preferences_valid(&s->active)) return 0;
+    s->journal.record[APRS_RECORD_REMOTE]=on!=0;
+    s->draft=s->active;
+    s->save_requested=1;s->status=SETTINGS_SAVING;
+#else
+    (void)on;(void)quiescent;
+#endif
+    return 1;
+}
 void aprs_settings_step(uint32_t now,unsigned quiescent)
 {
 #ifdef APRS_STORAGE_ENABLE
@@ -84,9 +99,11 @@ void aprs_settings_step(uint32_t now,unsigned quiescent)
     if(!quiescent && (s->journal.phase==STORE_IDLE || s->journal.phase==STORE_DONE || s->journal.phase==STORE_ERROR)) return; /* ownership needed to begin; once begun always finish/abort */
     if(s->journal.phase==STORE_IDLE || s->journal.phase==STORE_DONE || s->journal.phase==STORE_ERROR) {
         uint8_t origin[APRS_ORIGIN_BYTES];
+        const uint8_t remote=(uint8_t)aprs_settings_remote();
         aprs_settings_origin(origin);
         if(!aprs_journal_begin(&s->journal,&s->draft,now)) { s->save_requested=0;s->status=SETTINGS_FAILED;return; }
-        aprs_origin_encode(s->journal.record,origin);
+        s->journal.record[APRS_RECORD_REMOTE]=remote;
+        aprs_origin_encode(s->journal.record,origin);  /* and the checksum */
     }
     aprs_journal_step(&s->journal,now);
     if(s->journal.phase==STORE_DONE) {

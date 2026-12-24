@@ -38,6 +38,7 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
 
     l.n = 0;
     if (v->link == MODCHIP_NO_MODULE) put(&l, "--");
+    else if (v->always) put(&l, "Always");
     else if (v->grant_s) minutes(&l, v->grant_s);
     else put(&l, "Off");
     row(page, at++, s->selected == MODCHIP_REMOTE, "Remote control", &l);
@@ -81,7 +82,7 @@ unsigned modchip_key(struct modchip_page *s, const struct modchip_view *v, unsig
     if (key != MODCHIP_OK) return MODCHIP_NONE;
     if (s->selected == MODCHIP_REMOTE) {
         if (v->link == MODCHIP_NO_MODULE) return MODCHIP_NONE;
-        return v->grant_s ? MODCHIP_REVOKE : MODCHIP_GRANT;
+        return v->always ? MODCHIP_REVOKE : v->grant_s ? MODCHIP_ALWAYS : MODCHIP_GRANT; /* Off, 30 min, Always */
     }
     return v->tnc ? MODCHIP_TNC_OFF : v->tx_ready ? MODCHIP_TNC_ON : MODCHIP_NONE;
 }

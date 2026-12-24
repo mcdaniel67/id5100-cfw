@@ -179,7 +179,7 @@ const getJson=(url,o)=>{
   last=r.catch(()=>{}); return r;
 };
 const api=q=>getJson("/api/radio",q?{method:"POST",headers:{"X-Radio":"1"},body:q}:{cache:"no-store"});
-const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control",busy:"The radio is busy, try again",
+const WHY={remote_off:"Remote control is off. On the radio: MENU › Modchip › Remote control (press again for Always)",busy:"The radio is busy, try again",
   refused:"The radio refused that",not_home:"Go to the radio's Home screen first",one_step_only:"Memories move one at a time",
   aprs_side:"APRS is using that side",not_shown:"That key is no longer on the radio's bar",tx_key:"That key can transmit, so this page will not press it",
   writes_memory:"That key overwrites a memory, so this page will not press it",

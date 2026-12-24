@@ -1073,7 +1073,19 @@ static void test_modchip(void)
     w32(COMP(grant_left), 600u * LINK_COMP_PASSES_PER_S);
     page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
     assert(page_row(2, "> Remote control    10 min"));
+    /* Again: Always. The tick tops the grant up, and only when it has run down a minute. */
+    key(0x1d, 4); assert(!aprs_ui_action(0x21) && !rd32(COMP(request))); release();
+    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
+    assert(page_row(2, "> Remote control    Always"));
+    aprs_settings_state()->magic = APRS_SETTINGS_MAGIC;
+    remote_tick(10000); assert(rd32(COMP(request)) == 30u * 60u * LINK_COMP_PASSES_PER_S);
+    w32(COMP(request), 0); w32(COMP(grant_left), 1799u * LINK_COMP_PASSES_PER_S);
+    remote_tick(10000); assert(!rd32(COMP(request)));
+    w32(COMP(grant_left), 0); w32(0x1c00c, 0); remote_tick(10000); assert(!rd32(COMP(request)));   /* no module: nothing asked */
+    w32(0x1c00c, 0x1d000);
+    /* Once more: off, and it stays off. */
     key(0x1d, 4); assert(!aprs_ui_action(0x21) && rd32(COMP(request)) == LINK_COMP_REVOKE); release();
+    w32(COMP(request), 0); remote_tick(10000); assert(!rd32(COMP(request)));
     /* Down to the phone TNC: QUICK turns it on through 'M', then 'm' ends it. */
     press(7);
     assert(aprs_owner == APRS_NONE);                          /* no APRS side: refused */

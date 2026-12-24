@@ -414,7 +414,9 @@ def remote_command(p: dbg.Port, image: Path, on: bool, minutes: int = 30) -> Non
     else:
         dbg.write_pool(p, rin + RIN_ON, b"\0")
         release_remote_press(p, image)
-        print("remote control revoked")
+        time.sleep(0.3)
+        print("remote control revoked" if dbg.peek(p, rin + RIN_ON, 1) == b"\0" else
+              "remote control is set to Always on the radio and came straight back (MENU > Modchip turns it off)")
 
 
 def set_mode(p: dbg.Port, image: Path, mode: str) -> None:

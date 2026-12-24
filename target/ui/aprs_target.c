@@ -177,6 +177,9 @@ static void channel_reset(void)
 }
 
 static void keep_reset(void);
+#ifdef COMPANION
+static void modchip_reset(void);
+#endif
 static void init(void)
 {
     if (STATE->magic != APRS_UI_MAGIC) {
@@ -196,6 +199,9 @@ static void init(void)
         wipe(&traffic,sizeof traffic);
         channel_reset();
         keep_reset();
+#ifdef COMPANION
+        modchip_reset();
+#endif
         STATE->magic = APRS_UI_MAGIC;
         aprs_editor_init(EDITOR);
     }
@@ -622,10 +628,12 @@ static void radio_key(unsigned touch)
 #ifdef COMPANION
 /* MENU > Modchip (modchip.h, notes/LINK.md "Modchip menu"): its own stock
  * screen (36, a copy of Version's record) and the link module's companion
- * block. Front-panel keys here are the only writers of a grant request. */
+ * block. Only front-panel keys here ask for a grant, or choose Always, which
+ * modchip_tick() then keeps renewing, also after power-off. */
 static struct modchip_page modchip;          /* private RAM */
 #define MODCHIP_SEARCH_MS 15000u
-static struct { uint32_t passes, at, since; uint8_t pressed, shown, pop; } mc;
+static struct { uint32_t passes, at, since; uint8_t pressed, shown, pop, always; } mc;   /* always: 0 not read yet, 1 off, 2 on */
+static void modchip_reset(void) { wipe(&mc, sizeof mc); }
 /* Stock gives free screen 36 no BACK/MENU behavior: we pop it ourselves,
  * from the tick like the APRS push (FFF54081 pops one stack level). */
 #ifdef APRS_UI_HOST_TEST
@@ -669,6 +677,7 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     v->heard_s = age / LINK_COMP_PASSES_PER_S;
     left = rd32(COMP_AT(grant_left));
     v->grant_s = left ? (left + LINK_COMP_PASSES_PER_S - 1u) / LINK_COMP_PASSES_PER_S : 0u;
+    v->always = mc.always == 2u;
     v->info = rd8(COMP_AT(info)) == 1u;
     for (i = 0; i < 4u; ++i) v->ip[i] = rd8(COMP_AT(ip) + i);
     for (i = 0; i < 8u; ++i) {
@@ -704,11 +713,21 @@ static void modchip_act(unsigned code)
     modchip_fill(&v, heard_now());
     switch (modchip_key(&modchip, &v, key)) {
     case MODCHIP_GRANT: wr32(COMP_AT(request), MODCHIP_GRANT_MIN * 60u * LINK_COMP_PASSES_PER_S); break;
-    case MODCHIP_REVOKE: wr32(COMP_AT(request), LINK_COMP_REVOKE); break;
+    case MODCHIP_ALWAYS: mc.always = 2; break;
+    case MODCHIP_REVOKE: mc.always = 1; wr32(COMP_AT(request), LINK_COMP_REVOKE); break;
     case MODCHIP_TNC_ON: wr8(0x1c3f8u, 'M'); break;   /* beacon_run checks TX ownership */
     case MODCHIP_TNC_OFF: wr8(0x1c3f8u, 'm'); break;
     default: break;
     }
+}
+/* Always on: top the grant up while the module runs. The choice is stored when nothing is armed. */
+static void remote_tick(uint32_t now)
+{
+    if (!service_ready() || aprs_settings_state()->magic != APRS_SETTINGS_MAGIC) return;
+    if (!mc.always) mc.always = (uint8_t)(1u + aprs_settings_remote());
+    (void)aprs_settings_remote_set(mc.always == 2u, quiescent());
+    if (mc.always == 2u && comp_live(now) && rd32(COMP_AT(grant_left)) < (MODCHIP_GRANT_MIN - 1u) * 60u * LINK_COMP_PASSES_PER_S)
+        wr32(COMP_AT(request), MODCHIP_GRANT_MIN * 60u * LINK_COMP_PASSES_PER_S);
 }
 /* After the page: a panel record must not outlive it onto another class-1D screen. */
 static void modchip_tick(void)
@@ -1116,6 +1135,7 @@ void aprs_ui_tick(void)
     init();
 #ifdef COMPANION
     modchip_tick();
+    remote_tick(heard_now());
 #endif
     if (service_ready()) radio_tick(heard_now());
     heard_tick();
