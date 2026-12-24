@@ -13,6 +13,7 @@
 #define RIN_TTL_MS 3000u        /* tap to radio: older input is dropped */
 #define RIN_REOFFER_MS 1200u    /* no RESULT: offer the same id again */
 #define RIN_HOLD_MS 150u
+#define RIN_KEY_GAP_MS 300u     /* key to key: the hold, then long enough for stock to see it released */
 
 enum { RIN_EMPTY, RIN_DECODE, RIN_READY, RIN_OFFERED };
 struct rin {
@@ -20,7 +21,8 @@ struct rin {
     uint8_t set;                /* 1: cls/code/value are a SET request (what, side, value) */
     uint32_t value;
     uint16_t id, x, y, last_id;
-    uint32_t at_ms, offered_ms;
+    uint32_t at_ms, offered_ms, key_ms; /* key_ms: when the last key press went out */
+    uint8_t key_down;                   /* key_ms is worth looking at */
     uint32_t taps, keys, no_target, applied, unauthorized, busy, refused, expired;
 };
 
@@ -67,8 +69,13 @@ static inline uint16_t rin_set(struct rin *r, uint8_t what, uint8_t side, uint32
     return id;
 }
 static inline uint16_t rin_key(struct rin *r, uint8_t code, uint32_t now) { return rin_key_on(r, 0x1d, code, now); }
+/* A press sent while the last one is still held is lost: link3 says busy, or stock
+ * sees one long press. A re-offer is the same press, and settings and dials hold nothing. */
+static inline int rin_is_key(const struct rin *r) { return !r->set && (r->cls & 0xfe) != LINK_IN_DIAL; }
 static inline int rin_offerable(struct rin *r, uint32_t now) {
     rin_expire(r, now);
+    if (r->key_down && now - r->key_ms >= RIN_KEY_GAP_MS) r->key_down = 0;
+    if (r->state == RIN_READY && r->key_down && rin_is_key(r)) return 0;
     return r->state == RIN_READY || (r->state == RIN_OFFERED && now - r->offered_ms >= RIN_REOFFER_MS);
 }
 static inline unsigned rin_offer(uint8_t *wire, const uint8_t seq[4], struct rin *r, uint32_t now) {
@@ -76,6 +83,7 @@ static inline unsigned rin_offer(uint8_t *wire, const uint8_t seq[4], struct rin
         (uint8_t)(r->id >> 8), (uint8_t)r->id, r->cls, r->code, RIN_HOLD_MS >> 8, RIN_HOLD_MS & 255};
     r->state = RIN_OFFERED;
     r->offered_ms = now;
+    if (rin_is_key(r)) { r->key_ms = now; r->key_down = 1; }
     if (r->set) {
         uint8_t s[LINK_INPUT_SET_LEN - 1] = {LINK_INPUT_SET, seq[0], seq[1], seq[2], seq[3],
             (uint8_t)(r->id >> 8), (uint8_t)r->id, r->cls, r->code, (uint8_t)(r->value >> 24),

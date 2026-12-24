@@ -268,6 +268,15 @@ int main(void) {
             assert(seen == 256 && r.state == RIN_EMPTY);
             assert(radio_is_request((const uint8_t *)"settings 0", 10) && radio_is_request((const uint8_t *)"tonevalue a", 11));
         }
+        {   /* The next key waits for the last one to be let go; settings and dials do not. */
+            struct rin q; memset(&q, 0, sizeof q); uint8_t wire[64]; const uint8_t seq[4] = {0};
+            uint32_t at = 0xffffff80u;                          /* across the clock's wrap */
+            rin_key_on(&q, 3, RADIO_SWAP_MAIN, at); assert(rin_offerable(&q, at)); rin_offer(wire, seq, &q, at); rin_result(&q, q.id, LINK_IN_APPLIED);
+            rin_key_on(&q, 4, RADIO_SWAP_MAIN, at + 40); assert(!rin_offerable(&q, at + 40) && !rin_offerable(&q, at + 299) && q.state == RIN_READY);
+            assert(rin_offerable(&q, at + 300)); rin_offer(wire, seq, &q, at + 300); assert(rin_offerable(&q, at + 300 + RIN_REOFFER_MS)); rin_result(&q, q.id, LINK_IN_APPLIED);
+            rin_set(&q, RADIO_SET_POWER, 0, 1, at + 310); assert(rin_offerable(&q, at + 310)); q.state = RIN_EMPTY;
+            rin_key_on(&q, LINK_IN_DIAL | 1, 1, at + 310); assert(rin_offerable(&q, at + 310));
+        }
         /* An older MAIN: none of the new keys, and no scan. */
         radio_state(&v, s, 24000);
         ask("status", 24000); assert(!strstr(out, "power") && !strstr(out, "scan") && !strstr(out, "monitor"));
