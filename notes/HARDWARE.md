@@ -98,7 +98,7 @@ on the **top edge of the top side**, beside connector `J400`.
 
 R902 and R909 are 10 kΩ networks on TDI/TMS/TDO/TRST/TCK/EMLE/MD0/MD1. The full
 p.54 drawing shows CP318 pulled down and CP322/CP326 pulled up to CP327.
-Verify against the board with the [pad checklist](SCI4-PAD-CHECKS.md). The ball/port data is from `work/docs/rx610-pins.tsv`, and
+The ball/port data is from `work/docs/rx610-pins.tsv`, and
 the pad↔net order is read off the drawing, not the extracted text (which
 scrambles it).
 
@@ -168,8 +168,7 @@ real reset. However, with the XIAO powered, a radio DC pull kept RAM and
 peripheral state byte for byte. Neither signal wire was isolated and
 off-state current was not measured, so the back-power path is not
 established. See [the RX_FAULT latch](APRS-RX.md#known-bug-a-leftover-sampler-latches-rx_fault).
-This test covered one burst only. Later link, BLE and messaging results
-are tracked in the [roadmap](ROADMAP.md).
+This test covered one burst only. Later results are in [LINK](LINK.md).
 
 Private bench artifacts (SHA-256, relative to the directory above):
 
@@ -203,7 +202,7 @@ ping  pNI7O4
 The reply matched A5 36 43 35 exactly. MAIN passed the same idle checks
 afterward, including disarmed state, stopped SCI4 and P0.DDR/ICR both
 zero. No RF test or flash operation was performed. Short exchanges are
-verified in both directions. Sustained operation remains untested.
+verified in both directions. Sustained operation is covered in [LINK](LINK.md).
 
 Private RAM image SHA-256 values (RX GCC 15.2.0 and ESP-IDF 6.1):
 
@@ -293,3 +292,49 @@ before relying on it. It does not replace QUICK+power for the updater.
    `peek 0x87404 4` (DTCVBR = 0?), `peek 0x8740C 1` (DTCST = 0?).
 3. Both directions passed short bursts. Keep received bytes isolated from
    command handlers. Assess buffering separately for sustained traffic.
+
+## XIAO power design (not built)
+
+The [Icom service manual](https://fccid.io/m/c2b41e81921bebb2776d2fa359b7bb670fad7938d57a24548b1d5c6f338abe43.pdf)
+shows the voltage diagram on PDF page 16, PCON on page 18 and the MAIN
+schematic on page 55. PCON is high for power on. Q301 drives Q302/Q306.
+IC313 and IC321 provide 8V and CONT8V. Verify one as a high-impedance
+on/off indication, including power save, boot and update modes. PSC controls
+5VS in power save. BT_SW follows the Bluetooth option. Neither is a reliable
+proxy for front-panel power without measurements.
+
+C1340, IC323 and D333 show a backup path toward IC311, the CPU regulator.
+This is an alternative explanation for retention. It does not establish
+how long the processor stays powered. Earlier joint power removal is not
+proof of a specific D6 leakage path.
+
+Proposed carrier:
+
+- Protected, fused radio input branch to a low-noise, low-standby-current
+  5 V converter. A conditioned radio-on sense enables it. Default off on
+  an open sense lead. Keep converter switching currents out of signal returns.
+  Do not use CP327 or the Bluetooth supply as the XIAO power source.
+- Separate USB service power from the converter with reverse-current blocking
+  or a physical service disconnect. The [XIAO C5 pin map](https://wiki.seeedstudio.com/xiao_esp32c5_getting_started/)
+  labels 5V as VBUS. Verify the actual carrier power path in both directions.
+  [Espressif's C5 design guide](https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32c5/esp-hardware-design-guidelines-en-master-esp32c5.pdf)
+  specifies at least 600 mA for a single 3.3 V chip supply. That is not a
+  measured load on this carrier or an available radio rail budget.
+- Both UART directions high impedance whenever either endpoint is off or
+  resetting. Evaluate a dual-supply buffer such as the
+  [TI TXU0202](https://www.ti.com/product/TXU0202) with hardware output
+  enable qualified by radio-on and local power good. Verify idle bias on
+  both sides, especially the current open-drain D6. Ioff alone does not
+  cover a partially powered rail. Block unsolicited boot output.
+- Keyed, strain-relieved connector to a removable exterior XIAO pod.
+  Expose USB-C and BOOT/RESET for service. Leave the antenna clear of
+  metal, fan and cables. Normal operation needs only radio power. USB service
+  is an explicit exception and must never keep MAIN alive.
+
+Before choosing a tap, measure the sense signal with DC present and the
+front panel off, on, in power save, during restart and in QUICK. Compare
+stock and modified off current. Test radio-only, USB-only, both, neither
+and power transitions. Check for unintended rail voltage on both boards,
+Wi-Fi current peaks, brownouts, OTA interruption and rollback, thermal rise,
+audio noise and receiver sensitivity with the case closed. For the noise
+test vary the programming cable, UART traffic and Wi-Fi separately.

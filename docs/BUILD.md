@@ -25,7 +25,6 @@ No vendor download, installer, image or raw capture is included.
 freestanding GNU RX configure/build commands. Target makefiles generally
 accept `RX_PREFIX=...`; the integrated builder and some checks still expect
 `~/opt/rx`, so custom toolchain installation paths are not universally supported.
-A one-command pinned toolchain bootstrap is roadmap infrastructure work.
 
 ## Host-only checks (no vendor image or radio)
 
@@ -78,7 +77,8 @@ Add `--companion` for the companion profile,
 which embeds link4 ([Companion setup](COMPANION.md)), and build the head with
 `--menu-slots`; omit them for standalone. Querying identity and flashing are separate,
 owner-coordinated actions. The builder forces a clean service/platform compile.
-The explicit manifest path keeps the generated manifest under `work/`.
+Private options: `--memory-file` (memory names), `--repeater-csv` (nearby repeaters), `--aprs-bank`
+([channel bank](../notes/APRS-DIAL.md#optional-channel-bank)); `--reuse-generated` keeps the lists of the last build.
 
 ### Names
 

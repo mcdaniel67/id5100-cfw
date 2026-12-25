@@ -1,13 +1,11 @@
 # MAIN to XIAO link
 
-The XIAO ESP32-C5 on the MAIN debug pads ([wiring](HARDWARE.md#xiao-esp32-c5-wired-test))
-exchanges framed messages with MAIN on SCI4. There is one module, `link4`
-(`target/modules/link0/link0.c`), embedded by `--companion`. It grew through
-link0 (outbound), link1 (replies), link2 (messages) and link3 (remote input);
-those sections below keep the design and bench evidence, but the variants are
-no longer built. A resident transport is a separate proposal: [below](#resident-link-v1-proposal-not-built).
+The XIAO ESP32-C5 on the MAIN debug pads ([wiring](HARDWARE.md#xiao-esp32-c5-wired-test)) exchanges framed
+messages with MAIN on SCI4. MAIN's side is one module, `link4` (`target/modules/link0/link0.c`),
+embedded by `--companion`. Names such as link0 to link3 and rx5 to rx7 in the evidence below are its
+earlier builds; none is built any more.
 
-## Framing (v0)
+## Framing
 
 SCI4 TxD4 (CP322) to XIAO D7, 8N1 at `LINK_BAUD` (153,600). Both
 ends take that one constant from `frames.h`; lower it for long wiring. Frames are SLIP-delimited
@@ -22,18 +20,15 @@ The body type is its first byte.
 | `02` | RUN | `gen`, offset u16 big-endian, 1–48 bytes of the display block |
 | `03` | COMMIT | `gen`. Runs since the previous commit form one update |
 | `04` | STATS | version, flags, then u32 big-endian `ax_lost ax_sent runs commits refreshes wire_lost` |
-| `0E` MEMORIES | from u16, next u16 (`FFFF` = done), then that memory, if any: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
-| `05` STATE | version 4 (3 from older flash builds, 2 from the all-RAM bench form and older MAIN), screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. Version 3 adds, per side, working record bytes 4-14, monitor and skip, then TX power (VHF, UHF), scanning and pop-up (layout in `frames.h`). Version 4 adds, per side, the DTCS index and the volume and squelch steps. About 5 a second while remote control is on, half that while the CPU carries the link ([Radio API](#radio-api)) |
+| `05` | STATE | version 4 (3 from older flash builds, 2 from the all-RAM bench form and older MAIN), screen class, flags, then for A and B: Hz u32, mode byte, busy, signal ADC u16, name 16 B, memory label 6 B, memory number u16. Version 3 adds, per side, working record bytes 4-14, monitor and skip, then TX power (VHF, UHF), scanning and pop-up (layout in `frames.h`). Version 4 adds, per side, the DTCS index and the volume and squelch steps. About 5 a second while remote control is on, half that while the CPU carries the link ([Radio API](#radio-api)) |
+| `0E` | MEMORIES | from u16, next u16 (`FFFF` = done), then that memory, if any: number u16, bank, channel, Hz u32, name 16 B ([Radio API](#radio-api)) |
 
 ## Display mirror
 
-The mirror covers the 0x444-byte block at MAIN RAM `0xC94`, which MAIN sends to
-the head ([MAIN-LINK](MAIN-LINK.md)). link0 compares it against a shadow at
-`0x1E000–0x1E443` and scans up to 128 bytes per tick. It sends each changed
-run, merging gaps shorter than 4 bytes. A sweep that sent runs ends with a
-COMMIT. On an idle sweep it sends one 48-byte refresh chunk about every
-100 ms, followed by a COMMIT. A XIAO that reboots or drops bytes therefore
-converges within roughly 2.5 s without any request. The tick runs in the
+The mirror covers the 0x444-byte block at MAIN RAM `0xC94`, which MAIN sends to the head
+([MAIN-LINK](MAIN-LINK.md)). The module keeps a checksum per 48-byte chunk and sends a changed chunk whole;
+a sweep that sent something ends with a COMMIT. When idle it resends one chunk about every 100 ms, so an
+XIAO that rebooted or lost bytes catches up in about 2.5 s without asking. The tick runs in the
 foreground like the head sender, so a run never contains a half-written record.
 
 `link_rx.h` applies runs and snapshots the block on each COMMIT. It marks the
@@ -71,127 +66,47 @@ frame. All demo GIFs under `notes/assets/` are rendered
 this way; no camera captures remain. `--clip modchip` expects the Modchip
 page on screen; the other clips start from the APRS-side Home screen.
 
-## Priorities and budget
+## Priorities
 
-Each tick sends one byte at most (about 1,130 passes/s against 960 bytes/s at
-9600). Frame choice: pending AX.25 first, then STATS every 2 s, then display
-runs or a commit, then refresh. A busy display delays APRS frames by at most
-one frame, about 60 ms. SCI4 stays enabled while link0 runs, and it never
-takes an SCI4 another owner has enabled.
+Pending AX.25 goes first, then ship recordings, STATS every 2 s, display runs or a commit, then refresh.
+The module never takes an SCI4 that another owner has enabled.
 
-## Operating link0
+## Poll and reply
 
-`tools/link0.py status|load|unload` runs over RTS05. It runs idle checks,
-writes in 32-byte blocks with readback and per-block retry after a lost
-reply, and enables the tick last. Unload clears the module pointer first.
-If SCI4 was left mid-burst, unload stops it. MSTPCRB is little-endian in byte
-reads, so the SCI4 module-stop bit is bit 3 of `0x80017`.
-
-A stopped clock can hide retained TE/RE bits. On the bench SCR read 00
-while stopped and 30 with the clock restored. Releasing the pin mux alone
-did not recover the link. Check ownership before diagnosing a silent UART.
-The cause of the retained state remains open.
-
-Removing both supplies dropped link0. Radio DC removal alone left RAM
-intact in one test. The current path is unverified ([RX_FAULT latch](APRS-RX.md#known-bug-a-leftover-sampler-latches-rx_fault)).
-
-## Live result, 2026-12-13
-
-On MAIN 1.82-E00 with head 1.27-000, link0 replaced kissrx in place. The XIAO
-counted 201 commits with 0 bad frames, a complete mirror, and APRS frames
-forwarded with 0 lost. The rendered framebuffer matched the radio's Home
-screen: the APRS side with Last Heard and the radar, the SUB repeater memory,
-the clock and the soft keys. Host tests: `hardware/xiao-kiss/test_link.c`
-covers cold convergence, sparse edits, END and ESC in data, a rebooted
-receiver, AX.25 priority, stats, the untyped stream and SCI4 contention.
-
-## link1 RAM build · duplex status
-
-This opt-in build shares the v0 sender. It adds a single typed exchange
-on the existing 9600 8N1 wires. It uses neither DTC nor new permanent RAM.
-The first byte is type 09, followed by a kind and a big-endian u32 poll
-sequence. Only kind 2 includes one more byte.
+MAIN polls; the XIAO speaks only in answer. Type `09`, a kind and a big-endian u32 poll sequence:
 
 | Kind | Direction | Meaning |
 |---|---|---|
-| 1 | MAIN → XIAO | Poll with current service pass number |
-| 2 | XIAO → MAIN | Same sequence plus BLE subscribed flag (0 or 1) |
-| 3 | MAIN → XIAO | Receipt confirming the one accepted reply |
+| 1 | MAIN → XIAO | Poll with the current service pass number |
+| 2 | XIAO → MAIN | The same sequence plus BLE subscribed (0 or 1) |
+| 3 | MAIN → XIAO | Receipt for the one accepted reply |
 
-In mirror mode MAIN polls every 2,260 passes when AX.25 allows it. Replies
-must pass the SLIP, CRC, length, kind, subscription range and sequence
-checks within 1,000 passes. Duplicate replies cannot trigger another
-receipt. No debug parser, memory write, key, tune or RF request can be
-selected by the peer. CRC and sequence protect integrity and freshness,
-not authentication.
+A reply must pass the framing, length, CRC and sequence checks in time; a duplicate earns no second receipt.
+CRC and sequence protect integrity and freshness, not identity. The XIAO drives D6 open-drain only
+while replying, 2.5 ms per byte, because MAIN reads one byte per pass. UART errors drop the partial frame
+and the next poll starts clean. `/api/status` reports `return_path.polls`, `receipts` and `age_ms`; receipts
+prove serial traffic only, not a phone.
 
-The XIAO replies at most twice per second. The app uses open-drain D6
-for a paced response, then disables output. CP326 supplies the idle bias.
-The pin's behavior during boot and off-state leakage need independent
-electrical qualification. The foreground receiver is deliberately slow.
-UART errors reset the partial frame and the next poll resynchronizes.
+## Bench loading
 
-`/api/status` reports `return_path.polls` (sampled at STATS),
-`receipts` and `age_ms`. Receipts may lead the sampled polls by one.
-A zero receipt count means there is no round-trip evidence. A receipt
-confirms serial traffic only. The phone can be disconnected.
-
-From the root:
+The embedded link needs no loading. To try a link change without a flash, build the all-RAM form and load it over
+the debug cable, with the radio at Home, AUTO off and nothing else using the port:
 
 ```sh
-make -C hardware/xiao-kiss host-check
+img=work/link4/link4.bin
+make -C target/modules BUILD="$PWD/work/link4" "$PWD/$img"
+python3 tools/link0.py load --image "$img"      # status, unload, remote-auth, remote-revoke take the same --image
 ```
 
-The tests run against the shipped module, at 153,600 and at 9600.
+It writes in 32-byte blocks with readback and enables the tick last. Keep the `.elf` beside the `.bin`: the
+tool reads its symbols and refuses to write unless the radio holds that exact build. For the embedded
+link pass the build's `autoload/link4flash.bin`. A load refuses while another link is streaming; unload that
+one first. It lasts until the next power cycle. `remote-auth --minutes N` (1..240) grants remote control for a
+limited time; `mirror` and `quiet` have not been tried with link4.
 
-The revised 2,952-byte build starts in **quiet** mode. Commands replace
-`status` above. Each uses RTS05 briefly and requires the same local image.
-
-| Command | Effect |
-|---|---|
-| `quiet` | New AX.25 packets only. No background display, stats or polls. |
-| `probe` | One poll, then return to quiet. Check the accepted and receipt counters. |
-| `mirror` | Display, periodic stats and ongoing return-path checks plus AX.25. |
-| `status` | Read counters. This itself creates USB serial traffic. |
-
-In quiet mode the web radio indicator ages to waiting and the display
-can show an old snapshot. A disabled SCI4 between packets is expected.
-Use `load` or `unload` in place of `status` with the same image and
-matching ELF. The loader verifies the installed tick before clearing P05
-input enable. Use one owner of RTS05. MAIN 1.83 clears the RAM module
-pointer on integrated reset, so load again after a restart.
-
-**Build evidence, 2026-12-14.** Base eb9599e with local duplex changes.
-RX GCC 15.2.0 produced the initial 2,924-byte module in work/duplex/rx. Hook
-1D195 and all allocated bytes matched the ELF. Both v0 and duplex host
-tests passed with address and undefined-behavior sanitizers. Tests include
-corruption, replay, recovery from UART error and clock removal. ESP-IDF
-6.1.1 built link1-01 with the previous SDK configuration and partition
-table. The device accepted the app over Wi-Fi, moved ota_0 → ota_1 and
-confirmed valid. SHA-256 values relative to private work/duplex:
-
-```text
-ecea1a0da741774917037d8ac985efd59a1ac1d7aeedaf7aaa22e82209b6ad60  rx/link1.bin
-e6accd694d658f7e9402fbc7e8484aca6b4b7b710e87361d217ca969fdc931dd  quiet/link1.bin
-079a33fbbe9ca726a5e8e3019424800d361e1793d30e595be57546b40ba67d34  build/xiao_kiss.bin
-3d02c34311d4a21a0d5a72ae362051d5c95cfd75bcfa459adc90e5c3a7a43fed  sdkconfig
-```
-
-**Live 1.83 results, 2026-12-14.** The initial link1 build produced two
-XIAO receipts. The quiet-capable revision started with SCI4 stopped.
-One probe earned one receipt. A subsequent 30-second mirror run brought
-the revised module to 16 accepted replies, 0 UART errors, 0 invalid replies,
-595 display commits and 0 wire losses. The XIAO reported 18 receipts total,
-a complete mirror and 0 bad bodies. After quiet was selected the next
-sample showed SCR 00, SCI4 stopped and unchanged counters. No phone
-subscribed in this run. The receiver was off, so APRS forwarding in the
-revised quiet build has host coverage only.
-
-The owner reported longstanding electrical noise during the RTS05 upload
-before link1 activation and silence after the previous module was removed.
-This implicates activity outside the D6 reply alone. The coupling path,
-audibility during mirror-only operation and behavior with phone connected
-remain unresolved. Avoid continuous debug polling during listening tests.
+SCR can read 00 while SCI4's clock is stopped and show TE/RE set once it runs again, so check who owns the
+port before diagnosing a silent UART. The debug cable is audible in the receiver while it is busy; avoid
+constant polling during listening tests.
 
 ## Phone KISS TNC
 
@@ -269,23 +184,11 @@ an ACK round trip with a second station, PTT and switch-off cancellation.
 
 ## Boot-loaded link
 
-**`--companion` embeds link4.** The image
-may run to `0x1E448` (link4's transmit buffer); the loader clears the rest
-of the window, copies and verifies, sets PROBE and publishes the pointer.
-`embed_link.py` and `audit_integrated.py` refuse an image whose
-`_remote_grant`, `_rin` or `_link_mode` bytes are nonzero, so remote input
-starts off until `tools/link0.py remote-auth`; the audit also checks the
-TXI4 DTC vector. The text below describes the original link2 autoload; the
-loader contract is unchanged.
-
-The optional `--companion` profile packages the matching
-link2 binary as flash data. The service copies it into the existing module
-window after the stock QUICK check, before the platform gate opens. The
-binary contains the module header, correctly ordered RX code and zeroed
-data. The generator checks the header, tick, quiet mode and image extent.
-The loader clears the rest of the window including any stale request,
-verifies the copy and sets the one-shot PROBE selector before publishing
-the pointer. There is no remote-input grant or phone authorization.
+`--companion` embeds link4. After the stock QUICK check and before the platform gate opens, the service copies its
+RAM part into the module window, clears the rest, verifies the copy, sets a one-shot probe and publishes the
+module pointer. `embed_link.py` and `audit_integrated.py` refuse an image whose `_remote_grant`, `_rin` or
+`_link_mode` bytes are nonzero, so remote input starts off; a stored Always is granted afterwards by the
+resident. The audit also checks the TXI4 DTC vector.
 
 Turning the radio off at the panel can leave P05's input enable (`8C060` bit 5)
 and SCI4's SCR set while SCI4's clock is stopped (live). The module used to read
@@ -324,45 +227,26 @@ Cold boot, warm restart,
 SCI4 recovery, simultaneous power-up, no-peer behavior and unload followed
 by QUICK entry still need hardware checks.
 
-## Remote head input (link3, RAM)
+## Remote head input
 
-link3 is link0 built with `-DLINK_DUPLEX -DLINK_MSG -DLINK_INPUT`. It writes
-the head's inbound event pair at `12046/12047` the way the head does, then
-clears it after the requested hold, only if the bytes are still its own. It
-never writes while the pair is non-zero, never re-applies an id, and is off
-until `tools/link0.py remote-auth` grants 30 minutes over the debug cable.
+The module writes the head's inbound event pair at `12046/12047` the way the head does, then clears it after
+the requested hold, only if the bytes are still its own. It never writes while the pair is non-zero, never
+applies an id twice, and refuses everything while remote control is off.
 
 The pair is `[class of the screen shown, code]`, not a key class. Live
 captures: MENU `01`, HOME `02`, DR `03` on Home (`03`) and on MENU (`06`);
 QUICK is `04` (seen as `1D 04`). Touch codes come from the head firmware's own
 decoder for the current screen (`tools/headsim/live.py`). The XIAO takes the
-class for hard keys from byte `0x55` of the mirrored block. link3 accepts
+class for hard keys from byte `0x55` of the mirrored block. The module accepts
 classes below `0x20`; while screen `1D` is up (the APRS and Modchip pages) only MENU `01`, because QUICK and touches there can arm the beacon or the phone TNC. Unverified: HOME on
 screens other than Home, QUICK outside `1D`, long press (class `16`), dials.
 
-When the grant ends, inputs are refused and, in quiet mode, MAIN also stops
-streaming the screen (it streams only for MIRROR or an active grant); polls
-drop back to the routine rate. The web page then shows the last screen with
-no indication; renew with `remote-auth`.
+When the grant ends, inputs are refused and MAIN stops streaming the screen; polls drop back to the routine
+rate and the page shows the last screen.
 
-**Tap to paint** (`tools/tap_latency.py`: presses MENU through `/api/key`
-and again to close, so nothing is selected; times key to `applied`, to the
-screen class changing in the mirrored block, and to the first renderer
-framebuffer after that). link4 rx5 at 153,600, n=10, medians:
-
-| Setup | Key → screen on XIAO | Key → paint |
-|---|---|---|
-| Wi-Fi modem sleep, renderer 60 ms | 173 ms | 334 ms |
-| Power save off (`ps` 0) | 205 ms | 354 ms |
-| + renderer interval 20 ms (default now) | ~210 ms | 309 ms |
-
-The page polls the framebuffer every 150 ms on top. Power save off cut each
-XIAO HTTP request from ~83 to ~26 ms but not tap latency; the renderer
-itself paints a frame in ~18 ms. Removing the renderer's sleep entirely
-made things worse (it starved the XIAO's single HTTP server). What remains
-is mostly key to screen: MAIN's 100 ms input poll (`REMOTE_POLL`), the
-XIAO's 2.5 ms per-byte reply gap (~40 ms for an offer), the stock UI's own
-redraw and the ~72 ms to send a whole 1,104-byte block at 153,600.
+**Tap to paint** (`tools/tap_latency.py`, 153,600 baud, n=20, medians): key applied 241 ms, screen changed on the
+XIAO 259 ms, painted 375 ms. Most of it is the input poll, the XIAO's 2.5 ms byte gap (about 40 ms for an
+offer), stock's own redraw and about 72 ms to send a whole block.
 
 ## Radio API
 
@@ -495,7 +379,7 @@ resident read the stored records with the stock EEPROM read routine
 refused before the grant and after it was revoked. Over Bluetooth
 (`tools/ble_kiss.py --radio`) the same requests worked in 0.13 to 0.21 s.
 
-## link4 (RAM) · DTC transmit at 153,600
+## DTC transmit at 153,600
 
 MAIN sends through the DTC instead of one byte per pass. Host test
 `hardware/xiao-kiss/test_fast.c` (in `make host-check`).
@@ -544,7 +428,7 @@ length in passes (~1130/s), so it is approximate.
 chunks, 92 bytes). A changed chunk goes out whole; the background refresh
 repairs a sum collision.
 
-## Modchip menu (link4 rx7)
+## Modchip menu
 
 MENU > Modchip (`notes/MENU-NATIVE.md` "Slots") is the front-panel switch
 for the XIAO. Its page lists:
@@ -627,66 +511,3 @@ TDR-then-TIE kick); fallback recovered every time. rx5 (TIE first) sent
 fallbacks, 3,588 / 0 invalid, across one XIAO OTA reboot (MAIN counted
 `switches 2`, `fallbacks 0`: why the reboot left no MAIN fallback is not
 yet explained). Unverified: dropped frames under APRS traffic.
-
-## Resident link v1 (proposal, not built)
-
-Goal: one MAIN build that carries APRS, display, radio state, remote debug
-and key input over SCI4 in both directions, survives power cycles, and makes
-every later feature a message type instead of a new transport.
-
-**Transport: SCI4 with the DTC, no CPU interrupts.** The vector table
-(`INTB` `FFFFFB80`) and its 22-byte stubs (`FFFFDF27…`) are in the protected
-`FFFFBF00+` region, and stock has no SCI4 handler to hook. The DTC is
-unused by stock and proven here (link4, and an earlier DTC sampler module): activation needs no IPR, and with
-IPR 0 a completion never reaches the CPU. RXI4 (vector 231, DTCER at
-`871E7`) uses repeat mode from RDR4 into a ring (256 bytes at most). The foreground tick
-reads the ring position written back to the transfer record. TXI4 (232,
-`871E8`) uses normal mode from a TX buffer into TDR4. The tick starts the
-next block when the count reaches 0. Errors are ORER/FER/PER in SSR4, checked
-and cleared each tick, as `dbg_link_poll` does for SCI5. The divisors are
-exact because PCLK is 49.152 MHz: BRR 9 gives 153,600 baud (the default)
-and BRR 4 gives 307,200. At 153,600 a 240-byte ring holds 15.6 ms of input.
-
-**RAM: claim `1E000–1E7FF` (2 KB) from the module window.** The 1.82
-resident RX state uses `1E800–1F7C8`, leaving 56 bytes. DTCVBR must be 4 KB
-aligned, so the link owns DTCVBR `1E000`, with its SCI4 entries at
-`1E39C/1E3A0`. Modules shrink to `1D000–1DFFF`. link0 (2 KB) and kissrx fit.
-Another DTC module must register its vectors in the link's table
-instead of moving DTCVBR. This is a new ABI and needs your decision.
-
-**Framing:** v0 unchanged (SLIP, CRC-16/X-25, types below `0x10`), plus
-a proposed CAPS exchange for version, capabilities and a baud step-up
-from 9600. Keep the existing 09, 0A and 0B assignments. A legacy status
-reply cannot establish support for CAPS or a baud change.
-
-| Type | Dir | Payload |
-|---|---|---|
-| `05` STATE | M→X | Built: see [Radio API](#radio-api) |
-| `06` DBG_REQ | X→M | `seq` + the existing ASCII debug request (`P`, `R`, `W`, `C`). The same dispatcher as SCI5. |
-| `07` DBG_RSP | M→X | `seq` + reply. A repeated `seq` returns the cached reply and never re-executes, so side-effect writes keep `dbg.py`'s no-resend rule. |
-| `08` KEY | X→M | Synthetic key or dial event through the existing UI input hook |
-| `09` HELLO | both | Existing poll, reply and receipt |
-| `0A` MSG | both | Existing phone offer and result |
-| `0B` INPUT | both | Experimental link3 input offer and result |
-| `0C` CAPS | both | Proposed protocol version, capabilities and requested baud |
-| `11` BURST | M→X | Built: a piece of an AIS recording (`frames.h`, [AIS](APRS-RADAR.md#ais-ships)) |
-
-**Gating.** STATE, display and APRS always flow. DBG_REQ writes or calls and
-KEY are refused unless "Remote" is on in MENU > APRS. It defaults off, isn't
-saved, and is cleared by power-on. On the XIAO, TCP port 5100 bridges
-DBG_REQ/RSP after a token handshake, and `dbg.Port` would accept
-`socket://<xiao-address>:5100`, so every existing tool runs over Wi-Fi. MAIN
-flashing stays on the DATA jack (stock QUICK updater).
-
-**Same build:** the RX_FAULT fixes (the aprsrx stop and clearing MOD_PTR on
-reset) and a resident display/APRS streamer, so link0 retires.
-
-**Order, each step proven before the next:**
-1. Measure off-state behavior and CP326 rise time before choosing isolation
-   or raising the baud rate. Both directions passed short tests at 9600.
-2. Separate high-speed RAM experiment: DTC TX at 153,600 carrying the v0 stream, then
-   DTC RX echo. No flash, the same idle checks as link0.
-3. STATE field map from live RAM reads (read-only), with a host-side decoder.
-4. MAIN 1.83: resident link, DBG over SCI4, Remote gate, the RX_FAULT fixes.
-   Install by cable per docs/INSTALL.md.
-5. XIAO: TCP debug bridge, STATE panel and controls on the web page.

@@ -20,9 +20,11 @@ class PublicationInputs(unittest.TestCase):
 
     def test_shipped_relative_links_and_agent_symlink(self):
         files = {'README.md': b'[guide](docs/BUILD.md#compile)',
-                 'docs/BUILD.md': b'[back](../README.md)\n`work/private.log`',
+                 'docs/BUILD.md': b'## Compile\n[back](../README.md)\n`work/private.log`',
                  'AGENTS.md': b'CLAUDE.md', 'CLAUDE.md': b'# Rules\n'}
         self.assertEqual(repo_check.inspect(files, {'AGENTS.md': '120000'}), [])
+        files['README.md'] += b' [gone](docs/BUILD.md#install)'
+        self.assertTrue(any('no section #install' in e for e in repo_check.inspect(files, {})))
         files['docs/BUILD.md'] += b'\n[missing](../private/file.md)'
         self.assertTrue(any('unshipped local link' in e for e in repo_check.inspect(files, {})))
         self.assertTrue(repo_check.inspect({'AGENTS.md': b'../outside.md'}, {'AGENTS.md': '120000'}))

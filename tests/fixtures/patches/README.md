@@ -12,4 +12,4 @@ synthetic updater endpoint.
   tests copy it next to a synthetic `aprs_fixed.bin`.
 
 Vendor inputs and build artifacts are not fixtures in this directory.
-Current firmware build entry: [patches](../../../patches/README.md).
+To build firmware: [BUILD](../../../docs/BUILD.md).

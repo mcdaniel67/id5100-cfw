@@ -5,7 +5,7 @@
 
 Each trial presses KEY through the XIAO (/api/key, exactly what the web page
 does) and then presses it again to undo, so MENU opens and closes the menu and
-never selects anything. Needs link3/link4 with remote-auth granted and the
+never selects anything. Needs link4 with remote-auth granted and the
 renderer (tools/headsim/live.py) running. Stages, all on this machine's clock:
 
   applied  XIAO counted the input as applied (link RESULT back from MAIN)

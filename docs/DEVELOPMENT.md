@@ -101,12 +101,3 @@ assertions; host state accessors exist only for checks the screen cannot show.
 Fill a `struct ui_frame` with `ui_dashboard`, `ui_list`, `ui_detail` or
 `ui_editor`, then publish it with `ui_text_page`. The resident RMU1 interface
 delivers the same input events to every module.
-
-## What the UI toolkit should own
-
-The simulated suite reads several independent layout implementations
-(`adl_panel`, `adl_main`, `adl_home`, `radar_page`, stock top MENU/fonts).
-The toolkit should own one set of page/list/detail/editor/button primitives
-and geometry shared by MAIN and the head painters, a single focus/inversion
-contract, and the head-side screen-reader seam so refactors keep their pixel
-assertions instead of duplicating these rules per page.

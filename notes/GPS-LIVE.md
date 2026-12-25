@@ -1,6 +1,6 @@
-# Live GPS adapter correction
+# Live GPS input
 
-**1.38 corrects the GPS input path; 1.37 read the wrong position source.**
+The adapter reads the committed receiver position. An early build read the manual record instead.
 The owner reported nine satellites and a locked GPS screen. Live RAM showed
 source `13909=1`, receiver flags `14D00=B8`, and changing valid coordinates in
 the receiver cache, while the old `13B8A` record and its mode/age stayed

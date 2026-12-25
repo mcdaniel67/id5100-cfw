@@ -1,27 +1,20 @@
-# Owner operation, installation and recovery
+# Install, operate and restore
 
-This build is an owner-operated prototype, not a universal firmware package.
-Read [build/configuration](BUILD.md) and the open checks in the [roadmap](../notes/ROADMAP.md).
-Source publication supplies no ready-to-flash Icom image.
+This is an owner-operated prototype, not a universal firmware package. You build it yourself:
+[Build](BUILD.md). What is still unproven: [release checks](../notes/ROADMAP.md#release-checks).
 
 ## Normal operation
 
-Configure your station in MENU > APRS before arming AUTO or sending a beacon.
-The source defaults are the placeholder **NOCALL-0** with an empty comment;
-arm and TX require configured station settings.
+Set your callsign in MENU > APRS first. Until then AUTO and beacons stay off.
 
-Start in dual watch with an idle FM
-memory or VFO focused. Press **F-3 → APRS** to start APRS on that
-side. Its dial cycles three channels. The opposite dial stays stock.
-Tap the focused APRS half for Last Heard, AUTO and BEACON. Back returns
-to dual watch with APRS still running. Press APRS again on that side
-to exit and restore the previous memory or VFO.
+In dual watch, on an idle FM memory or VFO, press **F-3 → APRS** to start APRS on that side. Its dial
+picks the channel; the other side is untouched. Tap the APRS half for Last Heard, AUTO and BEACON.
+Back returns to dual watch with APRS still running. Press APRS again on that side to leave it and get
+your memory or VFO back. APRS comes back by itself after a power cycle; AUTO does not.
 
-Boot, exit, moving sides and changing channels disarm AUTO. QUICK acts
-on the displayed selection and can arm AUTO or send a beacon. Only the
-built-in 144.390 MHz channel supports these requests. A pending beacon
-waits for the stock TX selector, GPS, channel and resource gates. Local
-frame counts alone cannot establish RF reception or network delivery.
+Leaving APRS, moving sides or changing channel turns AUTO off. Only 144.390 MHz transmits; the
+9600-baud and ship channels are receive only. A beacon waits for the TX side, GPS and a clear channel.
+A sent count does not prove anyone heard it.
 
 ## Build before touching the radio
 
@@ -60,12 +53,9 @@ python3 tools/update_main.py write "$candidate" --expect-sha256 "$expected"
 ```
 
 **Upgrading a radio already running this firmware:** leave it at Home,
-disarmed, with no RAM module loaded. A `--companion` build
-starts a link module at boot: remove it with
+disarmed, with no RAM module loaded. A `--companion` build starts a link module at boot: remove it with
 `python3 tools/link0.py unload --image <that build's autoload/link4flash.bin>`
-(`autoload/link4.bin` for builds before the link code moved to flash)
-(for 1.93 to 1.99, whose link ran from MAIN flash, enter with physical QUICK
-instead). This also stops the DTC and SCI4 (`dbg.py unload` only for other modules).
+(`dbg.py unload` only for other modules).
 The staged RAM entry utility (`target/modules/build/update-entry.bin`, the
 message-aware build) switches to
 the stock update listener without physical QUICK:
@@ -135,6 +125,5 @@ after restoring. This does not qualify every power-loss failure scenario.
 
 CONTROLLER restore is **not qualified as a repeatable procedure**. The owner
 has confirmed a prior head recovery; that report does not establish the
-debug-board under-reset path or a documented restore here. Hardware pads/ROM
-recovery research is evidence, not an instruction to erase or write the head.
-No new CONTROLLER feature is allowed to rely on assumed recovery.
+debug-board under-reset path or a documented restore here. Try new head builds
+only with a spare head on hand.

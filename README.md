@@ -1,56 +1,46 @@
 # ID-5100 CFW
 
-The Icom ID-5100 can beacon its GPS position and decode analog APRS packets
-without an external TNC. This experimental firmware adds APRS on MAIN and
-uses Icom’s existing hardware drivers.
+Experimental firmware for the Icom ID-5100. It adds APRS with no external TNC, and, with
+a small Wi-Fi/Bluetooth board inside, control from a phone. Icom's own firmware keeps
+running the radio hardware.
 
-**[Companion setup](docs/COMPANION.md)** · [Demo](#demo) · [Build](docs/BUILD.md) · [Roadmap](notes/ROADMAP.md)
+**[Build](docs/BUILD.md)** · **[Install](docs/INSTALL.md)** · **[Phone companion](docs/COMPANION.md)** · [Demo](#demo) · [Roadmap](notes/ROADMAP.md)
 
-> Back up your codeplug and keep the official updater before you flash. The
-> official updater has restored MAIN after an interrupted write on the bench.
-> The owner has confirmed a prior head (CONTROLLER) recovery; a repeatable
-> bench restore remains unqualified. See the
-> [recovery instructions](docs/INSTALL.md#stock-restore-and-limits).
+> Back up your codeplug and keep the official updater before you flash. The official
+> updater has restored MAIN on the bench. There is no repeatable restore for the head
+> (the front panel) yet. See [recovery](docs/INSTALL.md#stock-restore-and-limits).
 
-This independent project distributes source, tests and patch descriptions.
-The Linux build extracts stock bytes from **your official E8 updater EXE**
-without running it. No Icom firmware or updater is included.
+No Icom firmware is included. The build takes stock bytes from **your own official E8 updater
+EXE**, without running it.
 
 ## Two build profiles
 
 | Profile | Hardware | What you get |
 |---|---|---|
-| **Companion (modchip)**, the primary path | A XIAO ESP32-C5 wired to MAIN's SCI4 (three wires) | Everything in standalone, plus received APRS to APRSdroid over BLE KISS, a Wi-Fi map and heard list, a browser mirror of the head with taps and keys during a timed grant, an opt-in KISS TNC so an app like APRSdroid can transmit and a MENU > Modchip page. The link loads itself at boot and stays quiet until something needs it. |
-| **Standalone** | None | The radio's own APRS. SCI4 untouched. |
-
-Both come from one tree; the companion profile is a build flag
-(`--companion`, see [Build](docs/BUILD.md)).
-XIAO power is the open hardware limit: with the XIAO powered, radio state
-survived a DC pull and latched an RX fault, and that path is not yet
-understood ([details](docs/COMPANION.md#power-the-alpha-limit)).
+| **Standalone** | None | APRS on the radio itself. |
+| **Companion** (`--companion`), the primary path | A XIAO ESP32-C5 on three wires to the MAIN board | The same, plus the phone page, APRSdroid over Bluetooth and ship reports. |
 
 ## Features
 
-- 1200-baud APRS TX and RX on 144.390 MHz with no external TNC.
-- Beacons from live GPS: one pending beacon waits for a clear channel and is
-  built from a fresh fix, with no backlog after a long wait. Voice PTT wins.
-  Boot is disarmed.
-- APRS on either side of dual watch: **F-3 → APRS** on the focused FM side.
-  Its dial cycles three channels; press APRS again to return to your
-  repeater. [Channel banks](notes/APRS-DIAL.md#optional-channel-bank) compile
-  a custom receive list.
-- Last Heard (12 stations with range and bearing) with AUTO and BEACON
-  buttons, station detail and Radar.
-- MENU > APRS: callsign, path, symbol, comment, interval, TX band and
-  miles/km, saved to private data flash. The source defaults are the
-  placeholder **NOCALL-0** with an empty comment; arm and TX require
-  configuring a station in MENU > APRS first.
-- Native Linux installer for MAIN and the head, RAM modules for UI work
-  without reflashing, and a serial debug link.
+**On the radio**
+- 1200-baud APRS transmit and receive on 144.390 MHz, on either side of dual watch:
+  **F-3 → APRS**. That side's dial picks the channel; press APRS again to return to where you were.
+- Position beacons from live GPS, by hand or on a timer (AUTO). A beacon waits for a clear
+  channel, and voice PTT wins. AUTO is always off after power-up.
+- Last Heard with range and bearing, station details, Radar, received messages, weather.
+- MENU > APRS for callsign, path, symbol, comment and interval, saved in the radio. Nothing
+  transmits until you set a callsign.
 
-RF-to-APRS-IS delivery has been confirmed once (a position packet heard by an
-independent APRS-IS gateway). This is an owner-operated proof of concept, not
-general release qualification.
+**With the companion**
+- **Phone page:** tune both sides, pick and edit memories, back them up, change display and
+  sound settings. No PTT.
+- APRS map and heard list, and a Ships tab for AIS.
+- **APRSdroid** over Bluetooth, receiving always and transmitting only when switched on at the radio.
+
+**Experimental:** 9600-baud APRS receive, AIS ships, and the companion's power supply
+([limits](docs/COMPANION.md#power)). One position packet is confirmed heard by an independent
+internet gateway, and the owner has driven with it for days. The full
+[release checks](notes/ROADMAP.md#release-checks) are still open.
 
 ## Demo
 
@@ -70,33 +60,16 @@ fields are outside the APRS preview.
 
 | Need | Read |
 |---|---|
-| Set up the XIAO companion (v0.1) | [Companion setup](docs/COMPANION.md) |
-| Build locally from an official updater | [Build guide](docs/BUILD.md) |
-| Install (native, recommended), operate and restore | [Operator guide](docs/INSTALL.md) |
-| Iterate with RAM modules and host previews | [Development](docs/DEVELOPMENT.md) |
+| Build from an official updater | [Build](docs/BUILD.md) |
+| Install, operate, restore | [Install](docs/INSTALL.md) |
+| Add the XIAO and use the phone page | [Companion](docs/COMPANION.md) |
+| What is unfinished or unproven | [Roadmap](notes/ROADMAP.md) |
+| Try changes without flashing | [Development](docs/DEVELOPMENT.md) |
+| Contribute, or run the tests without a radio | [Contributing](CONTRIBUTING.md) |
+| Addresses, hooks and RAM | [Architecture map](OVERVIEW.md) |
+| Evidence behind each part | [Notes](notes/README.md) |
 | Reverse-engineering scripts | [Research](research/README.md) |
-| Contribute or run tests without a radio | [Contributing](CONTRIBUTING.md) |
-| Technical addresses, hooks and RAM | [Architecture map](OVERVIEW.md) |
-| Current work and nice-to-haves | [Roadmap](notes/ROADMAP.md) |
-| ESP32 Bluetooth board for the UT-133 socket (design conjecture) | [UT-133 replacement](hardware/ut133-esp32/README.md) |
-| Research and implementation evidence | [Notes index](notes/README.md) |
-| Current manifest versus regression fixtures | [Patches](patches/README.md) |
-| Push rules for this public repo | [Publishing](docs/PUBLISHING.md) |
-| Agent entry point | [AGENTS.md](AGENTS.md) |
-
-## Before using another radio
-
-The build is an experimental bench firmware. Configure and verify your
-station settings in MENU > APRS before enabling TX; the NOCALL-0 and empty
-comment defaults are placeholders. The current build uses 144.390 MHz
-and receives APRS on VFO A. [Build guide](docs/BUILD.md)
-
-The native updater uses the stock boot protocol. Physical QUICK entry and
-MAIN recovery have hardware evidence. The owner has confirmed a prior head
-recovery and successful multi-day driving; a repeatable documented head
-restore, a logged soak and full daily-driver qualification remain open.
-Preserve the protected boot and descriptor ranges and stock EEPROM.
-[Operator guide](docs/INSTALL.md)
+| A board for the UT-133 socket (idea only) | [UT-133 replacement](hardware/ut133-esp32/README.md) |
 
 ## Original project note (December 2026)
 

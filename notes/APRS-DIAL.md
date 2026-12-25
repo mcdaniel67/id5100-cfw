@@ -1,6 +1,6 @@
 # APRS home dial and temporary tuning
 
-The 1.80 candidate uses the dial of the active APRS side to select a
+The dial of the active APRS side selects a
 channel on dual-watch Home. APRS reads the raw knob movement after stock
 counter consumption and before the stock frequency or memory change.
 The other knob, menu navigation and power-on recovery follow stock.
@@ -18,8 +18,7 @@ kept the APRS frequency as the VFO's own, leaving APRS still returns to the stor
 one. Turning APRS off, or taking the side for something else, is remembered too.
 Holding QUICK at power-on skips all of it. Checked on a radio on side A: on, off and a channel
 change are each stored, and after a power cycle APRS came back disarmed on the same channel
-within 16 s. It also came back on
-side B, on 440.800. The return to a different earlier frequency has host tests only.
+within 16 s. It also came back on side B, on 440.800. The return to a different earlier frequency has host tests only.
 
 ## Dial hook
 
@@ -147,7 +146,7 @@ other side holds the selector. No selector override is written.
 ## Optional channel bank
 
 Omit `--aprs-bank` on the integrated MAIN builder for
-the three built-in channels. To supply custom channels,
+the built-in channels. To supply custom channels,
 add `--aprs-bank /private/path/channels.csv` to that build. This reads a
 normalized UTF-8 CSV at build time. It never reads or writes the live
 codeplug. An export with different columns needs conversion first.

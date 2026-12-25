@@ -39,6 +39,22 @@ def prohibited(name: str) -> bool:
             or name.startswith('tools/harness/capture-'))
 
 
+def anchors(data: bytes) -> set[str]:
+    """GitHub's heading ids."""
+    seen, out, code = {}, set(), False
+    for line in data.decode('utf-8').splitlines():
+        if line.startswith('```'):
+            code = not code
+        m = re.match(r'#+\s+(.*)', line)
+        if code or not m:
+            continue
+        text = re.sub(r'\[([^]]*)\]\([^)]*\)', r'\1', m[1].strip()).lower()
+        slug = re.sub(r'[^\w\- ]', '', text).replace(' ', '-')
+        n = seen[slug] = seen.get(slug, -1) + 1
+        out.add(f'{slug}-{n}' if n else slug)
+    return out
+
+
 def inspect(files: dict[str, bytes], modes: dict[str, str]) -> list[str]:
     errors = []
     for name, data in files.items():
@@ -57,9 +73,11 @@ def inspect(files: dict[str, bytes], modes: dict[str, str]) -> list[str]:
         # Evidence receipt paths in inline code are not hyperlinks. Real local
         # links must resolve in the shipped tree; external URLs stay external.
         for match in LINK.finditer(data.decode('utf-8')):
-            raw = unquote(match[1].strip('<>')).split('#', 1)[0]
-            if not raw or re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', raw):
+            raw, _, section = unquote(match[1].strip('<>')).partition('#')
+            if re.match(r'^[a-zA-Z][a-zA-Z0-9+.-]*:', raw):
                 continue
+            if not raw:
+                raw = PurePosixPath(name).name
             path = PurePosixPath(name).parent / raw
             parts = []
             for part in path.parts:
@@ -70,6 +88,8 @@ def inspect(files: dict[str, bytes], modes: dict[str, str]) -> list[str]:
             target = '/'.join(parts)
             if raw.startswith('/') or target not in files:
                 errors.append(f'{name}: unshipped local link {raw}')
+            elif section and target.endswith('.md') and section not in anchors(files[target]):
+                errors.append(f'{name}: no section #{section} in {target}')
     return errors
 
 

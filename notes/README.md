@@ -9,7 +9,7 @@ Older text is in Git history, not an archive folder.
 
 | Component | Note | Not yet proven on hardware |
 |---|---|---|
-| APRS displays | [Radio pages](DRIVING-PAGES.md) | Dial and touch, passive scan observations, weather and activity |
+| APRS displays | [Radio pages](DRIVING-PAGES.md) | Signals during scan, weather and activity |
 | Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; dead-man bench test |
 | Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
 | Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
@@ -21,7 +21,8 @@ Older text is in Git history, not an archive folder.
 | Updater, native installer | [UPDATER](UPDATER.md) | Native stock restore; interrupted native write |
 | MAIN boot block and recovery | [BOOT-BLOCK](BOOT-BLOCK.md) | Boot-mode (pad) recovery unproven |
 | Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Debug-board under-reset attach and repeatable head restore |
-| APRS in the stock MENU | [MENU-NATIVE](MENU-NATIVE.md) | Live menu walk on a radio with working MENU/touch |
+| Channels, Radar, ships | [APRS-RADAR](APRS-RADAR.md) | Ships from antenna to page; 9600 packets |
+| APRS and Modchip in the stock MENU | [MENU-NATIVE](MENU-NATIVE.md) | |
 
 Development order: host tests and read-only inspection first; RAM modules
 where their interface suffices ([DEVELOPMENT](../docs/DEVELOPMENT.md)); then a
@@ -41,10 +42,9 @@ instructions or hardware authorization; open checks are in the roadmap.
 | [TARGET-CODE](TARGET-CODE.md) | Caves, word order, calling conventions, linker constraints |
 | [Companion setup](../docs/COMPANION.md) | Companion and standalone profiles, wiring, XIAO, grants, measurements |
 | [ID5100RX](../hardware/xiao-kiss/README.md) | XIAO app: BLE KISS, Wi-Fi page, OTA, trust boundary |
-| [HARDWARE](HARDWARE.md) | CPU and part inventory, MAIN debug pads (CP317–CP327), [XIAO ESP32-C5 wired test](HARDWARE.md#xiao-esp32-c5-wired-test) |
+| [HARDWARE](HARDWARE.md) | CPU and part inventory, XIAO power design, MAIN debug pads (CP317–CP327), [XIAO ESP32-C5 wired test](HARDWARE.md#xiao-esp32-c5-wired-test) |
 | [Research tools](../research/README.md) | Ghidra and static-analysis scripts behind these findings |
-| [MODCHIP-PLAN](MODCHIP-PLAN.md) | Standalone and companion releases, RAM budget, switched power and USB service |
-| [LINK](LINK.md) | MAIN to XIAO SCI4 link: framing, mirror, the link module's generations, boot-loaded link, remote input |
-| [PATCHER](PATCHER.md) | Manifest roles, validation, active entry point |
+| [LINK](LINK.md) | MAIN to XIAO SCI4 link: framing, mirror, Radio API, phone TNC, boot-loaded link, remote input |
+| [PATCHER](PATCHER.md) | Manifest roles and validation |
 | [MAIN-LINK](MAIN-LINK.md) | MAIN↔head framing, shared store, inbound field map |
 | [SD-FAT](SD-FAT.md) | Task-owned asynchronous file jobs |

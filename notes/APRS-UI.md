@@ -242,10 +242,7 @@ other band, your voice band, is never covered.
 - Native D-PRS screens (RX History, GPS Position RX) are plumbing candidates,
   not the presentation.
 
-Concept mockups: the private "ID-5100 APRS Side" artifact,
-https://claude.ai/artifact/RXw4EJyuT9XoMD726ke1d2.
-
-### Implementation (MAIN 1.60 + head 1.26, simulation-verified)
+### Implementation
 
 MAIN composes every APRS pixel as a draw list (`target/ui/aprs_adl.h`) and
 writes it into the display block tail at `+0x340` (MAIN RAM `0xFD4`); the
@@ -280,13 +277,11 @@ or "repeated on the air" for an untraced path. A due beacon held on band
 focus shows an inverted "Select B to send 4m" bar; a wrong frequency on the
 APRS band removes the side instead (F3 `APRS!`).
 
-Touch: on the APRS half, the stock head sends class 3/4 with codes
-`06 23 24 25 26 27 2D` (right) or `0C 0D 0E 0F 10 1C` (left)
-(`tools/headsim/home_drill.py --touch`). MAIN claims those press and hold
-events on the focused half and opens Last Heard. A warning or lack of
-focus leaves the touch to stock. The side
-and the claim both require head 1.26+; with an older head home stays fully
-stock. Top chips and soft keys stay stock. The head startup identity at
+Touch: on the APRS half the head sends class 3/4 with `06 23 24 25 26 27 2D` or `0C 0D 0E 0F 10 1C 1F`
+(`tools/headsim/home_drill.py --touch`). The codes name the MAIN half and the other half, not left and right:
+the MAIN half always sends the second set. MAIN claims those on the focused APRS half and opens Last
+Heard; a touch on the other half stays stock and makes it MAIN. Some spots send nothing. The side and the
+claim need head 1.26+; with an older head Home stays stock. Top chips and soft keys stay stock. The head startup identity at
 `12038` is six ASCII digits — major `1`, two-digit minor, then `000`
 (`126000` is 1.26-000, `130000` is 1.30-000); the gates parse the minor
 numerically. The single-digit form rejected 1.30 and disabled the draw
@@ -295,9 +290,5 @@ list, panel keys and MENU labels on it.
 Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 12 (6 px fixed body). Fonts 1, 2, 6 and 7 lack `- . :` and lowercase.
 
-Limits: receive is band A only (AN11); with the APRS band on B the side shows
-but hears nothing until AN0 receive is brought up. Beacons still need the
-APRS band focused. Heard counts are the 12-entry Last Heard.
-No liveness signal: if MAIN's service stops on home, the head keeps the last
-list. The 1.60/1.26 baseline above is historical; current open hardware checks
-are in the roadmap.
+Limits: beacons need the APRS side focused. Heard counts are the 12-entry Last Heard. If MAIN's service
+stops on Home, the head keeps the last drawing.

@@ -2,7 +2,7 @@
 
 Source: `target/service/` plus
 `target/beacon_run.c`; tests in the same directory. The firmware stays C/RX
-assembly. The supported build is [platform-integrated](../patches/README.md).
+assembly. Build: [BUILD](../docs/BUILD.md).
 
 ## Ownership and timing
 

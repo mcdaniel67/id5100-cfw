@@ -1,7 +1,6 @@
 # Firmware source
 
-The active build is the **integrated MAIN service** in `service/`, not the
-older standalone fixed-beacon proof.
+The build is the **integrated MAIN service** in `service/`.
 Full build/configuration/audit: [BUILD](../docs/BUILD.md).
 
 | Path | Purpose |
@@ -14,7 +13,8 @@ Full build/configuration/audit: [BUILD](../docs/BUILD.md).
 | `aprs_packet.c` | AX.25/APRS packet builder and compiled station defaults |
 | `beacon_run.c` | Timed pending-beacon runner, gates and bounded TX lifecycle |
 | `aprs_fixed.c`, `rx_target.c` | RF refill/core and target adapter |
-| `beacon/`, `guard/` | Earlier standalone builds/recovery experiment; not current entry point |
+| `settings/` | Saved settings journal in private data flash |
+| `radio_set.c`, `phone_frame.c`, `link_*.h`, `ais_tap.h` | Phone control, phone packets, link layouts, ship recorder |
 | `generated/` | Original generated source fixture, reproducible from generator |
 
 Host-only checks:
@@ -34,8 +34,8 @@ make -C target/service -f firmware.mk BUILD=../../work/source-check all
 ```
 
 For the owner-local updater use `tools/target/build_integrated.py` as documented
-in BUILD.md. It requires the owner's official EXE and extracted images, uses
-an explicit version trigger and generates ignored vendor-derived artifacts.
+in BUILD.md. It requires the owner's official EXE and extracted images and
+generates ignored vendor-derived artifacts.
 A `make -C target` build alone is the older fixed-beacon core, not a full update.
 
 Executable storage is RX word-swapped; constant data is big-endian. Respect

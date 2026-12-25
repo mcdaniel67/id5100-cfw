@@ -86,7 +86,7 @@ def main():
                     help="XIAO link module (starts quiet, remote input off until granted), phone KISS TNC "
                          "and MENU > Modchip, whose label needs head 1.28; without it, a standalone build "
                          "leaves SCI4 alone")
-    ap.add_argument("--manifest", type=Path, default=ROOT / "patches/platform-integrated.toml")
+    ap.add_argument("--manifest", type=Path, default=ROOT / "work/platform-integrated/main.toml")
     ap.add_argument("--repeater-csv", type=Path, help="private Icom-format PNW repeater directory")
     ap.add_argument("--memory-file", type=Path, help="owner RT Systems ID-5100 receive labels")
     ap.add_argument("--aprs-bank", type=Path, help="optional APRS memory-bank CSV (RX only)")

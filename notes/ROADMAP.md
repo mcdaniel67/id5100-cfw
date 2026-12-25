@@ -33,7 +33,8 @@ unchecked. Host tests do not count here.
 
 ### Bench measurements, no transmitting
 
-- [ ] **Ships** from antenna to phone page ([AIS](APRS-RADAR.md#ais-ships)).
+- [ ] **Ships** from antenna to phone page ([AIS](APRS-RADAR.md#ais-ships)). MAIN records them on a radio;
+      the XIAO half is left.
 - [ ] **APRS on side B:** one session decoded nothing in about 12 minutes while A then heard
       ten packets in one. Real packets on B, or the cause.
 - [ ] **9600 baud packet:** a real packet, or label it experimental. It uses the filter that
@@ -73,6 +74,7 @@ These do not block a release.
   unaffected. Cause unproven.
 - APRSdroid can crash if it beacons before Bluetooth is up (`ble-uart-profiles` null pointer,
   `BluetoothLETnc.scala:342`). The fault is in the app.
+- The Weather and Network pages name side A even when APRS is on side B.
 - Some spots on Home send no touch at all: the head has no zone there.
 - The XIAO is powered from its own 5 V. Do not power it from the radio until the off-state current
   path is understood ([hardware](HARDWARE.md)).
@@ -95,9 +97,9 @@ These do not block a release.
 - Live UI traces ([HEAD-UI](HEAD-UI.md)); tap latency (about 260 ms to a screen change).
 - Isolated or switched XIAO power.
 
-**Ideas, not planned:** head framebuffer mode (works, slow), [resident link v1](LINK.md#resident-link-v1-proposal-not-built),
-SD logging through stock's file queue ([SD-FAT](SD-FAT.md)), Rust head firmware, a
-[DATA jack bridge](ESP32-BLE.md), a [UT-133 socket board](../hardware/ut133-esp32/README.md).
+**Ideas, not planned:** head framebuffer mode (works, slow),
+SD logging through stock's file queue ([SD-FAT](SD-FAT.md)), Rust head firmware,
+a [UT-133 socket board](../hardware/ut133-esp32/README.md).
 
 Out of scope: replacing stock MAIN firmware. The RF chain, per-unit calibration and the
 licensed vocoder are unmapped and would need full RF re-verification.

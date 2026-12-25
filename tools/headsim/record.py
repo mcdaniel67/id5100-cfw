@@ -199,7 +199,7 @@ class Xiao:
             if r.get("id") != sent:
                 return "superseded"
             time.sleep(0.1)
-        return "no answer (renderer running? link3 loaded?)"
+        return "no answer (renderer running? remote control on?)"
 
 
 def to_image(fb: bytes, scale: int) -> "Image.Image":

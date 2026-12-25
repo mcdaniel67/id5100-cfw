@@ -2,8 +2,7 @@
 
 `tools/patcher.py` consumes the owner's pinned E8 updater and a TOML manifest,
 rebuilds an updater of the same size/layout, then rereads and verifies it.
-The patcher itself never opens serial or starts Wine. Current firmware build:
-[patches entry point](../patches/README.md), [BUILD](../docs/BUILD.md).
+The patcher itself never opens serial or starts Wine. Build: [BUILD](../docs/BUILD.md).
 
 ## Input, output and validation
 
@@ -51,10 +50,9 @@ the other. Install-trigger classification makes this distinction explicit.
 
 ## Active versus historical inputs
 
-`patches/platform-integrated.toml` is the sole current manifest, regenerated
-by `build_integrated.py` from a clean target build.
-It includes post-QUICK platform hooks, service/API/vector wiring and explicit
-version trigger. Only owner-local compiled payloads/artifacts are generated.
+`build_integrated.py` writes the one current manifest under `work/` on every build: post-QUICK
+platform hooks, service/API/vector wiring and the version trigger. It pins local compiled payloads,
+so it is never committed.
 
 Five historical regression inputs live under `tests/fixtures/patches/`: banner,
 version-only, combined marker, standalone payload and the failed P86 guard.

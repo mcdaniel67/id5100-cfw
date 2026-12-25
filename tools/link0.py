@@ -393,7 +393,7 @@ def msg_command(p: dbg.Port, cmd: bytes) -> None:
 
 
 def remote_command(p: dbg.Port, image: Path, on: bool, minutes: int = 30) -> None:
-    """Local authorization for web control of the head: link3 and link4 accept taps for
+    """Local authorization for web control of the head: link4 accepts taps for
     `minutes` (default 30) after remote-auth; remote-revoke ends it and releases
     any press. The grant counts main-loop passes, so its length is approximate."""
     if on and not 1 <= minutes <= REMOTE_MINUTES_MAX:
@@ -403,7 +403,7 @@ def remote_command(p: dbg.Port, image: Path, on: bool, minutes: int = 30) -> Non
     grant, rin = symbol(elf, "_remote_grant"), symbol(elf, "_rin")
     end = BASE + image.stat().st_size
     if not grant or not rin or not (BASE + 16 <= grant < end and BASE + 16 <= rin < end):
-        raise SystemExit("this image has no remote input (requires link3 or link4)")
+        raise SystemExit("this image has no remote input (requires link4)")
     if not installed_is(p, image):
         raise SystemExit("installed module differs from --image; pass the image that is loaded")
     if on:

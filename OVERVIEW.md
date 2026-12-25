@@ -56,7 +56,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
   Dead-man in the CMT0 IRQ: keyed (`12422` bit7 or `11FDD`) with no
   foreground pass for 1 s forces the watchdog reset (needs interrupts on).
 - `build_integrated.py` rebuilds service/platform,
-  regenerates integrated manifest, creates owner-local updater. Independent
+  writes the manifest under `work/`, creates owner-local updater. Independent
   `audit_integrated.py` checks protected/other images, five hooks/APIs, actual
   compiled UI revision guard, code/RAM bounds and untouched scheduler site.
 
@@ -113,7 +113,7 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
 - Stream deadline independent of ISR progress; faults latch/disarm; explicit
   disarm cancels pending, may finish an active bounded frame. Next interval
   starts after release, not original due time. No catch-up queue.
-- RX AN11 on A or experimental AN0 on B, 9600 Hz (experimental RX-only profiles 38400 Hz) via CMT2/DMAC3 -> ADI2 or ADI0/DMAC2 -> ring.
+- RX AN11 on A or AN0 on B, 9600 Hz (9600-baud and ship channels 38400 Hz) via CMT2/DMAC3 -> ADI2 or ADI0/DMAC2 -> ring.
   FIR compensates analog ladder attenuation; bounded foreground demodulation.
   Coordinator keeps RX running while pending, pauses/ACKs before TX, resumes
   after release. CRC-good frame ring 8 circular slots; no station timestamps.
@@ -139,9 +139,6 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   CRC-guarded, stock on any mismatch. APRS side on dual-watch home; see
   `APRS-UI#aprs-side`, `HEAD-UI`. Stock rebuilds `memset(0xC9C, 0, 0x438)`
   then send; MAIN 1.61 patches the four clears to 0x338 so the tail persists.
-- Dedicated class `0x27` prototype validates a 101-byte APRS frame at `+0x88`
-  and renders Last Heard and detail with revision-tagged touch. Tested through
-  stock head RX/publish in simulation. Physical hooks remain open.
 - Stock stack depth `139D7`; ownership may suspend under deeper stock screen,
   resumes only at saved depth. UIV1 counters distinguish this from Back/leave.
 - Debug `FE FE 7E 7E <ASCII> FD`, ping NI7O3, read <=120/write <=56 B, call in
@@ -156,12 +153,10 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   from hooks. APRS persistence uses a private data-flash journal outside stock EEPROM (`SETTINGS-STORAGE`).
 - MAIN/head SCI1 (`MAIN-LINK`); UT-133 SCI6, sibling project not a dependency.
 - XIAO link on SCI4 (`LINK`, `docs/COMPANION.md`): standalone builds leave
-  SCI4 alone; `--companion` runs link4 from flash (`FFFCDD40`) with its state at `1D000`, quiet with
-  remote input off. One fixed rate on both ends (`LINK_BAUD`), so MAIN and the
+  SCI4 alone; `--companion` runs link4 from flash (`FFFCDD40`) with its state at `1D000`, quiet at boot. One fixed rate on both ends (`LINK_BAUD`), so MAIN and the
   XIAO update together. RAM: state from `1D000`, `1E448..1E6DF` TX buffer, DTC
   vector at `1D3A0`. It overlaps the wired update-entry utility at `1E400`:
-  unload before update. Remote input needs a debug-cable grant; the mirror
-  needs the PC renderer and a private head image. With
-  head 1.28+ MENU > Modchip does grant/revoke and messages from the front
-  panel through the companion block at `1E7C0` (`LINK`, `MENU-NATIVE`).
+  unload before update. MENU > Modchip (head 1.28+) switches remote control Off/30 min/Always and the
+  phone TNC through the companion block at `1E7C0`; MAIN checks that grant for every remote action
+  (`LINK`, `MENU-NATIVE`). The screen mirror needs the PC renderer and a private head image.
 - Hardware pads/recovery: `HARDWARE`, `HEAD-UI` evidence notes.

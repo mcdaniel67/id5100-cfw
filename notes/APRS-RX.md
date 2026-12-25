@@ -93,7 +93,7 @@ demodulator is ~90 % of the module. `-O2` on `afsk.c` alone takes it to 673
 cycles (13.7 us, 15.8 %); the image is 7536 B without the opt-in 4 KB capture
 buffer and 7652 B with `-O2`. These are paired experiment measurements, not a guarantee for every build.
 
-## Integrated contract and remaining work
+## Integrated contract
 
 The receiver is now permanently linked into the integrated service; loading a
 standalone RAM RX module is an experiment, not the current install procedure.
@@ -109,7 +109,7 @@ Early searches of the head/DSP queues did not establish an available stream of
 raw receive audio. The proven MAIN path is the analog AN11 discriminator tap.
 DTCS low-pass inputs and post-de-emphasis/muted speaker audio were poor choices.
 
-### Side selection in the 1.80 candidate
+### Side selection
 
 The APRS owner selects one receiver at a time. The coordinator stops and
 acknowledges the old sampler before starting on a different band or
@@ -125,18 +125,15 @@ keeps its layout and frame sequence numbering. Its DMA source byte at
 The Renesas RX610 hardware manual R01UH0032EJ0120 tables 10.4 and 12.4
 and section 23 provide the interrupt, DMA and ADC mappings. Stock
 `FFF5F501` uses AD0 on band B to read AN0 or AN1 with ADCR = 4. The
-candidate requires AD0 powered, software-start single conversion, a
+receiver requires AD0 powered, software-start single conversion, a
 free route, and priority zero. It programs no AD0 mode or priority.
 Stop disconnects the selected DMA path and restores the idle AD0
 channel when the sampler still owns it. The stock audio and TX
 exclusions remain shared across both sides.
 
-Host MMIO tests cover both routes, 9600/38400 sample rates, resource
-refusal and release after ownership changes. Band B still needs live
-sampling and independent RF packet evidence. Measure delivered versus
-elapsed counts, RSSI and squelch behavior on both halves, and decode
-rate during stock AD0 activity. Compare both VHF and UHF at 1200 and
-9600 where test signals are available. See [ROADMAP](ROADMAP.md).
+Host MMIO tests cover both routes, 9600/38400 sample rates, resource refusal and release after ownership
+changes. On a radio, side B sampled at 38400 with no overruns and recorded ship signals. Packets on
+side B are [still to be checked](ROADMAP.md#release-checks).
 
 ## Known bug: a leftover sampler latches RX_FAULT
 

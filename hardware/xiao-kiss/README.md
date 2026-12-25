@@ -2,9 +2,9 @@
 
 ESP-IDF application for a Seeed XIAO ESP32-C5 wired to the
 [MAIN debug pads](../../notes/HARDWARE.md#xiao-esp32-c5-wired-test). It is a
-BLE KISS TNC for APRSdroid, a Wi-Fi map and heard list, the relay for the
-head-screen mirror and web input, and it updates itself over Wi-Fi.
-**Setup, the MAIN link paths and acceptance checks:
+BLE KISS TNC for APRSdroid, the phone page and radio API, the ship decoder and the relay
+for the head-screen mirror, and it updates itself over Wi-Fi.
+**Setup and use:
 [Companion setup](../../docs/COMPANION.md).** This page covers the XIAO itself.
 
 | MAIN side | Link | What this app does with it |
@@ -46,7 +46,8 @@ passphrase and `OTA_TOKEN`, and every built image contains them.
 
 | Path | Purpose |
 |---|---|
-| `GET /` | Leaflet map, heard list and raw log. AX.25/APRS decoding runs in the browser: uncompressed, compressed and Mic-E positions, objects, items and third-party frames. History is kept in that browser's `localStorage`. Map tiles and Leaflet load from the internet. |
+| `GET /` | The phone page: radio control, APRS and ship maps and lists, raw log. AX.25/APRS decoding runs in the browser: uncompressed, compressed and Mic-E positions, objects, items and third-party frames. History is kept in that browser's `localStorage`. Map tiles and Leaflet load from the internet. |
+| `GET /settings.json` | Names and options of the radio settings the page shows |
 | `GET /apps`, `GET /api/apps` | [Companion apps](../../docs/APPS.md) and their read-only 320 × 128 display |
 | `GET /api/frames?since=N` | Raw frames as hex from a 128-entry ring, with XIAO uptime timestamps |
 | `GET /api/status` | Uptime, frame count, BLE subscriber, RSSI, Wi-Fi power-save mode (`ps`, 0 = off), heap, slot, build, return-path receipts and age, link rate (`baud`), remote input counters (`remote`) |
@@ -55,7 +56,7 @@ passphrase and `OTA_TOKEN`, and every built image contains them.
 | `POST /api/head/fb` | 5,120-byte head framebuffer from `tools/headsim/live.py`, with `X-Token` and `X-Seq` |
 | `GET /api/head/fb?since=N` | That framebuffer raw, or 204 when unchanged. `X-Fb-Age` and `X-Behind` report freshness. |
 | `GET /api/radio`, `POST /api/radio` | Both sides live; knobs and main side ([Radio API](../../notes/LINK.md#radio-api)) |
-| `POST /api/touch?x=&y=` | A tap on the 320×128 head screen; the renderer decodes it with the head firmware ([remote input](../../notes/LINK.md#remote-head-input-link3-ram)) |
+| `POST /api/touch?x=&y=` | A tap on the 320×128 head screen; the renderer decodes it with the head firmware ([remote input](../../notes/LINK.md#remote-head-input)) |
 | `POST /api/key?k=menu\|home\|dr\|quick` | A hard key for the screen shown; 409 until a screen is mirrored |
 | `GET /api/touch/pending`, `POST /api/input` | Renderer side of tap decoding, with `X-Token` |
 
@@ -63,13 +64,8 @@ Wi-Fi modem sleep is off (`esp_wifi_set_ps(WIFI_PS_NONE)`): HTTP round
 trips dropped from ~83 to ~26 ms. Status `ps` shows the mode actually in
 force, in case BLE coexistence refuses it.
 
-The head mirror needs link4 rx6 on MAIN and the PC renderer
-(`tools/headsim/live.py`, with your head 1.27 image). The XIAO only relays
-the display block, and the page paints the renderer's framebuffer (polled
-every 50 ms). Hard keys need only the mirrored screen class. Taps need the
-renderer to decode them. Time web input end to end with
-`python3 tools/tap_latency.py --xiao <xiao-ip>`. Steps:
-[Companion setup](../../docs/COMPANION.md#5-renderer).
+The [screen mirror](../../docs/COMPANION.md#screen-mirror-optional) needs the PC renderer: the XIAO only
+relays the display block and the renderer's framebuffer.
 
 Update with `hardware/xiao-kiss/ota.sh <xiao-ip> [image.bin]`. It pushes the
 image and waits for the new slot to report in. A new image boots pending.
@@ -79,15 +75,12 @@ the first installation needs USB.
 
 ### Trust boundary
 
-Plain HTTP on a trusted home LAN, nothing wider. Without a token, anyone on
-the LAN can read the page, frames, status, the display block and the
-rendered framebuffer, and can `POST /api/touch` and `POST /api/key`. The
-`X-Token` (`OTA_TOKEN`) is required only for `POST /api/ota`,
-`POST /api/head/fb`, `GET /api/touch/pending` and `POST /api/input`, and
-plain HTTP carries it in the clear. A queued tap or key reaches the radio
-only while MAIN holds a remote-control grant, set over the debug cable
-(`tools/link0.py remote-auth`, default 30 minutes). That grant, not the
-LAN, is the authority for input.
+Plain HTTP on a trusted home LAN, nothing wider. Anyone on it can read everything the page shows.
+While remote control is on at the radio, anyone on the LAN can also use `POST /api/radio`, `/api/touch`
+and `/api/key`, and anyone in Bluetooth range the same radio requests. MAIN checks that switch for every
+action. The first needs an `X-Radio` header and the other two refuse a foreign `Origin`, which keeps
+other web sites out. `POST /api/ota`, `POST /api/head/fb`, `GET /api/touch/pending` and `POST /api/input`
+need the `X-Token` (`OTA_TOKEN`), sent in the clear.
 
 ## Build from the repository root
 
@@ -105,13 +98,11 @@ make -C hardware/xiao-kiss host-check        # framing, link module, messaging, 
 )
 ```
 
-The matching MAIN module (link4) is built with `make -C target/modules`
-([Companion setup](../../docs/COMPANION.md#3-build-rx6)).
+The matching MAIN side comes with a `--companion` build ([Companion setup](../../docs/COMPANION.md)).
 
 ## XIAO-specific checks
 
-The system acceptance list is in [Companion setup](../../docs/COMPANION.md#7-verify).
-These checks cover the XIAO alone:
+Open system checks are in the [roadmap](../../notes/ROADMAP.md#release-checks). For the XIAO alone:
 
 1. Keep AUTO off. The XIAO advertises ID5100RX with the expected
    characteristics and a notification descriptor, and the USB log reports

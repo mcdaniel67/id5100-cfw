@@ -1,12 +1,7 @@
 # APRS in the stock MENU (native integration)
 
-Goal: APRS appears in the radio's own MENU list, and its settings are rows
-drawn and edited by the stock menu engine. Today APRS settings live on our
-Version-page panel behind the APRS page's Menu key.
-
-Evidence class below is **static inference** from the E8 images plus the
-recorded live walk `work/snap/menu-walk.log` (2026-12-04, private), unless
-marked otherwise. Nothing here has been patched or run.
+MENU > APRS and MENU > Modchip are entries in the radio's own menu list; both open our own pages. Rows
+drawn and edited by the stock menu engine were considered and are not planned.
 
 ## How the stock menu is built
 
@@ -109,10 +104,8 @@ Built as MAIN 1.66 + head 1.27 (`work/releases/aprs-menu-1.66/`):
 - Head 1.27 gives label row 1 (stock: blank) "APRS" with the GPS icon
   (`0x0D`); strings at `08084FE8`. The packed head passes `adl_drill.py`, and
   the captured MENU renders the APRS cell.
-- Open checks: the setting editor (screen 2, class 7) crashes the simulator,
-  so whether anything else draws row 1 is unproven; check a setting
-  editor's title on hardware. This changes a page-handler word: run the
-  QUICK probe drill.
+- The setting editor (screen 2, class 7) crashes the simulator, so whether
+  anything else draws row 1 is unproven.
 
 ## Slots: MENU > Modchip (MAIN 1.87 + head 1.28)
 
@@ -134,11 +127,7 @@ with the row pointers patched by hand and with the packed 1.28 head
 - **Older heads.** Below 1.28 MAIN drops the item from the end of the
   working list (count `BF26`, last `BF22`, cursor `BF1E`, top `BF20`) before
   the stock builder runs, so no blank cell appears.
-- **Page.** Remote control (30 minutes) and Phone TNC (arrows choose; OK or
-  QUICK toggles), then link rate, XIAO address and XIAO build
-  (`notes/LINK.md` "Modchip menu"). BACK and MENU stay stock.
-- Open checks: hardware. This changes a page-handler word, so run the QUICK
-  probe drill.
+- **Page.** [Modchip menu](LINK.md#modchip-menu). BACK and MENU stay stock.
 
 ## Candidate resources
 
@@ -150,36 +139,3 @@ with the row pointers patched by hand and with the packed 1.28 head
 - Setting descriptors with no value address: 23, 46–49, 58, 70, 80, 191,
   192, 194, 253–255. Only 191, 192 and 194 fall inside the 146..247 head
   label table; the rest need a head label source.
-
-## Plan
-
-1. **Entry (MAIN + head 1.27).** Copy the top list (index record 0) into a
-   MAIN cave with one more `{1, screen}` item for a free screen id, give that
-   screen a class-05 page-handler record and an index record holding the
-   APRS list, and give its head label row the text "APRS". First list
-   content: one action that opens our APRS Settings page (screen 0x56,
-   editor Settings), so the entry works before native rows do. Needs a
-   hook-site change in MAIN: run the QUICK probe drill.
-2. **Native rows.** Add setting descriptors for TX band, interval and path
-   hops (option-index values) with our own value addresses and an apply
-   callback that writes our draft and requests a journal save. Never let a
-   stock apply callback write stock EEPROM for these. Head option lists and
-   labels for those ids.
-3. **Text rows.** Callsign, comment and path calls need the stock text
-   editor (as MY CALL SIGN / GPS message use). Map that screen before
-   promising it.
-
-## Next
-
-1. Head: find the label lookup routine and size a row hook; render the
-   top MENU with the APRS item through it in the simulator.
-2. MAIN: pick the screen id, write the page-handler patch and our page
-   builder; prove on the simulator, then the QUICK probe drill and bench.
-3. ~~Capture the top MENU block~~: done; APRS renders in the simulator.
-
-## Needed before patching
-
-- Live walk: done for MENU, GPS, GPS SET, DISPLAY, Units and the setting
-  editor (bench radio after its ribbon repair) plus the top MENU block.
-- Head label row choice: prove row 104 (or the chosen one) is unused by any
-  screen before patching it.
