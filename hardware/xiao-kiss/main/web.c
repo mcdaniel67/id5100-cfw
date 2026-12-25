@@ -35,6 +35,9 @@
 #include "phone_kiss.h"
 #include "remote_in.h"
 #include "esp_heap_caps.h"
+#include "ping/ping_sock.h"
+#include "wifi_watch.h"
+static struct wifi_watch watch;
 #define RADIO_BOOK_ROOM() (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) > 24000) /* the rest is for Wi-Fi and BLE */
 #include "radio_api.h"
 #include "local_config.h"
@@ -265,6 +268,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              "\"runs\":%lu,\"commits\":%lu,\"refreshes\":%lu,\"wire_lost\":%lu}},"
              "\"return_path\":{\"polls\":%u,\"receipts\":%u,\"age_ms\":%lu},"
              "\"baud\":%u,"
+             "\"wifi\":{\"missed\":%u,\"reconnects\":%u,\"heap_low\":%lu},"
              "\"ais\":{\"bursts\":%u,\"read\":%u,\"shown\":%u,\"dropped\":%u},"
              "\"fb\":{\"count\":%lu,\"age_ms\":%lu},"
              "\"phone_kiss\":{\"queued\":%lu,\"offered\":%lu,\"accepted\":%lu,"
@@ -285,7 +289,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              (unsigned long)link_be32(link_view.stats.refreshes), (unsigned long)link_be32(link_view.stats.wire_lost),
              atomic_load(&polls), atomic_load(&receipts),
              (unsigned long)(confirmed ? now_ms() - confirmed : 0),
-             LINK_BAUD,
+             LINK_BAUD, watch.misses, watch.reconnects, (unsigned long)esp_get_minimum_free_heap_size(),
              atomic_load(&ais_count[0]), atomic_load(&ais_count[1]), atomic_load(&ais_count[2]), atomic_load(&ais_count[3]),
              (unsigned long)fb_count, (unsigned long)(fb_valid ? now_ms() - fb_at_ms : 0),
              (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
@@ -359,6 +363,7 @@ static esp_err_t post_ota(httpd_req_t *r) {
             return ota_reject(r, "500 Internal Server Error", "flash write failed\n");
         }
         got += n;
+        wifi_watch_alive(&watch); /* never restart during an update */
     }
     if (esp_ota_end(h) != ESP_OK) /* validates the image (and its SHA-256) */
         return ota_reject(r, "400 Bad Request", "image did not validate\n");
@@ -633,6 +638,33 @@ static void start_http(void) {
 }
 
 /* ---- Wi-Fi ---- */
+static void ping_answer(esp_ping_handle_t h, void *arg) { wifi_watch_answer(&watch); }
+static void ping_missed(esp_ping_handle_t h, void *arg) {
+    switch (wifi_watch_miss(&watch)) {
+    case WATCH_DO_RECONNECT:
+        if (!atomic_load(&connected)) break; /* already trying */
+        printf("Wi-Fi: the router is silent, reconnecting\n");
+        esp_wifi_disconnect(); /* on_event connects again */
+        break;
+    case WATCH_DO_RESTART:
+        printf("Wi-Fi: still silent, restarting\n");
+        esp_restart();
+    }
+}
+static void watch_router(const esp_ip4_addr_t *router) {
+    static esp_ping_handle_t ping;
+    static uint32_t at;
+    if (ping && at == router->addr) return;
+    if (ping) { esp_ping_stop(ping); esp_ping_delete_session(ping); ping = NULL; }
+    esp_ping_config_t c = ESP_PING_DEFAULT_CONFIG();
+    const esp_ping_callbacks_t cb = {.on_ping_success = ping_answer, .on_ping_timeout = ping_missed};
+    c.count = ESP_PING_COUNT_INFINITE;
+    c.interval_ms = WATCH_EVERY_S * 1000;
+    c.timeout_ms = 3000;
+    c.target_addr.type = IPADDR_TYPE_V4;
+    c.target_addr.u_addr.ip4.addr = router->addr;
+    if (esp_ping_new_session(&c, &cb, &ping) == ESP_OK) { at = router->addr; esp_ping_start(ping); }
+}
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
@@ -645,6 +677,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data) {
         printf("Wi-Fi up: http://" IPSTR "/\n", IP2STR(&e->ip_info.ip));
         atomic_store(&connected, 1);
         start_http();
+        watch_router(&e->ip_info.gw);
     }
 }
 

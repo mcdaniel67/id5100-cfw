@@ -13,6 +13,8 @@ host-check:
 	$(BUILD)/aisrx
 	$(CC) $(CFLAGS) test.c -o $(BUILD)/frame
 	set -e; for t in link peer remote fast; do $(CC) $(CFLAGS) $$([ $$t = fast ] || echo $(LINK)) test_$$t.c -o $(BUILD)/$$t; done
+	$(CC) $(CFLAGS) test_wifi_watch.c -o $(BUILD)/watch
+	$(BUILD)/watch
 	$(CC) $(CFLAGS) $(LINK) test_kiss.c ../../target/phone_frame.c ../../target/aprs_packet.c -o $(BUILD)/kiss
 	$(CC) $(CFLAGS) -DLINK_BAUD=9600u test_fast.c -o $(BUILD)/fast-9600
 	$(CC) $(CFLAGS) test_remote_in.c -o $(BUILD)/slot

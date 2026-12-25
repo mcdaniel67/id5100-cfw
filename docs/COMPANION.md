@@ -122,6 +122,9 @@ xiao='YOUR_XIAO_ADDRESS'   # from your router
 hardware/xiao-kiss/ota.sh "$xiao" "$out/build/xiao_kiss.bin"
 ```
 
+The XIAO pings the router every 15 s. If it goes silent, the XIAO reconnects after a minute and restarts
+after three (`wifi` in `/api/status`).
+
 An OTA image boots pending and rolls back unless it rejoins Wi-Fi.
 `local_config.h` and every built image contain your credentials, so never
 upload them.
