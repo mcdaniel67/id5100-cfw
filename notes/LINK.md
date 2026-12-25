@@ -5,7 +5,7 @@ exchanges framed messages with MAIN on SCI4. There is one module, `link4`
 (`target/modules/link0/link0.c`), embedded by `--companion`. It grew through
 link0 (outbound), link1 (replies), link2 (messages) and link3 (remote input);
 those sections below keep the design and bench evidence, but the variants are
-no longer built. A resident transport is a separate proposal: [ROADMAP](ROADMAP.md) E.6.
+no longer built. A resident transport is a separate proposal: [below](#resident-link-v1-proposal-not-built).
 
 ## Framing (v0)
 

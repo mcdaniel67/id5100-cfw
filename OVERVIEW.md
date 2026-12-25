@@ -1,7 +1,6 @@
 # ID-5100 CFW — technical map
 
-Read first. Work order: [ROADMAP](notes/ROADMAP.md).
-Work order: [ROADMAP](notes/ROADMAP.md). Research index: [notes](notes/README.md).
+Read first. Work order: [ROADMAP](notes/ROADMAP.md). Research index: [notes](notes/README.md).
 Keep this map current; build-specific receipts belong in their topic notes.
 
 ## Architecture and boundaries

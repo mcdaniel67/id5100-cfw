@@ -219,16 +219,14 @@ notifications, and a data-band frequency/PTT lock. Kenwood adds USB/Bluetooth
 KISS. Implemented here: one pending current-position beacon with busy
 deferral, named wait reasons, Beacon Now separate from AUTO, persistent
 station settings and Last Heard. Remaining items are in the
-[roadmap](ROADMAP.md): independent data-band operation, message ACK/retry, QSY
-and KISS.
+[roadmap](ROADMAP.md): independent data-band operation, message ACK/retry and QSY.
 
 ## APRS side
 
 Owner-approved target UI (2026-12-09). The display is a 320×128 monochrome
 LCD with resistive touch, and dual-watch places band A left and band B right.
 The APRS side replaces the APRS band's half on home (B right, A left); the
-other band, your voice band, is never covered. Receive is band A only today,
-so the working setup is APRS on A, covering A's frequency and meter.
+other band, your voice band, is never covered.
 
 - Driving view: state and NEXT countdown, newest station (call, direction,
   distance, age), heard count, last TX with the digipeater that heard it, and
@@ -238,7 +236,7 @@ so the working setup is APRS on A, covering A's frequency and meter.
   appear, and messages are the only thing allowed to chime.
 - Problems are instructions ("Select B to send"); F3 reads `APRS!`. While
   that bar shows, taps on the half stay stock so the same gesture can
-  select the band (stock touch semantics unverified on hardware).
+  select the band.
 - A tap opens the DR-style full screen: station list left, compass right,
   soft keys BEACON / SORT / MSG / SETUP / BACK; tap a row for detail.
 - Native D-PRS screens (RX History, GPS Position RX) are plumbing candidates,

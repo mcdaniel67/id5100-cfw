@@ -11,7 +11,7 @@ remote control.
 This is alpha hardware for people who already build and flash this
 firmware, not a general release. Read the
 [power warning](#power-the-alpha-limit) before wiring one in. Open items are
-in the [roadmap](../notes/ROADMAP.md#1-companion-modchip).
+in the [roadmap](../notes/ROADMAP.md#release-checks).
 
 ## Profiles
 
@@ -335,4 +335,4 @@ trusted home LAN only.
   The KISS TNC, an independent decode and an ACK round trip remain open.
 
 Design and evidence: [LINK](../notes/LINK.md#link4-ram--dtc-transmit-at-153600).
-Open checks: [roadmap](../notes/ROADMAP.md#1-companion-modchip).
+Open checks: [roadmap](../notes/ROADMAP.md#release-checks).

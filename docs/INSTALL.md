@@ -118,7 +118,7 @@ Read `dbg.py ping` and `combined.py status`; expect the candidate's build name,
 RUN1 revision 4, no faults, and **disarmed**. Verify APRS entry, QUICK displayed
 commands, Back/reentry, GPS validity, RX and state across a bounded burst only
 with the owner's TX authorization and dummy-load setup. Save evidence under
-`work/`, never git. See the [roadmap acceptance matrix](../notes/ROADMAP.md).
+`work/`, never git. See the [release checks](../notes/ROADMAP.md#release-checks).
 
 Perform the no-write recovery drill in physical QUICK update mode with
 `python3 tools/update_probe.py`. Record the identities and verify that normal

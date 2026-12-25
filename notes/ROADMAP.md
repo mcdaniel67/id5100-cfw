@@ -1,157 +1,103 @@
 # Roadmap
 
-One prioritized work order. Topic notes explain designs and evidence; the
-current checkpoint (what each radio runs, install receipts) is private and
-stays out of this public repository.
+What stands between this tree and a stable release, then what comes later. Topic notes
+explain designs and evidence. What each radio runs and the install receipts are private.
 
-Rules: refactors must rebuild the current images byte for byte and need no
-bench cycle. Behavior changes are batched into one build so the radio is
-re-qualified once. Icom's firmware stays the driver layer and we add behavior
-on proven hooks. Preserve stock voice operation, settings and the recovery
-path. Fail closed on uncertain GPS, channel, clock or resource state. Keep
-armed state and explicit actions visible on the radio.
+**Features are frozen until the release checks pass.** Fix what they find; put new ideas
+under [Later](#later).
 
-Hardware direction: the **companion (modchip)** profile is the primary path.
-Standalone stays a supported build profile (no `--companion`), built from the
-same tree, for radios without a XIAO.
+Rules: Icom's firmware stays the driver layer and we add behavior on proven hooks. Preserve
+stock voice operation, settings and the recovery path. Fail closed on uncertain GPS, channel,
+clock or resource state. Keep armed state visible on the radio. Batch behavior changes into one
+build, so the radio is qualified once. The **companion** profile (with the XIAO) is the primary
+path; standalone stays supported from the same tree.
 
-## 1. Companion (modchip)
+## Release checks
 
-[Companion apps](../docs/APPS.md) run in the browser from the XIAO. They were
-tried on the radio's screen and removed; bring a wanted view back as a native
-APRS page (first candidate: the traffic graph).
+Check an item off with the build it passed on, and update the topic note that called it
+unchecked. Host tests do not count here.
 
-Setup and scope: [Companion setup](../docs/COMPANION.md). Link design:
-[LINK](LINK.md).
+### At the radio, no transmitting
 
-- [x] Boot with the XIAO absent, then plug it in: the radio runs normally;
-      MENU > Modchip opens but shows no linked device until the XIAO answers
-      live traffic.
-- [ ] Debug-port replies stall for ~2 s about once in 400 (more often during
-      the removed app launches). DLK1 recovers each one; the radio is
-      unaffected. Suspects: `try_tx` writes TDR5 before TIE, the order that
-      lost TXI4 edges, or something in SCI4 start-up. Cause unproven.
-- [ ] MENU > Modchip with no peer now says Searching... for 15 s, then No
-      device found (host tests; check on hardware).
-- [ ] XIAO late and rebooting; simultaneous power-up from radio 12 V; warm
-      restart; unload then a remote update; APRS regression pass (any TX only
-      with owner authorization, dummy load).
-- [ ] Received APRS at 153,600: drop counts under real traffic.
-- [ ] Tap latency (~260 ms to a screen change): find where the time goes
-      after MAIN applies the press before changing poll or reply timing.
-- [ ] Unverified inputs: HOME off Home, QUICK outside `1D`, long press, dials.
-- [ ] MENU > Modchip on hardware: grant/revoke and messages from the page,
-      IP/build shown, link held while the page is open.
-- [ ] XIAO power, longer term (after the chip proves its use): interim is
-      5 V from a buck on radio 12 V. Then identify any off-state current path
-      (radio switched off with DC still live), choose isolation or switched
-      power, and verify independent USB recovery and power sequencing.
-- [ ] Head framebuffer mode (FBZ, `--fb`): kept as a platform for future
-      head UI. Works on the bench but slow (~6 updates/s) and tearing.
-- [ ] With separate owner authorization: dummy-load decode of a phone
-      position, status and message through the KISS TNC, then an ACK round trip.
-- [ ] APRSdroid end to end on the KISS TNC.
-      Known bug: `ble-uart-profiles` null-pointer crash in
-      `BluetoothLETnc.scala:342` when a beacon fires before the link is up.
-- [ ] Recorded soak and closed-case range test.
+- [ ] **Basics:** menus, OK, Back, volume, squelch, both dials, memories, stock Version page.
+- [ ] **APRS stays off** after a power cycle when it was off.
+- [ ] **Leaving APRS** after a power cycle returns to the earlier frequency, on A and on B.
+- [ ] **APRS screens:** Last Heard by touch on A and B, station details, Radar, Back; a Mic-E
+      station, an object and a received message shown correctly ([APRS UI](APRS-UI.md#last-heard)).
+- [ ] **MENU > Modchip:** address and build shown; Remote control Off, 30 min and Always;
+      Always holds after a power cycle; with no XIAO it says No device found.
+- [ ] **Phone page on a real phone:** tune, memory edit and undo, one setting, APRS and Ships tabs.
+- [ ] **A setting changed from the phone** survives a power cycle.
+- [ ] **Radio pages:** both bands' signal and frequency while tuning and scanning
+      ([driving pages](DRIVING-PAGES.md)).
 
-Future: the resident link v1 with XIAO-driven pages
-([LINK](LINK.md#resident-link-v1-proposal-not-built), a proposal).
+### Bench measurements, no transmitting
 
-## 2. UI test suite and toolkit
+- [ ] **Ships** from antenna to phone page ([AIS](APRS-RADAR.md#ais-ships)).
+- [ ] **APRS on side B:** one session decoded nothing in about 12 minutes while A then heard
+      ten packets in one. Real packets on B, or the cause.
+- [ ] **9600 baud packet:** a real packet, or label it experimental. It uses the filter that
+      could not read ships.
+- [ ] **XIAO restarts:** late start, reboot while linked, router outage (the Wi-Fi watch),
+      power-up together with the radio.
+- [ ] **Soak:** several hours with remote control on: link errors, lost packets, free memory. Nine
+      receive errors once came during a run that saved settings.
 
-Goal: end-to-end tests that cover nearly all of the UI, and a reusable UI
-toolkit on top of the same pieces.
+### Transmitting
 
-- [x] Simulated E2E UI tests through the head image and renderer
-      (`tools/headsim/screen.py` decodes the head fonts; `tests/test_ui_e2e.py`
-      drives the host-built MAIN UI): head identity matrix, APRS side on A and
-      B with channel cycling and restoration, Last Heard/list/detail, Radar,
-      MENU > APRS edit/cancel/Apply and units, MENU > Modchip with and without
-      a peer, AUTO/BEACON render/focus and Back paths. Builds the head image
-      from the extracted stock head at test setup (or uses ID5100_HEAD_IMAGE);
-      skips without that input, Arm tools, Unicorn or a host compiler.
-- [ ] Optional `uiprobe` traces for MAIN-side input evidence and a live
-      Tier 3 run through the XIAO (input events only, no TX/settings/flash;
-      design in [HEAD-UI](HEAD-UI.md)).
-- [x] Assertions on rendered screens (text, inverted focus row, buttons)
-      rather than RAM offsets, so they survive refactors.
-- [ ] A shared UI toolkit (lists, panels, buttons, editors) for MAIN pages,
-      extracted from `target/ui/` once the E2E suite guards it. The suite
-      shows it must own one set of geometry/layout primitives shared with the
-      draw-list/head painters, one focus/inversion contract, and the screen
-      reader seam.
+Needs the owner's authorization for that session. Dummy load first.
 
-## 3. Desk work (no radio)
+- [ ] **Voice** on both sides, with APRS off and on.
+- [ ] **Beacon Now**, decoded independently; the APRS page stays or returns.
+- [ ] **AUTO:** cadence, waiting for a busy channel, giving way to PTT, activity on the other band.
+- [ ] **Safety stops:** the dead-man timeout ends a burst when the service stalls; a debug-cable
+      disconnect during a burst changes nothing.
+- [ ] **SmartBeaconing:** decode of the course and speed frame, then cadence.
+- [ ] **APRSdroid:** position, status and message sent through the phone TNC, and an ACK back.
 
-- [ ] CI cross-build with `rx-elf-gcc`, platform verifier and image audit, so
-      guard tests stop skipping.
-- [ ] Byte-identical refactors: one `stock_map.h` for every stock address
-      read (with evidence note); flatten the `link0.c` variant `#ifdef`s to
-      the shipped link4 (needs the XIAO peer tests reworked).
-- [ ] Release tags: none exist. Tagging is an owner decision, separate from
-      source publication.
+### Driving
 
-## 4. Bench session (owner present)
+- [ ] A normal drive with AUTO on: position, course, GPS loss and recovery. Watch for the
+      **truck reboot during voice PTT** the owner reported once; cause unknown, vehicle start/stop power
+      suspected.
 
-- [ ] Non-TX daily-use checks: Menu, OK, Apply, Back, stock Version, RMU1
-      load/unload, editor cancel, boot/reset, GPS loss and recovery.
-- [ ] App CRC check in `plat_entry`; mismatch enters the stock boot server.
-      Prove it with a deliberately corrupted image.
-- [ ] Main-loop stall maxima on the radio status page (`combined.py status`
-      already reports `main_loop`).
-- [ ] Dual-side APRS: dial ownership, restoration, Radar and menus on both
-      sides, disarmed; compare private label matches against memory IDs.
-- [ ] [Radio pages](DRIVING-PAGES.md) disarmed: both bands' RSSI and
-      frequency during manual tuning and memory scan, Back and receiver
-      backlog. Validate live directory ranges and received weather.
-- [ ] [Radar and regional receive profiles](APRS-RADAR.md): both dials,
-      detail and Back, tune mismatch and return to Bell 202. Measure samples,
-      overruns and real 9600 CRCs with independent receive evidence.
-- [ ] Built and host-tested, not yet seen on a radio
-      ([APRS UI](APRS-UI.md#last-heard)): Mic-E position, speed and status
-      against an independent decoder; objects; kept positions; Nearest order;
-      a received message (card, unread count, page) direct and via a gateway.
-- [ ] SmartBeaconing disarmed: GPS motion estimate on a drive. Armed, with
-      separate TX authorization: dummy-load decode of the course/speed frame,
-      then cadence.
-- [ ] Stock AD0 coexistence, squelch and CRC-good reception on B.
-- [ ] Page drops to home on an automatic burst: confirm the stock pop with a
-      UIV1/depth capture around one dummy-load Beacon Now. Deferred by owner.
+### Then
 
-## 5. Qualify and release
+- [ ] Release tag. An owner decision, separate from publishing source.
 
-- [ ] Channel busy and re-busy, other-band activity, voice PTT during a burst,
-      RX load, debug disconnect.
-- [ ] Owner-reported truck reboot during voice PTT with AUTO on: suspected
-      vehicle stop/start power interruption, unconfirmed; cause unknown. Host
-      PTT interruption and delayed stock release pass.
-- [ ] Opposite-band carrier gating, independent of stock TX ownership.
-- [ ] Settings persistence under load; interrupted-write case.
-- [x] Owner-confirmed successful multi-day driving with the dashboard
-      configured.
-- [ ] Recorded stationary soak and drive receipts (acceptance matrix).
+## Known issues
 
-Host tests and past RF success do not replace these device checks.
+These do not block a release.
 
-## 6. Platform, later
+- Debug-cable replies stall for about 2 s once in some 400. The tools recover and the radio is
+  unaffected. Cause unproven.
+- APRSdroid can crash if it beacons before Bluetooth is up (`ble-uart-profiles` null pointer,
+  `BluetoothLETnc.scala:342`). The fault is in the app.
+- Some spots on Home send no touch at all: the head has no zone there.
+- The XIAO is powered from its own 5 V. Do not power it from the radio until the off-state current
+  path is understood ([hardware](HARDWARE.md)).
 
-1. Receive on band B (AN0, ADC unit 0) so B can be the data side; beacon on
-   B while A has focus (dummy load; voice on A always wins).
-2. Message ACK/retry and QSY. Receiving works in host tests; sending an ACK
-   needs its own authorization rules (compare [LINK](LINK.md#phone-kiss-tnc)).
-3. An on-radio SD log would need stock's file-job queue ([SD-FAT](SD-FAT.md)).
-4. APRS as a native section of the stock menu (MAIN list + descriptors, head
-   labels).
-5. Rust head firmware on a spare (Cortex-M3), starting read-only and speaking
-   the stock link protocol. MAIN stays C.
-6. A second RMU1 app on the shared input and layout API
-   ([module development](../docs/DEVELOPMENT.md)).
+## Later
 
-The external [DATA jack alternative](ESP32-BLE.md) needs debug/KISS sharing
-on SCI5. The UT-133 socket's UART is MAIN SCI6; a board for it is sketched in
-[hardware/ut133-esp32](../hardware/ut133-esp32/README.md) (conjecture).
+**Radio features**
+- Ship names (AIS messages 5 and 24).
+- Band scope with a waterfall on the phone page.
+- DMR receive monitor. On hold.
+- Message ACK, retry and QSY. Sending an ACK needs its own authorization rules.
+- Beacon on B while A has focus.
+- Traffic graph as an APRS page.
 
-Out of scope: replacing stock MAIN firmware. The RF chain, per-unit
-calibration and the licensed vocoder are unmapped and would need full RF
-re-verification.
+**Platform**
+- Application checksum at boot, falling into the stock update server on a mismatch.
+- CI cross-build with `rx-elf-gcc`, so guard tests stop skipping.
+- One `stock_map.h` for the stock addresses read, byte-identical.
+- One UI toolkit for MAIN pages, sharing layout with the head painters.
+- Live UI traces ([HEAD-UI](HEAD-UI.md)); tap latency (about 260 ms to a screen change).
+- Isolated or switched XIAO power.
+
+**Ideas, not planned:** head framebuffer mode (works, slow), [resident link v1](LINK.md#resident-link-v1-proposal-not-built),
+SD logging through stock's file queue ([SD-FAT](SD-FAT.md)), Rust head firmware, a
+[DATA jack bridge](ESP32-BLE.md), a [UT-133 socket board](../hardware/ut133-esp32/README.md).
+
+Out of scope: replacing stock MAIN firmware. The RF chain, per-unit calibration and the
+licensed vocoder are unmapped and would need full RF re-verification.

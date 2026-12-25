@@ -18,7 +18,8 @@ kept the APRS frequency as the VFO's own, leaving APRS still returns to the stor
 one. Turning APRS off, or taking the side for something else, is remembered too.
 Holding QUICK at power-on skips all of it. Checked on a radio on side A: on, off and a channel
 change are each stored, and after a power cycle APRS came back disarmed on the same channel
-within 16 s. Side B and the return to a different earlier frequency have host tests only.
+within 16 s. It also came back on
+side B, on 440.800. The return to a different earlier frequency has host tests only.
 
 ## Dial hook
 

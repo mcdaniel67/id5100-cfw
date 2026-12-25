@@ -7,14 +7,14 @@ Older text is in Git history, not an archive folder.
 
 ## Components
 
-| Component | Note | Still to qualify on hardware |
+| Component | Note | Not yet proven on hardware |
 |---|---|---|
 | APRS displays | [Radio pages](DRIVING-PAGES.md) | Dial and touch, passive scan observations, weather and activity |
 | Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; dead-man bench test |
 | Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
 | Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
 | Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and recorded driving receipts |
-| Side ownership, knob, temporary FM and channel banks | [APRS-DIAL](APRS-DIAL.md) | A/B dial ownership, restoration and menus on both sides |
+| Side ownership, knob, temporary FM and channel banks | [APRS-DIAL](APRS-DIAL.md) | Return to a different earlier frequency after a power cycle |
 | Screens, controls, Last Heard, module ABI | [APRS-UI](APRS-UI.md) | TX-time screen transition; range/bearing |
 | Settings journal and stock EEPROM map | [SETTINGS-STORAGE](SETTINGS-STORAGE.md) | Other fields, corruption, interrupted writes |
 | Debug link and recovery | [DEBUG-CHANNEL](DEBUG-CHANNEL.md) | Cable/disconnect soak |
@@ -27,8 +27,8 @@ Development order: host tests and read-only inspection first; RAM modules
 where their interface suffices ([DEVELOPMENT](../docs/DEVELOPMENT.md)); then a
 full candidate per [BUILD](../docs/BUILD.md); the owner flashes; read
 identity and disarmed state; only then an owner-authorized dummy-load burst
-with independent decode, followed by the [roadmap](ROADMAP.md) matrix, soak
-and recorded driving receipts.
+with independent decode, followed by the
+[release checks](ROADMAP.md#release-checks).
 
 ## Reference findings
 

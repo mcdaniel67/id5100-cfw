@@ -94,8 +94,9 @@ flag of recorded bursts fit the RC model with 96–98 % of the variance explaine
 
 **Checked:** on six complete recorded bursts, cut to the 1280 samples MAIN sends, the
 decoder reads five, with positions that fit the area. Simulated bursts at ±26 counts: 60
-of 60; no false report in noise. Recorder, link and assembly have host tests only; the whole
-path is not checked on a radio yet. Test any change at ±25 counts with whole-count rounding
+of 60; no false report in noise. On a radio MAIN recorded and sent 20 bursts in 50 s
+with none missed and no overruns; decoding on the XIAO has host tests only.
+Test any change at ±25 counts with whole-count rounding
 and on recorded bursts. The G3RUH channels use the inverse filter and are probably affected
 too; that is not checked. This is a hobby display, not a navigation aid.
 
