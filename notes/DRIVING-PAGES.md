@@ -16,7 +16,7 @@ returns. These pages only watch the radio: they never transmit, retune, scan or 
   reads uncompressed and positionless APRS weather reports.
   [APRS format reference](https://www.aprs.org/doc/APRS101.PDF#page=74).
 - **Network:** packets since boot or channel change, last full minute, direct and repeated, last relays.
-  QUICK shows how busy side A was in the last minute, the farthest station heard direct, and three recent
+  QUICK shows how busy the APRS side was in the last minute, the farthest station heard direct, and three recent
   paths (`*` a used hop, `+` hops left out). Busy means squelch open, not decoded airtime. A relay
   repeating our call does not prove internet delivery.
 - **Nearby repeaters:** the five closest from an optional private directory. QUICK filters All, FM, DV,
@@ -26,7 +26,7 @@ returns. These pages only watch the radio: they never transmit, retune, scan or 
 
 **Limits.** Signal values are raw and the two bands are not calibrated to each other. Only the two
 operating frequencies are seen, every 50 ms; whether stock scanning updates them fast enough is
-[still to be checked](ROADMAP.md#release-checks). Weather and Network name side A even when APRS is on B.
+[still to be checked](ROADMAP.md#release-checks).
 
 ## Build and preview
 

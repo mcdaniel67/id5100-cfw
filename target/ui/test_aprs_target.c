@@ -615,6 +615,7 @@ static void test_radio_pages(void)
     for (unsigned i=0;i<8;++i) observe(441000000+25000*i,1,420,18000);
     assert(WATCH->slot[0].hz==144390000);
     press(8); EDITOR->selected=FIELD_WX; press(4);
+    aprs_ui_page(page); assert(page_row(3,"report                    "));   /* no side named: APRS may be on B */
     ring_written=0;
     unsigned n=frame(f,"K7WX",1,1)-6;
     memcpy(f+n,wx,strlen(wx));
@@ -633,6 +634,7 @@ static void test_radio_pages(void)
     press(8); EDITOR->selected=FIELD_NETWORK; press(4);
     preview_drive("network");
     press(4); assert(DRIVE->network && !strcmp(DRIVE->rx.routes[1],"K7WX-1>W7ACC-10*"));
+    aprs_ui_page(page); assert(page_row(0,"Busy "));
     preview_drive("paths"); press(4);
     press(8); EDITOR->selected=FIELD_NEARBY; press(4);
     preview_drive("nearby"); assert(EDITOR->items>=2);

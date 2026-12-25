@@ -25,7 +25,7 @@ unchecked. Host tests do not count here.
 - [ ] **APRS screens:** Last Heard by touch on A and B, station details, Radar, Back; a Mic-E
       station, an object and a received message shown correctly ([APRS UI](APRS-UI.md#last-heard)).
 - [ ] **MENU > Modchip:** address and build shown; Remote control Off, 30 min and Always;
-      Always holds after a power cycle; with no XIAO it says No device found.
+      Always holds after a power cycle.
 - [ ] **Phone page on a real phone:** tune, memory edit and undo, one setting, APRS and Ships tabs.
 - [ ] **A setting changed from the phone** survives a power cycle.
 - [ ] **Radio pages:** both bands' signal and frequency while tuning and scanning
@@ -35,12 +35,9 @@ unchecked. Host tests do not count here.
 
 - [ ] **Ships** from antenna to phone page ([AIS](APRS-RADAR.md#ais-ships)). MAIN records them on a radio;
       the XIAO half is left.
-- [ ] **APRS on side B:** one session decoded nothing in about 12 minutes while A then heard
-      ten packets in one. Real packets on B, or the cause.
 - [ ] **9600 baud packet:** a real packet, or label it experimental. It uses the filter that
       could not read ships.
-- [ ] **XIAO restarts:** late start, reboot while linked, router outage (the Wi-Fi watch),
-      power-up together with the radio.
+- [ ] **Wi-Fi watch:** after a router outage the page comes back by itself.
 - [ ] **Soak:** several hours with remote control on: link errors, lost packets, free memory. Nine
       receive errors once came during a run that saved settings.
 
@@ -72,12 +69,7 @@ These do not block a release.
 
 - Debug-cable replies stall for about 2 s once in some 400. The tools recover and the radio is
   unaffected. Cause unproven.
-- APRSdroid can crash if it beacons before Bluetooth is up (`ble-uart-profiles` null pointer,
-  `BluetoothLETnc.scala:342`). The fault is in the app.
-- The Weather and Network pages name side A even when APRS is on side B.
 - Some spots on Home send no touch at all: the head has no zone there.
-- The XIAO is powered from its own 5 V. Do not power it from the radio until the off-state current
-  path is understood ([hardware](HARDWARE.md)).
 
 ## Later
 
@@ -95,7 +87,6 @@ These do not block a release.
 - One `stock_map.h` for the stock addresses read, byte-identical.
 - One UI toolkit for MAIN pages, sharing layout with the head painters.
 - Live UI traces ([HEAD-UI](HEAD-UI.md)); tap latency (about 260 ms to a screen change).
-- Isolated or switched XIAO power.
 
 **Ideas, not planned:** head framebuffer mode (works, slow),
 SD logging through stock's file queue ([SD-FAT](SD-FAT.md)), Rust head firmware,

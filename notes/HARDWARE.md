@@ -164,10 +164,8 @@ The payload was 55 AA followed by ASCII ID5100. Post-checks matched
 the initial version, zero module pointer and 0x1C318 word, MSTPCRB
 FFFF7F09, P0.DDR/ICR 00/00 and bytes 00/0C at 0x871E8/0x8721D.
 No RF, flash or EEPROM writes. Neither RAM program persists across a
-real reset. However, with the XIAO powered, a radio DC pull kept RAM and
-peripheral state byte for byte. Neither signal wire was isolated and
-off-state current was not measured, so the back-power path is not
-established. See [the RX_FAULT latch](APRS-RX.md#known-bug-a-leftover-sampler-latches-rx_fault).
+real reset. RAM can survive a DC pull while the XIAO is powered; what that broke is
+[fixed](APRS-RX.md#fixed-a-leftover-sampler-latched-rx_fault).
 This test covered one burst only. Later results are in [LINK](LINK.md).
 
 Private bench artifacts (SHA-256, relative to the directory above):

@@ -20,7 +20,7 @@ Older text is in Git history, not an archive folder.
 | Debug link and recovery | [DEBUG-CHANNEL](DEBUG-CHANNEL.md) | Cable/disconnect soak |
 | Updater, native installer | [UPDATER](UPDATER.md) | Native stock restore; interrupted native write |
 | MAIN boot block and recovery | [BOOT-BLOCK](BOOT-BLOCK.md) | Boot-mode (pad) recovery unproven |
-| Head rendering and recovery | [HEAD-UI](HEAD-UI.md) | Debug-board under-reset attach and repeatable head restore |
+| Head rendering and recovery | [HEAD-UI](HEAD-UI.md) |  |
 | Channels, Radar, ships | [APRS-RADAR](APRS-RADAR.md) | Ships from antenna to page; 9600 packets |
 | APRS and Modchip in the stock MENU | [MENU-NATIVE](MENU-NATIVE.md) | |
 

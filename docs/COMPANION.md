@@ -4,8 +4,7 @@ A Seeed XIAO ESP32-C5 wired to the MAIN board gives the radio a phone page over 
 Bluetooth TNC for APRSdroid. MAIN carries the matching link code (`--companion`) and keeps
 it quiet until something needs it.
 
-This is alpha hardware for people who already build and flash this firmware. Read
-[Power](#power) before wiring one in. Open items: [release checks](../notes/ROADMAP.md#release-checks).
+This is alpha hardware for people who already build and flash this firmware. Open items: [release checks](../notes/ROADMAP.md#release-checks).
 
 ## Who can control the radio
 
@@ -46,12 +45,9 @@ Leave CP327 (3.3 V) unconnected. Do not power the XIAO from radio pads.
 
 ## Power
 
-Power the XIAO from its own 5 V, never from the radio's pads. **Unproven:** what happens when one
-board is off and the other is on. The signal wires are not isolated and off-state current was not
-measured. Once, with the XIAO powered, the radio kept its memory through a DC pull and
-receive then failed ([evidence](../notes/APRS-RX.md#known-bug-a-leftover-sampler-latches-rx_fault));
-removing both supplies clears that. A switched, isolated supply is
-[designed but not built](../notes/HARDWARE.md#xiao-power-design-not-built).
+Power the XIAO from its own 5 V, never from the radio's pads. It can stay on while the radio is power-cycled, and the radio
+runs normally without it. A [switched supply from the radio](../notes/HARDWARE.md#xiao-power-design-not-built)
+is only a design.
 
 ## 1. Install MAIN
 

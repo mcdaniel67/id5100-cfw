@@ -123,7 +123,5 @@ until a native stock restore is separately demonstrated: [boot block](../notes/B
 use its owner-driven update procedure and confirm its MAIN version/identity
 after restoring. This does not qualify every power-loss failure scenario.
 
-CONTROLLER restore is **not qualified as a repeatable procedure**. The owner
-has confirmed a prior head recovery; that report does not establish the
-debug-board under-reset path or a documented restore here. Try new head builds
-only with a spare head on hand.
+The head has been recovered once but there is no documented restore, so try new head builds only with a
+spare head on hand.

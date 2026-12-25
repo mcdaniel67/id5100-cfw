@@ -67,7 +67,7 @@ static void wx_page(uint8_t *buf,uint32_t now)
     if (!traffic.wx[0].call[0]) {
         aprs_editor_row(buf,0,"WEATHER");
         aprs_editor_row(buf,2,"Waiting for an APRS WX");
-        aprs_editor_row(buf,3,"report on band A");
+        aprs_editor_row(buf,3,"report");
         return;
     }
     if (fix) {
@@ -233,7 +233,7 @@ static void radio_panel(void);
 static void network_detail(uint8_t *buf)
 {
     struct radio_line l={0};
-    append(&l,"A busy ");
+    append(&l,"Busy ");
     if (!DRIVE->rx.percent) append(&l,"--");
     else { number_field(&l,DRIVE->rx.percent-1,1); append(&l,"%"); }
     append(&l,"  last minute");

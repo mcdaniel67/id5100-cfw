@@ -132,95 +132,21 @@ channel when the sampler still owns it. The stock audio and TX
 exclusions remain shared across both sides.
 
 Host MMIO tests cover both routes, 9600/38400 sample rates, resource refusal and release after ownership
-changes. On a radio, side B sampled at 38400 with no overruns and recorded ship signals. Packets on
-side B are [still to be checked](ROADMAP.md#release-checks).
+changes. On a radio, side B sampled at 38400 with no overruns and recorded ship signals. The owner has
+received APRS on side B.
 
-## Known bug: a leftover sampler latches RX_FAULT
+## Fixed: a leftover sampler latched RX_FAULT
 
-**Symptom.** Found 2026-12-13 on MAIN 1.82-E00, with the XIAO KISS
-bridge wired to CP317/CP322/CP326. After the radio was moved, APRS
-entry showed `Need idle FM VFO or MR` on both A and B. The error
-survived a full DC power pull. With the receiver latched, the
-ID5100RX bridge has no frames to forward.
+Found on MAIN 1.82: APRS refused to start on both sides ("Need idle FM VFO or MR") and a DC pull did not clear
+it, with the XIAO powered. The runner read phase/fault `05/08`. RAM and DMA state had survived the restart: DMAC2/3 and
+their routes were still on, while the reset had cleared `sampler_active`, so the stop routine never ran and
+`hw_stopped()` latched `SERVICE_RX_FAULT` on every start.
 
-**Evidence** (read-only RTS05 peeks; logs are
-`work/sci4-review/aprsdiag-*.log` and `rxregs-*.log`):
-
-| Read | Value | Meaning |
-|---|---|---|
-| Runner `1C310` phase/fault | `05`/`08` | `BEACON_PHASE_FAULT`, `BEACON_FAULT_RX` |
-| CMSTR1 `88010`, CMCR2 `88012` | `0000`, `0000` | Sample timer stopped |
-| D2C+7 `82417`, D3C+7 `8241F` | `01`, `01` | Both DMA channels still enabled |
-| ISELR030 / ISELR100 / IER03 / IER0C | `02`/`02`/`50`/`10` | Side-A DMA routing still set |
-| ARX1 `1B706` (adcsr) | `00` | `hw_start` has not run since the last reset (it writes `E3`) |
-| MOD_PTR `1C00C` + `1D000` image | `0001D000`, SHA matches `kissrx.bin` | RAM survived the power pull byte for byte |
-
-At 16:50, before the move, the same runner block read phase 0 and
-fault 0 with the KISS module loaded. The KISS module only uses
-`1D000–1D560` and never touches CMT, DMA or the ICU.
-
-**Mechanism (confirmed in code).** Some sampler hardware state
-survives a restart that clears the receiver's software state:
-
-1. `integrated_reset` zeroes `1B700–1B780` and the RX `.bss`, so
-   `sampler_active = 0`. Stock startup stops CMT unit 1.
-   DMAC2/3 and the ICU routes are left as they were.
-2. The coordinator starts with `SERVICE_RX_UNKNOWN` and calls
-   `rx_set(0)`. `aprsrx_rx_set(0)` only calls `hw_stop` when
-   `sampler_active` is set, so nothing disables the DMA channels.
-3. `hw_stopped()` requires both channels off. It returns 0, and
-   `service.c` latches `SERVICE_RX_FAULT`. By design that latch only
-   clears on reinitialization, and the same restart reproduces it.
-4. `RESOURCE_FAULT` then becomes `BEACON_FAULT_RX` in `beacon_run.c`.
-   `quiescent()` fails, so `can_tune()` fails and APRS entry refuses
-   on every side.
-
-**What the power test established.** RAM and DMA state survived a
-radio DC pull with the XIAO powered. Removing both supplies for 10 s
-cleared the fault. We did not isolate either signal wire or measure
-off-state current. The bridge application disables GPIO11 (D6) and
-floats it after startup. Boot output remains possible. Neither the
-original restart trigger nor a specific back-power path is established.
-After that, `MOD_PTR` read 0, runner phase and fault read 0, ARX1 read
-ctl 1, state 1, adcsr `E3`, CMSTR1 `0001`, CMCR2 `00C0`, and the
-receiver decoded frames.
-
-**Workaround.** Remove XIAO power and radio DC together. Clearing the registers over the debug link
-does not clear the latch by itself, because `s->rx` stays
-`SERVICE_RX_FAULT` until the next restart.
-
-**Recurrence and candidate fix (2026-12-14).** On 1.82 the runner again
-read 05/08, both DMA enables were set, CMT2 was stopped, and the link0
-RAM header remained at 1D000. The live descriptors matched side A:
-D2 source 88086, reload destination 1B800, D3 source 1B706, destination
-88090. The XIAO reported no link commits since its own restart.
-
-The integrated receiver now checks both channel enables, trigger and
-address pairs, reload destination, stopped timer and interrupt routes
-before releasing a leftover sampler at init or stop. Foreign descriptors
-and a running timer fail closed. The regular platform entry already
-clears the module pointer. The post-QUICK integrated reset now clears it
-too, so a surviving module cannot run with stale peripheral state.
-
-Host MMIO tests cover both sides, a changed source, a running timer,
-and preservation of CMT3. The isolated RX GCC 15.2.0 service build with
-1.82 options and private includes from work/back-182 passed at eb9599e
-plus local changes. Payload SHA-256
-`d2146c85169946fbb9b19e047e926c09af22483b96a3ad442afd00b53fd39fe9`.
-The service build includes the same generated memory and regional includes
-as 1.82. The separate installation receipt is kept privately.
-
-**Live RAM recovery on MAIN 1.82.** No power cycle was required. The
-924-byte one-shot in private work/duplex/recover.c ran at 1E450, after
-the link0 shadow and below permanent RX state. It checked the installed
-service pointers, owner off, inactive TX, disarmed runner fault 05/08,
-stopped timer and exact side-A DMA signature. It ran the new sampler
-cleanup and reinitialized only the APRS service coordinator after
-verifying the stop. The utility returned zero. Both DEN bits, ISELR030
-and ISELR100 read zero. The service reported 01/03 (off, mode) while
-the runner still showed 05/08. The normal DISARM acknowledgement then
-returned phase and fault to zero. This tests the stop against real stale
-hardware. Startup and off-state power behavior are separate checks.
+The receiver now recognises its own leftover sampler at init and stop (channel enables, trigger and address
+pairs, reload destination, stopped timer, interrupt routes) and releases it. Foreign descriptors or a running
+timer still fail closed. The reset also clears the module pointer. Host MMIO tests cover both sides, and the
+cleanup was run once from RAM against the real stale hardware. The owner has since power-cycled the radio with
+the XIAO left on, over a long period, and run it with no XIAO, without the fault returning.
 
 ## Shared discriminator sampler
 

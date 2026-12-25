@@ -7,8 +7,8 @@ running the radio hardware.
 **[Build](docs/BUILD.md)** · **[Install](docs/INSTALL.md)** · **[Phone companion](docs/COMPANION.md)** · [Demo](#demo) · [Roadmap](notes/ROADMAP.md)
 
 > Back up your codeplug and keep the official updater before you flash. The official
-> updater has restored MAIN on the bench. There is no repeatable restore for the head
-> (the front panel) yet. See [recovery](docs/INSTALL.md#stock-restore-and-limits).
+> updater has restored MAIN on the bench. Try new head (front panel)
+> builds only with a spare head. See [recovery](docs/INSTALL.md#stock-restore-and-limits).
 
 No Icom firmware is included. The build takes stock bytes from **your own official E8 updater
 EXE**, without running it.
@@ -37,8 +37,7 @@ EXE**, without running it.
 - APRS map and heard list, and a Ships tab for AIS.
 - **APRSdroid** over Bluetooth, receiving always and transmitting only when switched on at the radio.
 
-**Experimental:** 9600-baud APRS receive, AIS ships, and the companion's power supply
-([limits](docs/COMPANION.md#power)). One position packet is confirmed heard by an independent
+**Experimental:** 9600-baud APRS receive and AIS ships. One position packet is confirmed heard by an independent
 internet gateway, and the owner has driven with it for days. The full
 [release checks](notes/ROADMAP.md#release-checks) are still open.
 
