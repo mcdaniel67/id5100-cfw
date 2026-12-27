@@ -446,15 +446,18 @@ static void channel_tick(uint32_t now)
 }
 
 /* APRS mode survives power-off: side, channel and what the side was on before. Always comes back
- * disarmed. Saved two seconds after it settles, and never while AUTO is armed (nothing changes then). */
+ * disarmed. Saved two seconds after it settles, and never while AUTO is armed (nothing changes then).
+ * A change gets one try. If that fails, the next one waits until some other save has worked. */
 #define KEEP_SETTLE_MS 2000u
 #define RESUME_WAIT_MS 30000u
-static struct { uint32_t since; uint8_t booted, seen, now; } keep;
+#define KEEP_UNKNOWN 0x3fffu    /* a save has begun: what flash holds is not known yet */
+static struct { uint32_t since; uint16_t now, seen:14, tried:1, booted:1; } keep;
+_Static_assert(APRS_CHANNELS <= 32 && sizeof keep == 8, "resume word or private RAM");
 static void keep_reset(void) { wipe(&keep,sizeof keep); }
-static uint8_t keep_bits(void)
+static unsigned keep_bits(void)
 {
     if (!tune.active || tune.legacy || tune.restoring) return 0;
-    return (uint8_t)(APRS_PREF_RESUME | (tune.band ? APRS_PREF_RESUME_B : 0u) | tune.wanted << APRS_PREF_RESUME_CHANNEL);
+    return APRS_RESUME_WORD(tune.band,tune.wanted);
 }
 static void keep_origin(uint8_t o[APRS_ORIGIN_BYTES])
 {
@@ -469,7 +472,7 @@ static void resume_channel(uint32_t now)
 {
     uint8_t o[APRS_ORIGIN_BYTES];
     aprs_settings_origin(o);
-    const unsigned bits=aprs_settings_active()->band, b=(bits&APRS_PREF_RESUME_B)!=0, c=bits>>APRS_PREF_RESUME_CHANNEL;
+    const unsigned bits=aprs_settings_resume(), b=(bits&APRS_PREF_RESUME_B)!=0, c=bits>>APRS_PREF_RESUME_CHANNEL;
     const uint32_t live=rd32(channel_work(b)), was=(uint32_t)o[0]<<24|(uint32_t)o[1]<<16|(uint32_t)o[2]<<8|o[3];
     if (!(bits&APRS_PREF_RESUME) || c>=APRS_CHANNELS || tune.active || now>=RESUME_WAIT_MS) { keep.booted=1; return; }
     if (STATE->owned || !side_home() || !head_has_adl() || !can_tune() || !live || !fm_ready(b) || !channel_confirmed(b,live)) return;
@@ -487,19 +490,24 @@ static void resume_channel(uint32_t now)
 }
 static void keep_tick(uint32_t now)
 {
-    uint8_t origin[APRS_ORIGIN_BYTES], bits;
+    uint8_t origin[APRS_ORIGIN_BYTES];
+    unsigned bits;
     if (!service_ready() || aprs_settings_state()->magic!=APRS_SETTINGS_MAGIC) return;
     if (!keep.booted) {
         resume_channel(now);
-        keep.seen=keep.now=keep_bits();
+        keep.now=(uint16_t)keep_bits();
+        keep.seen=keep.now&KEEP_UNKNOWN;
         keep.since=now;
         return;
     }
     bits=keep_bits();
-    if (bits!=keep.now) { keep.now=bits; keep.since=now; }
+    if (bits!=keep.now) { keep.now=(uint16_t)bits; keep.since=now; keep.tried=0; }
     if (bits==keep.seen || now-keep.since<KEEP_SETTLE_MS || STATE->owned || (bits && !channel_ready())) return;
+    if (aprs_settings_busy() || (keep.tried && aprs_settings_state()->status==SETTINGS_FAILED)) return;
     keep_origin(origin);
-    if (aprs_settings_remember(bits,origin,quiescent())) keep.seen=bits;
+    if (!aprs_settings_remember(bits,origin,quiescent())) return;
+    if (aprs_settings_busy()) { keep.seen=KEEP_UNKNOWN; keep.tried=1; }
+    else keep.seen=bits&KEEP_UNKNOWN;                /* read back and committed, or nothing to change */
 }
 
 static void editor_action(unsigned action)
@@ -667,6 +675,10 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     for (i = 0; i < sizeof *v; ++i) ((uint8_t *)v)[i] = 0;
     v->tnc = rd32(LINK_MSG_STATE_ADDR) == LINK_MSG_STATE_MAGIC && rd8(MSG_AT(authorized));
     v->tx_ready = aprs_owner < 2u && aprs_tx_allowed(aprs_channel);
+    v->always = mc.always == 2u;
+    i = aprs_settings_remote_state();
+    v->store = i == REMOTE_SAVING ? MODCHIP_STORING : i == REMOTE_WAITING ? MODCHIP_STORE_WAITS :
+               i == REMOTE_FAILED ? MODCHIP_STORE_FAILED : MODCHIP_STORED;
     if (!comp_live(now)) return;                 /* MODCHIP_NO_MODULE */
     i = rd8(COMP_AT(link));
     v->link = i == LINK_COMP_ACTIVE ? MODCHIP_ACTIVE : MODCHIP_QUIET;
@@ -677,7 +689,6 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     v->heard_s = age / LINK_COMP_PASSES_PER_S;
     left = rd32(COMP_AT(grant_left));
     v->grant_s = left ? (left + LINK_COMP_PASSES_PER_S - 1u) / LINK_COMP_PASSES_PER_S : 0u;
-    v->always = mc.always == 2u;
     v->info = rd8(COMP_AT(info)) == 1u;
     for (i = 0; i < 4u; ++i) v->ip[i] = rd8(COMP_AT(ip) + i);
     for (i = 0; i < 8u; ++i) {
@@ -713,14 +724,21 @@ static void modchip_act(unsigned code)
     modchip_fill(&v, heard_now());
     switch (modchip_key(&modchip, &v, key)) {
     case MODCHIP_GRANT: wr32(COMP_AT(request), MODCHIP_GRANT_MIN * 60u * LINK_COMP_PASSES_PER_S); break;
-    case MODCHIP_ALWAYS: mc.always = 2; break;
-    case MODCHIP_REVOKE: mc.always = 1; wr32(COMP_AT(request), LINK_COMP_REVOKE); break;
+    /* The choice holds at once; remote_tick() stores it. Noting it here too lets this pass show that. */
+    case MODCHIP_ALWAYS: mc.always = 2; (void)aprs_settings_remote_set(1, 0); break;
+    case MODCHIP_RETRY: aprs_settings_remote_retry(); /* fall through */
+    case MODCHIP_REVOKE:
+        mc.always = 1;
+        if (v.link != MODCHIP_NO_MODULE) wr32(COMP_AT(request), LINK_COMP_REVOKE);
+        (void)aprs_settings_remote_set(0, 0);
+        break;
     case MODCHIP_TNC_ON: wr8(0x1c3f8u, 'M'); break;   /* beacon_run checks TX ownership */
     case MODCHIP_TNC_OFF: wr8(0x1c3f8u, 'm'); break;
     default: break;
     }
 }
-/* Always on: top the grant up while the module runs. The choice is stored when nothing is armed. */
+/* Always on: top the grant up while the module runs. The choice is stored when nothing is armed; a
+ * save that fails is not repeated from here (settings/runtime.h). */
 static void remote_tick(uint32_t now)
 {
     if (!service_ready() || aprs_settings_state()->magic != APRS_SETTINGS_MAGIC) return;

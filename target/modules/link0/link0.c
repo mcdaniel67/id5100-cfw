@@ -454,12 +454,14 @@ static int take_input(const uint8_t *b, unsigned len) {
     unsigned hold = (unsigned)b[10] << 8 | b[11];
     rin.result_id = id;
     rin.result_due = 1;
+    if (set && id == rin.id) { /* offered again: what became of it, also when the grant has ended since */
+        rin.result_due = COMP->set_state == LINK_SET_DONE;
+        rin.result = COMP->set_result;
+        return 1;
+    }
     if (!remote_active()) { rin.result = LINK_IN_UNAUTHORIZED; rin.unauthorized++; return 1; }
     if (set) { /* the resident does it (target/radio_set.c); comp_tick reports back */
-        if (id == rin.id) {
-            rin.result_due = COMP->set_state == LINK_SET_DONE;
-            rin.result = COMP->set_result;
-        } else if (COMP->set_state == LINK_SET_REQUESTED) {
+        if (COMP->set_state == LINK_SET_REQUESTED) {
             rin.result = LINK_IN_BUSY;
         } else {
             uint8_t *v = (uint8_t *)&COMP->set_value;
@@ -811,7 +813,7 @@ static unsigned state_frame(void) {
     p = copy_ram(p, BLOCK_ADDR + 0x55u, 1);
     *p++ = (R(0x1397bu) & 0x40u ? LINK_STATE_MAIN_B : 0) | (radio_tx() ? LINK_STATE_TX : 0) |
         (aprs ? LINK_STATE_APRS : 0) | (aprs && R(0x1c3cau) ? LINK_STATE_APRS_B : 0) |
-        (L(0x1c318u) ? LINK_STATE_ARMED : 0);
+        (L(0x1c318u) ? LINK_STATE_ARMED : 0) | LINK_STATE_EDIT_SURE;
     for (unsigned side = 0; side < 2; side++) {
         p = copy_ram(p, 0x670u + 0x20u * side, 4);
         *p++ = R(0x13981u + side);

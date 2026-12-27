@@ -33,8 +33,11 @@ void modchip_render(const struct modchip_page *s, const struct modchip_view *v, 
     struct line l;
     unsigned i, at = 2;
     uint8_t *title = page + PAGE_HDR;
-    static const char name[] = "Modchip";
-    for (i = 0; i < PAGE_COLS; ++i) title[i] = i < sizeof name - 1u ? (uint8_t)name[i] : ' ';
+    const char *name = "Modchip";
+    if (v->store == MODCHIP_STORING) name = v->always ? "Saving Always..." : "Saving Off...";
+    else if (v->store == MODCHIP_STORE_WAITS) name = v->always ? "Always not saved yet" : "Off not saved yet";
+    else if (v->store == MODCHIP_STORE_FAILED) name = v->always ? "Save failed: Always" : "Off not saved: OK retries";
+    for (i = 0; i < PAGE_COLS; ++i) title[i] = *name ? (uint8_t)*name++ : ' ';
 
     l.n = 0;
     if (v->link == MODCHIP_NO_MODULE) put(&l, "--");
@@ -81,6 +84,8 @@ unsigned modchip_key(struct modchip_page *s, const struct modchip_view *v, unsig
     }
     if (key != MODCHIP_OK) return MODCHIP_NONE;
     if (s->selected == MODCHIP_REMOTE) {
+        /* Storing Off needs no module, and comes before any new grant. */
+        if (v->store == MODCHIP_STORE_FAILED && !v->always) return MODCHIP_RETRY;
         if (v->link == MODCHIP_NO_MODULE) return MODCHIP_NONE;
         return v->always ? MODCHIP_REVOKE : v->grant_s ? MODCHIP_ALWAYS : MODCHIP_GRANT; /* Off, 30 min, Always */
     }

@@ -519,12 +519,15 @@ static uint8_t edit_store(unsigned n, unsigned side)
     WR8(rec + 92u, (uint8_t)channel);
     CALL4(EDIT_STORE, 0, 1, n, side);
 
-    /* What the radio really holds now, field by field. */
+    /* What the radio really holds now, field by field. Written by now, so never REFUSED from here on.
+     * Bits nobody asked about (the step, call signs, spare bits) are not judged. */
     record_body(now, n);
     if (now[4] != (skip == 2u ? RADIO_RECORD_PSKIP : skip ? RADIO_RECORD_SKIP : 0) || now[2] != (bank & 0x1fu) || now[3] != channel ||
         steps_hz((uint32_t)(now[5] & 3u) << 16 | (uint32_t)now[6] << 8 | now[7], now[5] >> 5) != hz ||
-        steps_hz((uint32_t)now[8] << 8 | now[9], now[5] >> 2 & 7u) != offset) return RADIO_SET_REFUSED;
-    for (i = 0; i < 16u; ++i) if (now[16u + i] != name[i]) return RADIO_SET_REFUSED;
+        steps_hz((uint32_t)now[8] << 8 | now[9], now[5] >> 2 & 7u) != offset ||
+        now[10] != (ctcss << 2 | tsql >> 4) || now[11] != ((tsql & 15u) << 4 | mode) || (now[12] & 127u) != dtcs ||
+        now[15] >> 2 != (tone << 2 | duplex)) return RADIO_SET_UNVERIFIED;
+    for (i = 0; i < 16u; ++i) if (now[16u + i] != name[i]) return RADIO_SET_UNVERIFIED;
     return RADIO_SET_APPLIED;
 }
 
@@ -558,7 +561,7 @@ static uint8_t edit_step(unsigned step, uint32_t value)
         uint8_t result;
         if (edit.got != 0x1feu || value != radio_crc(edit.all, EDIT_ALL)) return RADIO_SET_REFUSED;
         result = edit_store(n, side);
-        if (result == RADIO_SET_APPLIED && other != aprs && CALL(MODE_OF, other, 0, 0) == 2u && (CALL(MEMORY_NUMBER, other, 0, 0) & 0xffffu) == n)
+        if (result != RADIO_SET_REFUSED && other != aprs && CALL(MODE_OF, other, 0, 0) == 2u && (CALL(MEMORY_NUMBER, other, 0, 0) & 0xffffu) == n)
             CALL(LOAD_MEMORY, other, 0, 0);
         CALL(REDRAW, 0, 0, 0);
         return result;
@@ -568,7 +571,7 @@ static uint8_t edit_step(unsigned step, uint32_t value)
         if ((CALL(MEMORY_NUMBER, side, 0, 0) & 0xffffu) == n) return RADIO_SET_REFUSED;
     CALL4(EDIT_STORE, 1, 1, n, other ^ 1u);
     CALL(REDRAW, 0, 0, 0);
-    return empty(n) ? RADIO_SET_APPLIED : RADIO_SET_REFUSED;
+    return empty(n) ? RADIO_SET_APPLIED : RADIO_SET_UNVERIFIED;
 }
 
 void radio_set_tick(void)

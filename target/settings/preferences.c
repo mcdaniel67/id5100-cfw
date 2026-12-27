@@ -30,7 +30,8 @@ void aprs_preferences_encode(uint8_t out[APRS_RECORD_BYTES], const struct aprs_p
     /* Bytes 76 (km) and 77 (SmartBeaconing) came later; older builds ignore
      * them and keep miles and the fixed interval. */
     out[73]=(uint8_t)aprs_pref_band(p);be16(out+74,p->interval_s);out[76]=(uint8_t)aprs_pref_km(p);out[77]=(uint8_t)aprs_pref_smart(p);
-    out[78]=(uint8_t)(p->band&APRS_PREF_RESUME_BITS);     /* and 80-90, the origin: ignored by older builds too */
+    /* Older builds ignore this and the bytes runtime.c adds: 79 (high channel bits), 80-90 (origin), 91 (remote). */
+    out[78]=(uint8_t)(p->band&APRS_PREF_RESUME_BITS);
     be16(out+116,aprs_crc16(out,116));
     be32(out+120,0x444f4e45u);be32(out+124,seq); /* committed in final 8-byte write */
 }

@@ -355,7 +355,8 @@ static void test_resume(void)
             if (i==b && !stock_kept) { memcpy(aprs_ui_test_ram+w+4,origin+4,4); aprs_ui_test_ram[w+12]=8; aprs_ui_test_ram[w+14]=0x81; }
             aprs_ui_test_ram[0x13981+i]=0x27; confirm_band(i,rd32(w));
         }
-        aprs_settings_state()->active.band=(uint8_t)(APRS_PREF_RESUME|(b?APRS_PREF_RESUME_B:0)|c<<APRS_PREF_RESUME_CHANNEL);
+        aprs_settings_state()->active.band=(uint8_t)APRS_RESUME_WORD(b,c);
+        aprs_settings_state()->journal.record[APRS_RECORD_RESUME_HIGH]=(uint8_t)(APRS_RESUME_WORD(b,c)>>8);
         aprs_origin_encode(aprs_settings_state()->journal.record,origin);
         keep_reset(); aprs_ui_test_ram[0xcfc]=0x40;
         aprs_ui_test_ram[0xce9]=6; aprs_ui_tick(); assert(!tune.active && !tune_calls && !keep.booted);  /* not Home yet */
@@ -370,7 +371,10 @@ static void test_resume(void)
     aprs_settings_state()->active.band=APRS_PREF_RESUME; keep_reset();
     w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms),RESUME_WAIT_MS); aprs_ui_tick(); assert(keep.booted && !tune.active);
     reset(); memcpy(aprs_ui_test_ram+0x12038,"132000",6); keep_reset(); aprs_ui_tick(); assert(keep.booted && !tune.active);
-    aprs_settings_state()->active.band=APRS_PREF_RESUME|7u<<APRS_PREF_RESUME_CHANNEL; keep_reset(); aprs_ui_tick(); assert(keep.booted && !tune.active);
+    /* A channel this build does not have (a smaller bank than before): stays off. */
+    aprs_settings_state()->active.band=(uint8_t)APRS_RESUME_WORD(0,APRS_CHANNELS);
+    aprs_settings_state()->journal.record[APRS_RECORD_RESUME_HIGH]=(uint8_t)(APRS_RESUME_WORD(0,APRS_CHANNELS)>>8);
+    aprs_ui_test_ram[0xcfc]=0x40; keep_reset(); aprs_ui_tick(); assert(keep.booted && !tune.active && !aprs_channel);
 }
 static void test_channel_dial(void)
 {
@@ -1121,8 +1125,113 @@ static void test_modchip(void)
 #undef COMP
 }
 #endif
+#ifdef APRS_STORAGE_ENABLE
+/* With a data flash behind the settings and a bank of 32 channels: what the page and the tick make of a
+ * save that fails, and what a power cycle brings back. */
+static uint8_t flash[2][APRS_RECORD_BYTES];
+static unsigned flash_fails, erases;
+static int flash_read(void *c, unsigned slot, uint8_t *to) { (void)c; memcpy(to, flash[slot], APRS_RECORD_BYTES); return 1; }
+static int flash_erase(void *c, unsigned slot) { (void)c; ++erases; if (flash_fails) return 0; memset(flash[slot], 0xff, APRS_RECORD_BYTES); return 1; }
+static int flash_program(void *c, unsigned slot, unsigned at, const uint8_t *from) { (void)c; memcpy(flash[slot] + at, from, 8); return 1; }
+static int flash_poll(void *c) { (void)c; return 1; }
+static void flash_finish(void *c) { (void)c; }
+const struct aprs_store_io *aprs_dataflash_io(void)
+{
+    static const struct aprs_store_io io = {flash_read, flash_erase, flash_program, flash_poll, flash_finish};
+    return &io;
+}
+void *aprs_dataflash_context(void) { return 0; }
+int aprs_dataflash_safe(void) { return 1; }
+static uint32_t store_now;
+static void store_pass(void)
+{
+    w32(BEACON_STATUS_ADDR + offsetof(struct beacon_status_timed, now_ms), store_now += 100);
+    if (rd32(LINK_COMP_ADDR) == LINK_COMP_MAGIC) ++aprs_ui_test_ram[LINK_COMP_ADDR + offsetof(struct link_companion, passes) + 3];   /* the module runs */
+    aprs_ui_tick(); aprs_settings_step(store_now, 1);
+}
+static void store_passes(unsigned n) { while (n--) store_pass(); }
+static void power_cycle(void)
+{
+    channel_reset(); reset(); store_now = 0; keep_reset(); modchip_reset();
+    memcpy(aprs_ui_test_ram + 0x12038, "132000", 6); aprs_ui_test_ram[0xcfc] = 0x40;
+    for (unsigned i = 0; i < 2; ++i) {
+        const uint32_t w = channel_work(i);
+        w32(w, i ? 443550000u : 146490000u); aprs_ui_test_ram[w + 8] = 0x10; aprs_ui_test_ram[w + 14] = 0x80;
+        aprs_ui_test_ram[0x13981 + i] = 0x27; confirm_band(i, rd32(w));
+    }
+}
+static void test_store_channels(void)
+{
+    static const uint8_t origin[APRS_ORIGIN_BYTES] = {0x08, 0xbb, 0x42, 0x90};
+    unsigned c, before;
+    assert(APRS_CHANNELS == 32);
+    memset(flash, 0xff, sizeof flash); flash_fails = 0; power_cycle();
+    for (c = 0; c < 32; ++c) {
+        assert(aprs_settings_remember(APRS_RESUME_WORD(c & 1, c), origin, 1)); while (aprs_settings_busy()) aprs_settings_step(0, 1);
+        power_cycle(); store_passes(3);
+        assert(tune.active && tune.band == (c & 1) && aprs_channel == c && rd32(channel_work(c & 1)) == aprs_profiles[c].hz);
+        before = erases; store_passes(50); assert(erases == before);              /* what is stored is not stored again */
+        exit_channel(0); store_passes(3);
+    }
+    /* The dial, then a save that works; the next one fails, once; a later save of anything lets it try again. */
+    assert(aprs_settings_remember(APRS_RESUME_WORD(0, 8), origin, 1)); while (aprs_settings_busy()) aprs_settings_step(0, 1);
+    power_cycle(); store_passes(3); assert(aprs_channel == 8);
+    dial_steps[0] = 1; store_passes(60); assert(aprs_channel == 9 && aprs_settings_resume() == APRS_RESUME_WORD(0, 9));
+    flash_fails = 1; before = erases;
+    dial_steps[0] = 1; store_passes(200); assert(aprs_channel == 10 && erases == before + 1 && aprs_settings_resume() == APRS_RESUME_WORD(0, 9));
+    flash_fails = 0; store_passes(50); assert(erases == before + 1);
+    assert(aprs_settings_save(1)); store_passes(120); assert(!aprs_settings_busy() && aprs_settings_resume() == APRS_RESUME_WORD(0, 10));
+    power_cycle(); store_passes(3); assert(aprs_channel == 10);
+    exit_channel(0); store_passes(60); assert(!aprs_settings_resume());
+    power_cycle(); store_passes(50); assert(!tune.active);
+}
+static int store_title(const char *text)
+{
+    uint8_t *page = aprs_ui_test_ram + 0xd1c;
+    page[0] = 9; page[1] = MODCHIP_SCREEN - 1; page[2] = 0; aprs_ui_page(page);
+    return page_row(0, text);
+}
+static void modchip_open(void)
+{
+    uint8_t *ram = aprs_ui_test_ram;
+    power_cycle(); test_stock_set_screen_below(ram, 2, 1); screen(MODCHIP_SCREEN, 2); ram[0xce9] = 0x1d;
+    w32(0x1c00c, 0x1d000); w32(LINK_COMP_ADDR, LINK_COMP_MAGIC); w32(LINK_COMP_ADDR + offsetof(struct link_companion, passes), 1234);
+}
+static void modchip_ok(void) { (void)store_title(""); key(0x1d, PANEL_CONFIRM_KEY); assert(!aprs_ui_action(0x21)); release(); }
+static void test_store_remote(void)
+{
+    const unsigned request = LINK_COMP_ADDR + offsetof(struct link_companion, request), left = LINK_COMP_ADDR + offsetof(struct link_companion, grant_left);
+    unsigned before;
+    memset(flash, 0xff, sizeof flash); flash_fails = 0;
+    modchip_open(); w32(left, 600u * LINK_COMP_PASSES_PER_S);
+    modchip_ok(); assert(store_title("Saving Always..."));
+    store_passes(60); assert(store_title("Modchip  ") && aprs_settings_remote());
+    modchip_open(); store_passes(2); assert(aprs_settings_remote() && rd32(request) != LINK_COMP_REVOKE && page_row(0, "") && mc.always == 2);
+    /* Off: revoked in that very press, not stored, said so, and one erase only. */
+    flash_fails = 1; before = erases; w32(request, 0); w32(left, 600u * LINK_COMP_PASSES_PER_S);
+    (void)store_title(""); key(0x1d, PANEL_CONFIRM_KEY); assert(!aprs_ui_action(0x21) && rd32(request) == LINK_COMP_REVOKE); release();
+    w32(request, 0); w32(left, 0); store_passes(200);
+    assert(erases == before + 1 && !rd32(request) && aprs_settings_remote() && store_title("Off not saved: OK retries"));
+    /* OK tries once more and revokes again; it never grants from here. */
+    modchip_ok(); w32(request, 0); store_passes(200);
+    assert(erases == before + 2 && !rd32(request) && store_title("Off not saved: OK retries"));
+    /* A power cycle now brings Always back, and the page says Always, not Off. */
+    { uint8_t kept[sizeof flash]; memcpy(kept, flash, sizeof flash);
+      modchip_open(); store_passes(2); assert(mc.always == 2 && aprs_settings_remote() && store_title("Modchip  ") && page_row(2, "> Remote control    Always"));
+      assert(!memcmp(kept, flash, sizeof flash)); }
+    modchip_ok(); store_passes(60); assert(store_title("Off not saved: OK retries"));
+    flash_fails = 0; modchip_ok(); store_passes(60);
+    assert(!aprs_settings_remote() && store_title("Modchip  ") && page_row(2, "> Remote control       Off"));
+    modchip_open(); store_passes(2); assert(!aprs_settings_remote() && mc.always == 1 && !rd32(request));
+}
+#endif
 int main(void)
 {
+#ifdef APRS_STORAGE_ENABLE
+    test_resume(); test_store_channels(); test_store_remote();
+    puts("APRS target UI with storage: 32 resume channels, one try for each failed save, Off revokes at once and is honest passed");
+    return 0;
+#else
     uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
     reset(); open_view();
     title_page[0] = 9; title_page[1] = 85;
@@ -1359,4 +1468,5 @@ int main(void)
     printf("modchip glue passed\n");
 #endif
     return 0;
+#endif
 }

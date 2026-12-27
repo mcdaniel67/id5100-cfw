@@ -85,17 +85,19 @@ uint32_t radio_test_call(uint32_t fn, uint32_t a, uint32_t b, uint32_t c)
     }
     return 0; /* the busy checks */
 }
-static uint8_t stored[27]; static unsigned stored_n = 1000, stores, clears;
+static uint8_t stored[27]; static unsigned stored_n = 1000, stores, clears, flip_at, flip_bits, clear_fails;
 uint32_t radio_test_call4(uint32_t fn, uint32_t a, uint32_t b, uint32_t n, uint32_t side)
 {
     uint8_t *m = radio_test_ram, *r = m + EDIT_BUFFER;
     uint32_t f = (uint32_t)r[0] << 24 | (uint32_t)r[1] << 16 | (uint32_t)r[2] << 8 | r[3], o = (uint32_t)r[5] << 16 | (uint32_t)r[6] << 8 | r[7];
     assert(fn == EDIT_STORE && b == 1 && n < 1000 && side < 2);
-    if (a) { clears++; m[EMPTY_MAP + n / 8] |= (uint8_t)(1u << (n & 7)); m[BANK_TABLE + 2 * n] = 0x1f; m[BANK_TABLE + 2 * n + 1] = 0xff; return 0; }
+    if (a) { clears++; if (clear_fails) return 0; m[EMPTY_MAP + n / 8] |= (uint8_t)(1u << (n & 7)); m[BANK_TABLE + 2 * n] = 0x1f; m[BANK_TABLE + 2 * n + 1] = 0xff; return 0; }
     stores++; stored_n = n; m[EMPTY_MAP + n / 8] &= (uint8_t)~(1u << (n & 7));
     f /= r[8] & 15 ? 6250 : 5000; o /= r[8] >> 4 ? 6250 : 5000;
     memset(stored, 0, 27); stored[0] = (uint8_t)((r[8] & 15) << 5 | r[8] >> 4 << 2 | f >> 16); stored[1] = (uint8_t)(f >> 8); stored[2] = (uint8_t)f;
     stored[3] = (uint8_t)(o >> 8); stored[4] = (uint8_t)o; memcpy(stored + 11, r + 41, 16);
+    stored[5] = r[13]; stored[6] = (uint8_t)((r[14] & 0xf0) | r[9]); stored[7] = r[15]; stored[10] = (uint8_t)(r[14] << 4 | (r[12] & 0x0c));
+    if (flip_bits) stored[flip_at] ^= (uint8_t)flip_bits;
     m[BANK_TABLE + 2 * n] = r[91] & 31; m[BANK_TABLE + 2 * n + 1] = r[92];
     radio_test_call(SKIP_SET, r[90], n, 0); return 0;
 }
@@ -340,6 +342,24 @@ int main(void)
         assert(EDIT(10, radio_crc(all, 4)) == RADIO_SET_REFUSED && !clears); memory[1] = 3;
         EDIT(0, n << 16 | radio_crc(b, 32)); assert(!EDIT(10, radio_crc(all, 4)) && clears == 1);
         record_body(b, n); EDIT(0, n << 16 | radio_crc(b, 32)); assert(EDIT(10, radio_crc(all, 4)) == RADIO_SET_REFUSED && clears == 1);
+        /* Written, but not what was asked: never REFUSED, whichever field it is. The other side that shows it is reloaded all the same. */
+        assert(RADIO_SET_UNVERIFIED == 7 && (RADIO_SET_UNVERIFIED & 3) == RADIO_SET_REFUSED);
+        v[3] = 1u << 28 | 1u << 26 | 3u << 22 | 12u << 16 | 41u << 8 | 77u; v[8] = 2u << 16 | 4u << 8 | 31u; mode[1] = 2;
+        LOAD_ALL(); assert(!EDIT(9, radio_crc(all, 36)));
+        static const struct { uint8_t at, bits; } wrong[] = {{2, 1}, {0, 0x20}, {4, 1}, {0, 4}, {5, 0x40}, {5, 1}, {6, 0x10}, {6, 1}, {7, 1}, {7, 0x40}, {10, 0x10}, {10, 0x80}, {10, 4}, {10, 8}, {11, 1}, {26, 2}};
+        for (unsigned k = 0; k < sizeof wrong / sizeof *wrong; k++) {
+            unsigned before = stores;
+            flip_at = wrong[k].at; flip_bits = wrong[k].bits; memory[1] = n; reload_other = 0;
+            LOAD_ALL(); assert(EDIT(9, radio_crc(all, 36)) == RADIO_SET_UNVERIFIED && stores == before + 1 && reload_other == 2);
+            assert(EDIT(9, radio_crc(all, 36)) == RADIO_SET_REFUSED && stores == before + 1);        /* not twice */
+        }
+        flip_at = 10; flip_bits = 3; LOAD_ALL(); assert(!EDIT(9, radio_crc(all, 36)));               /* bits nobody asked about */
+        flip_at = 7; flip_bits = 0x80; LOAD_ALL(); assert(!EDIT(9, radio_crc(all, 36))); flip_bits = 0;
+        {   unsigned before = stores; uint32_t was = v[1];                                           /* refused: before anything is written */
+            v[1] = 560000000; LOAD_ALL(); assert(EDIT(9, radio_crc(all, 36)) == RADIO_SET_REFUSED); v[1] = was;
+            v[8] = 0u << 8 | 73u; LOAD_ALL(); assert(EDIT(9, radio_crc(all, 36)) == RADIO_SET_REFUSED && stores == before); }
+        memory[1] = 3; clear_fails = 1; record_body(b, n); EDIT(0, n << 16 | radio_crc(b, 32)); edit_put32(all, n);
+        assert(EDIT(10, radio_crc(all, 4)) == RADIO_SET_UNVERIFIED && clears == 2); clear_fails = 0;
         m[COMP(list_len)] = 0; list.on = 0; assert(!record_send(89) && m[COMP(list_len)] == 32 && m[COMP(list_type)] == LINK_LIST_RECORD && m[LINK_LIST_ADDR + 1] == 89 && m[LINK_LIST_ADDR + 5 + 11] == 'W');
         assert(record_send(89) == RADIO_SET_BUSY && record_send(1000) == RADIO_SET_REFUSED);
     }

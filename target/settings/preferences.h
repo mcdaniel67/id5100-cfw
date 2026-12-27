@@ -17,8 +17,13 @@ struct aprs_preferences {
 /* APRS mode to go back to after power-up; written by the radio, not a menu setting. */
 #define APRS_PREF_RESUME 0x08u
 #define APRS_PREF_RESUME_B 0x10u
-#define APRS_PREF_RESUME_CHANNEL 5u  /* bits 5-7 */
+#define APRS_PREF_RESUME_CHANNEL 5u  /* bits 5-7: channel bits 0-2 */
 #define APRS_PREF_RESUME_BITS 0xf8u
+/* The whole resume word is 16 bits: the band byte's bits above, then channel bits 3-4 at bits 8-9.
+ * The high byte has its own record byte, which was always 0 before banks of more than 8 channels. */
+#define APRS_RECORD_RESUME_HIGH 79u
+#define APRS_RESUME_WORD(side_b, channel) \
+    ((uint16_t)(APRS_PREF_RESUME | ((side_b) ? APRS_PREF_RESUME_B : 0u) | (unsigned)(channel) << APRS_PREF_RESUME_CHANNEL))
 #define APRS_ORIGIN_BYTES 11u        /* Hz, offset, three flag bytes: what the side was on before APRS */
 #define APRS_PREF_SMART 0x04u   /* SmartBeaconing: speed and turns set the interval */
 static inline unsigned aprs_pref_band(const struct aprs_preferences *p) { return p->band & APRS_PREF_TX_B; }

@@ -73,7 +73,30 @@ int main(void)
     modchip_render(&s, &v, page);
     assert(row_is(2, 1, "Remote control", "Always"));
     assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_REVOKE);
-    v.always = 0;
+    /* The title says when flash does not hold the choice yet: a power cycle would bring the old one back. */
+    {
+        static const char *const want[2][4] = {
+            {"Modchip", "Saving Off...", "Off not saved yet", "Off not saved: OK retries"},
+            {"Modchip", "Saving Always...", "Always not saved yet", "Save failed: Always"}};
+        for (unsigned on = 0; on < 2; ++on) for (unsigned k = 0; k < 4; ++k) {
+            char line[PAGE_COLS + 1];
+            memset(line, ' ', PAGE_COLS); line[PAGE_COLS] = 0;
+            assert(strlen(want[on][k]) <= PAGE_COLS);
+            memcpy(line, want[on][k], strlen(want[on][k]));
+            v.always = (uint8_t)on; v.store = (uint8_t)k; v.grant_s = 0;
+            fresh();
+            modchip_render(&s, &v, page);
+            assert(line_is(0, line) && row_is(2, 1, "Remote control", on ? "Always" : "Off"));
+            ui_panel_mark(page, PANEL_LIST);
+            assert(adl_panel(page, record));
+            assert(modchip_key(&s, &v, MODCHIP_OK) ==
+                   (on ? MODCHIP_REVOKE : k == MODCHIP_STORE_FAILED ? MODCHIP_RETRY : MODCHIP_GRANT));
+        }
+        /* Storing Off again works with the module gone. */
+        v.always = 0; v.store = MODCHIP_STORE_FAILED; v.link = MODCHIP_NO_MODULE;
+        assert(modchip_key(&s, &v, MODCHIP_OK) == MODCHIP_RETRY);
+        v.store = MODCHIP_STORED; v.link = MODCHIP_ACTIVE; v.grant_s = 30u * 60u - 5u;
+    }
 
     /* The other row: the phone KISS TNC. */
     assert(modchip_key(&s, &v, MODCHIP_DOWN) == MODCHIP_NONE && s.selected == MODCHIP_TNC);

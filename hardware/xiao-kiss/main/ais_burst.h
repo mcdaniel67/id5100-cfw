@@ -99,7 +99,9 @@ static inline unsigned ais_unpack(const uint8_t *bits, unsigned count, uint8_t *
     if (n % 8 || n < 88 || ais_crc(out, n / 8) != 0xf0b8) return 0;
     return n / 8 - 2;
 }
+/* Reads from 8 samples before the opening at start. 0 if that or the opening's 128 samples are not all there. */
 static inline unsigned ais_read(struct ais_work *w, const uint8_t *x, unsigned n, unsigned start, int32_t scale, unsigned follow, uint8_t *out) {
+    if (start < 8 || start - 8 > n || n - (start - 8) < 128) return 0;
     /* The opening as sent: 24 bits 0101.., then the flag 01111110, NRZI from level 0. Newest in bit 0. */
     uint32_t opening = 0; unsigned level = 0;
     for (unsigned k = 0; k < 32; k++) { const unsigned b = k < 24 ? k & 1 : k > 24 && k < 31; if (!b) level ^= 1; opening = opening << 1 | level; }
@@ -110,7 +112,6 @@ static inline unsigned ais_read(struct ais_work *w, const uint8_t *x, unsigned n
     }
     /* Level at the end of the opening: the average error of its last 12 symbols. */
     int32_t dc = 0;
-    if (start < 8) return 0;
     x += start - 8; n -= start - 8;
     for (unsigned k = 20; k < 32; k++) {
         /* symbols before the first count as nothing */
@@ -156,7 +157,8 @@ static inline unsigned ais_decode(struct ais_work *w, const uint8_t *x, unsigned
     unsigned start = 0; int32_t scale = 0;
     if (n < 900 || ais_find(x, n, &start, &scale) < 900) return 0;
     for (unsigned i = 0; i < sizeof tries / sizeof *tries; i++) {
-        const unsigned got = ais_read(w, x, n, start + tries[i].shift, scale * tries[i].scale / 64, tries[i].follow, out);
+        if (tries[i].shift < 0 && start < (unsigned)-tries[i].shift) continue;   /* before the recording */
+        const unsigned got = ais_read(w, x, n, start + (unsigned)tries[i].shift, scale * tries[i].scale / 64, tries[i].follow, out);
         if (got) return got;
     }
     return 0;

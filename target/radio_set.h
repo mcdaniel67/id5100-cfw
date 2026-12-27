@@ -58,7 +58,11 @@ enum { RADIO_LEVEL_MAX = 32 };
 enum { RADIO_TONE_OFF = 0, RADIO_TONE_TONE = 1, RADIO_TONE_TSQL = 2, RADIO_TONE_DTCS = 3 };
 enum { RADIO_MODE_VFO = 0, RADIO_MODE_MEMORY = 1 };
 /* The values of LINK_IN_* (hardware/xiao-kiss/main/frames.h). */
-enum { RADIO_SET_APPLIED = 0, RADIO_SET_UNAUTHORIZED = 1, RADIO_SET_BUSY = 2, RADIO_SET_REFUSED = 3 };
+enum { RADIO_SET_APPLIED = 0, RADIO_SET_UNAUTHORIZED = 1, RADIO_SET_BUSY = 2, RADIO_SET_REFUSED = 3,
+       /* STORE and CLEAR only: stock was told to write, and what the radio holds now is not what was
+        * asked. REFUSED there means nothing was written. 7, because an older XIAO names a result by
+        * its low two bits: it goes on saying refused. */
+       RADIO_SET_UNVERIFIED = 7 };
 
 uint8_t radio_set(unsigned what, unsigned side, uint32_t value);
 /* LINK_T_MEMORIES: from u16, next u16 (RADIO_LIST_END after the last), then the

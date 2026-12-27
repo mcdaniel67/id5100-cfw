@@ -144,7 +144,8 @@ Works without internet, while remote control is on. Requests: [Radio API](../not
   puts the last change back, until the page is reloaded.
 - **Back up and restore memories:** **Back up** saves every memory to a spreadsheet
   file (CSV). **Restore** reads one, compares it with the radio and lists what would
-  change; **Write to radio** then writes only those. Memories that are not in the
+  change; **Write to radio** then writes only those, and leaves alone a memory that changed after
+  that comparison. What was not written is listed at the end. Memories that are not in the
   file stay as they are. The file leaves out D-STAR call signs, and this page cannot
   create a D-STAR memory, so keep the radio's own SD card save as the full backup.
 - **Radio settings:** open the list to read stored menu values, search by

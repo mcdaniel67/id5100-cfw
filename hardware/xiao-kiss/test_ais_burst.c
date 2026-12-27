@@ -41,5 +41,22 @@ int main(void) {
     printf("AIS bursts at the radio's strength: %u of 60, %u wrong\n", ok, wrong); assert(ok >= 54 && !wrong);
     for (unsigned i = 0; i < 100; i++) { burst(x, sizeof x, 0, 0, 1e6, 128); assert(!ais_decode(&w, x, sizeof x, m)); }
     memset(x, 128, sizeof x); assert(!ais_decode(&w, x, sizeof x, m) && !ais_decode(&w, x, 100, m));
+    /* The opening at the very start or end of a recording: nothing is read outside it (own allocation: ASan sees both ends). */
+    for (unsigned at = 0; at <= 12; at++) for (unsigned len = 120; len <= 140; len++) {
+        uint8_t *y = malloc(len); memset(y, 128, len); y[len / 2] = 200;
+        assert(!ais_read(&w, y, len, at, 1000, 1, m) && !ais_read(&w, y, len, len - at, 1000, 1, m) && !ais_read(&w, y, len, at - 13u, 1000, 1, m));
+        free(y);
+    }
+    {   unsigned found = 0, low = 0;
+        for (unsigned cut = 0; cut < 40; cut++) {
+            static uint8_t whole[1920 + 64]; unsigned s = 99; int32_t scale = 0;
+            srand(7); burst(whole, sizeof whole, 26, 1, 8, 128);
+            uint8_t *y = malloc(1920); memcpy(y, whole + cut, 1920);
+            if (ais_find(y, 1920, &s, &scale) >= 900 && s <= 1) low |= 1u << s;
+            const unsigned n = ais_decode(&w, y, 1920, m); assert(!n || (n == 21 && !memcmp(m, want, 21))); found += n != 0;
+            free(y);
+        }
+        printf("AIS bursts cut at the start: %u of 40 read, starts seen %x\n", found, low); assert(low == 3 && found);
+    }
     return 0;
 }

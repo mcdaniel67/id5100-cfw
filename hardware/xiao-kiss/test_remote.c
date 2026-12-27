@@ -162,7 +162,7 @@ int main(void) {
         unsigned before = states;
         ticks(1130);
         assert(states >= before + 3 && states <= before + 6);
-        assert(rx.state[LINK_STATE_SCREEN] == 4 && rx.state[LINK_STATE_FLAGS] == LINK_STATE_MAIN_B);
+        assert(rx.state[LINK_STATE_SCREEN] == 4 && rx.state[LINK_STATE_FLAGS] == (LINK_STATE_MAIN_B | LINK_STATE_EDIT_SURE));
         const uint8_t *a = rx.state + LINK_STATE_SIDES, *b = a + LINK_STATE_SIDE_LEN;
         assert(link_be32(a) == 144390000u && a[4] == 0x2f && !a[5] && b[5] == 1 && !memcmp(b + 8, "WB7DOB", 6) &&
                !memcmp(b + 24, "A73", 3) && b[31] == 89);
@@ -213,6 +213,19 @@ int main(void) {
         c->set_result = LINK_IN_REFUSED; c->set_state = LINK_SET_DONE; ticks(300);
         assert(xin.refused == refused + 1);
         ticks(1130); assert(xin.refused == refused + 1);
+        /* Done, RESULT lost, and the grant ends before it is offered again: still what became of it. */
+        rin_set(&xin, 20, 9, 1, now_ms); assert(answer() == 2); ticks(300);
+        c->set_result = LINK_IN_UNVERIFIED; c->set_state = LINK_SET_DONE; ticks(300);
+        assert(xin.last_result == LINK_IN_UNVERIFIED);
+        uint8_t again[LINK_INPUT_SET_LEN] = {LINK_T_INPUT, LINK_INPUT_SET, peer.seq[0], peer.seq[1], peer.seq[2], peer.seq[3],
+            (uint8_t)(xin.id >> 8), (uint8_t)xin.id, 20, 9, 0, 0, 0, 1};
+        const uint8_t on = rin.on; const unsigned none = rin.unauthorized;
+        rin.on = 0; assert(!remote_active());
+        peer.pending = 1; peer.last = k.passes;
+        assert(take_input(again, sizeof again) && rin.result_due && rin.result == LINK_IN_UNVERIFIED && c->set_state == LINK_SET_DONE);
+        again[7]++; peer.pending = 1;                              /* a new one is not taken */
+        assert(take_input(again, sizeof again) && rin.result == LINK_IN_UNAUTHORIZED && rin.unauthorized == none + 1 && c->set_state == LINK_SET_DONE);
+        rin.result_due = 0; rin.on = on;
     }
 
     /* A body the resident left goes out once, whole. */

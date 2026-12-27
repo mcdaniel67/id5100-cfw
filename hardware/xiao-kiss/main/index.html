@@ -598,7 +598,7 @@ function review(clear){
   plan={clear,now,q:clear?`clear ${old.channel} ${old.etag}`:words(old.channel,old.etag,now)};
   edStep(true,clear?"This erases the memory in the radio.":old.empty?`This fills empty channel ${old.channel}.`:"This replaces the memory in the radio.");
 }
-const FAILED={refused:"The radio refused it and changed nothing. Check the frequency, offset and bank place, or whether the memory changed or a side is showing it.",busy:"The radio stayed busy, so nothing was written",remote_off:WHY.remote_off,no_answer:"The radio did not confirm it. Open this memory again to see what it holds.",changed:"This memory was read too long ago or has changed. Go back, cancel and open it again."};
+const FAILED={refused:"The radio refused it and changed nothing. Check the frequency, offset and bank place, or whether the memory changed or a side is showing it.",busy:"The radio stayed busy, so nothing was written",remote_off:WHY.remote_off,no_answer:"The radio did not confirm it. Open this memory again to see what it holds.",unverified:"The radio may have written it, but it does not hold what was asked for. Open this memory again to see what it holds.",changed:"This memory was read too long ago or has changed. Go back, cancel and open it again."};
 const words=(n,etag,m)=>`write ${n} ${etag} ${m.hz} ${m.mode} ${m.duplex} ${m.offset_hz} ${m.tone} ${m.tone==="dtcs"?m.dtcs:m.tone==="tone"||m.tone==="tsql"?Number(m.tone_hz).toFixed(1):"-"} ${m.memory||"-"} ${m.skip} ${m.name}`;
 async function sendEdit(n,q){ /* what became of it: applied, or why not */
   try{
@@ -609,11 +609,12 @@ async function sendEdit(n,q){ /* what became of it: applied, or why not */
   return "no_answer";
 }
 function relist(n,m){ if(!mems) return; mems=mems.filter(x=>x.channel!==n); if(!m.empty) mems.push({channel:n,memory:m.memory,hz:m.hz,name:m.name}); }
+async function reread(n){ try{ relist(n,await readMemory(n)); }catch(e){} }   /* a write went wrong: list what the radio holds */
 async function writeMemory(){
   const n=old.channel, p=plan, was=old; writing=true; for(const b of ed.querySelectorAll("button")) b.disabled=true; $("edNote").textContent="writing…";
   const end=await sendEdit(n,p.q);
   writing=false;
-  if(end!=="applied"){ for(const b of ed.querySelectorAll("button")) b.disabled=false; $("edGo").hidden=true; $("edNote").textContent=FAILED[end]||WHY[end]||end; return; }
+  if(end!=="applied"){ for(const b of ed.querySelectorAll("button")) b.disabled=false; $("edGo").hidden=true; $("edNote").textContent=FAILED[end]||WHY[end]||end; if(end==="unverified"){ await reread(n); if(mems) drawMemories(); } return; }
   let is=null; try{ is=await readMemory(n); }catch(e){}
   relist(n,is||{...p.now});
   undo=is&&(was.empty||!cannot(was,is))?{n,was,etag:is.etag,cleared:!!p.clear,label:(was.empty?is.name||mhz(is.hz):was.name||mhz(was.hz))}:null;
@@ -624,7 +625,7 @@ async function writeMemory(){
 $("memUndo").addEventListener("click",async()=>{
   const u=undo; if(!u) return; undo=null; $("memUndo").hidden=true; say("undoing…");
   const end=await sendEdit(u.n,u.was.empty?`clear ${u.n} ${u.etag}`:words(u.n,u.etag,u.was));
-  if(end!=="applied"){ if(end!=="changed") undo=u; markMemories(); return say(end==="changed"?"That memory has changed since, so it was left alone":FAILED[end]||end); }
+  if(end!=="applied"){ if(end==="unverified") await reread(u.n); else if(end!=="changed") undo=u; mems?drawMemories():markMemories(); return say(end==="changed"?"That memory has changed since, so it was left alone":FAILED[end]||end); }
   relist(u.n,u.was); freshenFavs(); if(mems) drawMemories(); say(`Put ${u.label} back`);
 });
 /* ---- backup and restore: a spreadsheet file, one line for each memory. Restoring compares first and
@@ -683,23 +684,31 @@ $("memFile").addEventListener("change",async()=>{
   for(const {m,is} of todo) rsLine(label(m),is.empty?`new, in empty channel ${m.channel}: ${mhz(m.hz)}`:LINES.filter(([,g])=>g(is)!==g(m)).map(([t,g])=>`${t}: ${g(is)} → ${g(m)}`).join(" · "));
   for(const [m,why] of skipped) rsLine(label(m),"left out: "+why);
   if(!todo.length) return rsDone("Restore",`Nothing to write: ${equal} already match`+(skipped.length?`, ${skipped.length} left out`:""));
-  rsPlan=todo; rsShow("Restore",`${todo.length} to write, ${equal} already match`+(skipped.length?`, ${skipped.length} left out`:"")+". Memories that are not in the file stay as they are.",true);
+  rsPlan={todo,skipped}; rsShow("Restore",`${todo.length} to write, ${equal} already match`+(skipped.length?`, ${skipped.length} left out`:"")+". Memories that are not in the file stay as they are.",true);
 });
-$("rsGo").addEventListener("click",async()=>{
-  let todo=rsPlan; if(!todo) return; const run=++rsRun, total=todo.length; let done=0, left=[]; rsPlan=null; undo=null; $("rsList").textContent="";
+/* Writes the reviewed list; each x gets x.end, what became of it. x.is stays what was reviewed: a memory that
+   is anything else by now is left alone, on every pass. Only what surely was not written is tried again. */
+async function restoreAll(list,stopped,show){
+  let done=0, todo=list;
   for(let pass=0;pass<2&&todo.length;pass++){ /* a bank place may only come free once another memory has moved */
-    left=[];
     for(const x of todo){
-      if(run!==rsRun) break; rsShow("Restore",`writing ${done+1} of ${total}…`);
-      let end; try{ if(pass) x.is=await readMemory(x.m.channel); else { const now=await readMemory(x.m.channel); if(now.etag!==x.is.etag) end="changed"; } }catch(e){ end="no_answer"; }
-      end=end||await sendEdit(x.m.channel,words(x.m.channel,x.is.etag,x.m));
-      if(end==="applied"){ done++; relist(x.m.channel,x.m); } else left.push({...x,end});
-      if(end==="remote_off"||end==="no_answer") { pass=2; break; }
+      if(stopped()) return done; show(done);
+      const n=x.m.channel; let now=null; try{ now=await readMemory(n); }catch(e){}
+      x.end=!now?"unread":now.etag!==x.is.etag?"changed":await sendEdit(n,words(n,x.is.etag,x.m));
+      if(x.end==="applied"){ done++; relist(n,x.m); } else if(x.end==="unverified") await reread(n);
+      if(["remote_off","no_answer","unread"].includes(x.end)) return done;
     }
-    if(run!==rsRun) break; todo=left.filter(x=>x.end==="refused"||x.end==="busy"); if(!todo.length) break;
+    todo=todo.filter(x=>x.end==="refused"||x.end==="busy");
   }
-  for(const x of left) rsLine(label(x.m),x.end==="changed"?"it changed after you reviewed it, so it was left alone":FAILED[x.end]||x.end);
-  freshenFavs(); drawMemories(); rsDone("Restore",`${done} of ${total} written`+(run!==rsRun?", then stopped":""));
+  return done;
+}
+const RSLEFT={changed:"it changed after you reviewed it, so it was left alone",unread:"it could not be read again, so nothing was written to it",undefined:"not reached, so it was left alone"};
+$("rsGo").addEventListener("click",async()=>{
+  if(!rsPlan) return; const {todo,skipped}=rsPlan, run=++rsRun; rsPlan=null; undo=null; $("rsList").textContent="";
+  const done=await restoreAll(todo,()=>run!==rsRun,n=>rsShow("Restore",`writing ${n+1} of ${todo.length}…`));
+  for(const x of todo) if(x.end!=="applied") rsLine(label(x.m),RSLEFT[x.end]||FAILED[x.end]||x.end);
+  for(const [m,why] of skipped) rsLine(label(m),"left out: "+why);
+  freshenFavs(); drawMemories(); rsDone("Restore",`${done} of ${todo.length} written`+(skipped.length?`, ${skipped.length} left out`:"")+(run!==rsRun?", then stopped":""));
 });
 $("rsStop").addEventListener("click",()=>{ rsRun++; if($("rsStop").textContent==="Stop"&&/^writing/.test($("rsNote").textContent)){ $("rsStop").disabled=true; $("rsNote").textContent="stopping after this one…"; } else $("rs").close(); });
 $("rs").addEventListener("cancel",e=>{ e.preventDefault(); $("rsStop").click(); });

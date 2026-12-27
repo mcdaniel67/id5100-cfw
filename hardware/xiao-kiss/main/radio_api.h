@@ -100,7 +100,8 @@ struct radio_view {
         uint16_t n, id;
     } job;
 };
-enum { RADIO_JOB_NONE, RADIO_JOB_WORKING, RADIO_JOB_APPLIED, RADIO_JOB_REFUSED, RADIO_JOB_BUSY, RADIO_JOB_NO_ANSWER, RADIO_JOB_REMOTE_OFF };
+enum { RADIO_JOB_NONE, RADIO_JOB_WORKING, RADIO_JOB_APPLIED, RADIO_JOB_REFUSED, RADIO_JOB_BUSY, RADIO_JOB_NO_ANSWER, RADIO_JOB_REMOTE_OFF,
+       RADIO_JOB_UNVERIFIED /* the memory may have been written, and is not known to be what was asked */ };
 #define RADIO_RECORD_FRESH_MS 600000u /* how long a read memory may be edited; the radio checks it again */
 
 static inline void radio_state(struct radio_view *v, const uint8_t *body, uint32_t now) {
@@ -222,7 +223,7 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
     static const char *const results[] = {"applied", "remote_off", "busy", "refused"};
     int live = radio_live(v, now);
     unsigned n = (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"remote\":%d,\"last\":{\"id\":%u,\"result\":\"%s\"}",
-        RADIO_API_V, live, r->last_id, r->last_id ? results[r->last_result & 3] : "none");
+        RADIO_API_V, live, r->last_id, !r->last_id ? "none" : r->last_result == LINK_IN_UNVERIFIED ? "unverified" : results[r->last_result & 3]);
     if (live) {
         unsigned f = v->s[LINK_STATE_FLAGS];
         n += (unsigned)snprintf(out + n, size - n, ",\"age_ms\":%lu,\"main\":\"%c\",\"tx\":%d,"
@@ -248,7 +249,7 @@ static inline unsigned radio_status(const struct radio_view *v, const struct rin
         }
     }
     if (v->job.state) {
-        static const char *const states[] = {"", "working", "applied", "refused", "busy", "no_answer", "remote_off"};
+        static const char *const states[] = {"", "working", "applied", "refused", "busy", "no_answer", "remote_off", "unverified"};
         n += (unsigned)snprintf(out + n, size - n, ",\"edit\":{\"channel\":%u,\"state\":\"%s\"}", v->job.n, states[v->job.state]);
     }
     return n + (unsigned)snprintf(out + n, size - n, "}");
@@ -259,25 +260,40 @@ static inline void radio_record(struct radio_view *v, const uint8_t *b, unsigned
     v->rec_state = 2;
     v->rec_ms = now;
 }
-/* Runs whenever MAIN polls. One request at a time; busy is tried again, anything else ends it. */
+/* What was read before a store or clear says nothing about the radio after it. */
+static inline void radio_job_forget(struct radio_view *v) {
+    v->rec_state = 0;
+    if (v->book) v->book->count = v->book->next = v->book->asked = v->book->truncated = 0;
+}
+/* Runs whenever MAIN polls. One request at a time; busy is tried again, anything else ends it.
+ * Busy at the last step means nothing was written yet. */
 static inline void radio_job_step(struct radio_view *v, struct rin *r, uint32_t now) {
     if (!v->job.on) return;
     rin_expire(r, now);
     if (r->state != RIN_EMPTY) return;
     if (v->job.id) {
-        if (r->last_id != v->job.id) { v->job.on = 0; v->job.state = RADIO_JOB_NO_ANSWER; return; }
+        const int last = v->job.step == v->job.last;
+        if (r->last_id != v->job.id) {
+            v->job.on = 0;
+            v->job.state = RADIO_JOB_NO_ANSWER;
+            if (last) radio_job_forget(v);
+            return;
+        }
         if (r->last_result == LINK_IN_BUSY) {
             if (now - v->job.at_ms < 150u) return;
             if (++v->job.tries > 20) { v->job.on = 0; v->job.state = RADIO_JOB_BUSY; return; }
         } else if (r->last_result != LINK_IN_APPLIED) {
             v->job.on = 0;
-            v->job.state = r->last_result == LINK_IN_UNAUTHORIZED ? RADIO_JOB_REMOTE_OFF : RADIO_JOB_REFUSED;
+            /* An older MAIN also says refused when it wrote and then read back something else. */
+            v->job.state = r->last_result == LINK_IN_UNAUTHORIZED ? RADIO_JOB_REMOTE_OFF :
+                           r->last_result == LINK_IN_REFUSED && (!last || (v->s[LINK_STATE_FLAGS] & LINK_STATE_EDIT_SURE)) ?
+                           RADIO_JOB_REFUSED : RADIO_JOB_UNVERIFIED;
+            if (v->job.state == RADIO_JOB_UNVERIFIED) radio_job_forget(v);
             return;
-        } else if (v->job.step == v->job.last) {
+        } else if (last) {
             v->job.on = 0;
             v->job.state = RADIO_JOB_APPLIED;
-            v->rec_state = 0;
-            if (v->book) v->book->count = v->book->next = v->book->asked = v->book->truncated = 0; /* the list is out of date */
+            radio_job_forget(v);
             return;
         } else {
             v->job.step = v->job.last == RADIO_EDIT_CLEAR ? RADIO_EDIT_CLEAR : (uint8_t)(v->job.step + 1);

@@ -8,7 +8,7 @@ static uint8_t flash[2][8192];
 static int remaining=-1,failed,never_ready,corrupt_verify,healthy=1;
 static unsigned erases,programs;
 static int read_slot(void *ctx,unsigned slot,uint8_t *out)
-{(void)ctx;assert(slot<2);memcpy(out,flash[slot],128);if(corrupt_verify)out[31]^=1;return 1;}
+{(void)ctx;assert(slot<2);memcpy(out,flash[slot],128);if(corrupt_verify){--corrupt_verify;out[31]^=1;}return 1;}
 static int erase_slot(void *ctx,unsigned slot)
 {(void)ctx;assert(slot<2);memset(flash[slot],255,8192);++erases;return 1;}
 static int program(void *ctx,unsigned slot,unsigned offset,const uint8_t *bytes)
@@ -122,4 +122,92 @@ static void resume(void)
     /* An older build reads only bytes 73-77 and the packet. */
     p.band=on;aprs_preferences_encode(data,&p,9);assert(!data[73]&&!data[76]&&!data[77]&&data[78]==on&&aprs_preferences_decode(data,&q,&seq)&&q.band==on);
 }
-int main(void){codec();resume();powercuts();runtime();puts("settings: validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply and reboot passed");return 0;}
+static void settle(struct aprs_settings *s)
+{unsigned i;for(i=0;i<200&&s->save_requested;++i)aprs_settings_step(i*10,1);assert(!s->save_requested);}
+/* What a power cycle now would bring back, without disturbing the run. */
+static unsigned rebooted_remote(struct aprs_settings *s)
+{struct aprs_settings now=*s;unsigned on;aprs_settings_init();on=aprs_settings_remote();*s=now;return on;}
+static void begin_always(struct aprs_settings *s,unsigned on)
+{
+    struct aprs_preferences p;
+    aprs_preferences_default(&p);fresh();aprs_preferences_encode(flash[0],&p,7);aprs_settings_init();
+    if(on){assert(aprs_settings_remote_set(1,1)&&aprs_settings_remote_state()==REMOTE_SAVING&&!aprs_settings_remote());settle(s);aprs_settings_init();}
+    assert(aprs_settings_remote()==on&&aprs_settings_remote_state()==REMOTE_STORED);
+}
+static void remote_failures(void)
+{
+    struct aprs_settings *s=aprs_settings_state();unsigned i,before;int cut;
+    /* Always is in flash. Off fails: RAM must not say Off is stored, and asking again must not erase again. */
+    begin_always(s,1);failed=1;before=erases;
+    assert(aprs_settings_remote_set(0,1)&&aprs_settings_remote());settle(s);
+    assert(s->status==SETTINGS_FAILED&&aprs_settings_remote()&&aprs_settings_remote_state()==REMOTE_FAILED&&rebooted_remote(s));
+    for(i=0;i<50;++i){assert(!aprs_settings_remote_set(0,1)&&!s->save_requested);aprs_settings_step(i,1);}
+    failed=0;assert(!aprs_settings_remote_set(0,1)&&erases==before+1);
+    aprs_settings_remote_retry();assert(aprs_settings_remote_state()==REMOTE_WAITING);
+    assert(aprs_settings_remote_set(0,1)&&s->save_requested);settle(s);
+    assert(!aprs_settings_remote()&&aprs_settings_remote_state()==REMOTE_STORED&&!rebooted_remote(s)&&erases==before+2);
+    /* Changing back to what flash holds needs no save; changing again gets a new try. */
+    begin_always(s,1);failed=1;assert(aprs_settings_remote_set(0,1));settle(s);before=erases;
+    assert(aprs_settings_remote_set(1,1)&&!s->save_requested&&aprs_settings_remote_state()==REMOTE_STORED);
+    assert(aprs_settings_remote_set(0,1)&&s->save_requested);settle(s);assert(erases==before+1&&aprs_settings_remote_state()==REMOTE_FAILED);
+    /* The next save that works takes the choice with it. */
+    failed=0;s->draft=s->active;s->draft.interval_s=300;assert(aprs_settings_save(1));settle(s);
+    assert(!aprs_settings_remote()&&aprs_settings_remote_state()==REMOTE_STORED&&!rebooted_remote(s)&&s->active.interval_s==300);
+    /* Waiting, for AUTO off or for settings that are only in RAM, is not stored. */
+    begin_always(s,1);before=erases;
+    assert(!aprs_settings_remote_set(0,0)&&aprs_settings_remote()&&aprs_settings_remote_state()==REMOTE_WAITING);
+    s->status=SETTINGS_RAM;assert(!aprs_settings_remote_set(0,1)&&aprs_settings_remote_state()==REMOTE_WAITING&&erases==before);
+    s->status=SETTINGS_SAVED;assert(aprs_settings_remote_set(0,1));settle(s);assert(!rebooted_remote(s));
+    /* A change while the save before it is in flight: not stored until a save of its own. */
+    begin_always(s,0);assert(aprs_settings_remote_set(1,1));aprs_settings_step(0,1);aprs_settings_step(0,1);
+    assert(aprs_settings_remote_set(0,1)&&aprs_settings_remote_state()==REMOTE_SAVING);settle(s);
+    assert(aprs_settings_remote()&&aprs_settings_remote_state()==REMOTE_WAITING);
+    assert(aprs_settings_remote_set(0,1)&&s->save_requested);settle(s);assert(!aprs_settings_remote()&&!rebooted_remote(s));
+    /* The check failed but the record is whole, so a boot would take it: Off still has to be written. */
+    begin_always(s,0);assert(aprs_settings_remote_set(1,1));
+    for(i=0;i<200&&s->journal.phase!=STORE_VERIFY;++i)aprs_settings_step(i,1);
+    corrupt_verify=1;aprs_settings_step(i,1);
+    assert(s->status==SETTINGS_FAILED&&aprs_settings_remote_state()==REMOTE_FAILED&&!aprs_settings_remote()&&rebooted_remote(s));
+    assert(aprs_settings_remote_set(0,1)&&s->save_requested);settle(s);
+    assert(aprs_settings_remote_state()==REMOTE_STORED&&!rebooted_remote(s));
+    /* A fault that ends the save counts as a failure, once. */
+    begin_always(s,1);before=erases;assert(aprs_settings_remote_set(0,1));aprs_settings_step(0,1);aprs_settings_abort();
+    assert(aprs_settings_remote_state()==REMOTE_FAILED&&rebooted_remote(s)&&!aprs_settings_remote_set(0,1)&&erases==before+1);
+    /* Power or flash lost at any byte: what RAM calls stored is what a boot finds. */
+    for(cut=0;cut<=128;++cut){
+        begin_always(s,1);remaining=cut;assert(aprs_settings_remote_set(0,1));settle(s);
+        assert(aprs_settings_remote()==(cut<128)&&rebooted_remote(s)==(cut<128));
+        assert(aprs_settings_remote_state()==(cut<128?REMOTE_FAILED:REMOTE_STORED));
+    }
+}
+static void resume_channels(void)
+{
+    struct aprs_settings *s=aprs_settings_state();struct aprs_preferences p;unsigned c;uint8_t got[APRS_ORIGIN_BYTES];
+    static const uint8_t one[APRS_ORIGIN_BYTES]={1,2,3},two[APRS_ORIGIN_BYTES]={4,5,6};
+    /* A record from before large banks: byte 79 is 0, channels 0-7 as they were. */
+    for(c=0;c<8;++c){
+        aprs_preferences_default(&p);p.band=(uint8_t)APRS_RESUME_WORD(1,c);fresh();aprs_preferences_encode(flash[0],&p,7);
+        assert(!flash[0][APRS_RECORD_RESUME_HIGH]);aprs_settings_init();
+        assert(aprs_settings_resume()==APRS_RESUME_WORD(1,c)&&aprs_settings_resume()>>APRS_PREF_RESUME_CHANNEL==c);
+    }
+    for(c=0;c<32;++c){
+        const unsigned word=APRS_RESUME_WORD(c&1,c);
+        assert(aprs_settings_remember(word,c&1?one:two,1));settle(s);aprs_settings_init();
+        assert(aprs_settings_resume()==word&&word>>APRS_PREF_RESUME_CHANNEL==c&&s->status==SETTINGS_SAVED);
+        assert(flash[s->journal.slot][APRS_RECORD_RESUME_HIGH]==c>>3);
+        assert((aprs_settings_origin(got),!memcmp(got,c&1?one:two,sizeof got)));
+        assert(aprs_settings_remember(word,c&1?one:two,1)&&!s->save_requested);
+    }
+    /* Channel 9 stored; 20 fails: 9 and its origin stay, a menu save keeps them, and 20 works later. */
+    assert(aprs_settings_remember(APRS_RESUME_WORD(0,8),one,1));settle(s);
+    failed=1;assert(aprs_settings_remember(APRS_RESUME_WORD(1,19),two,1));settle(s);
+    assert(s->status==SETTINGS_FAILED&&aprs_settings_resume()==APRS_RESUME_WORD(0,8)&&(aprs_settings_origin(got),!memcmp(got,one,sizeof got)));
+    failed=0;s->draft=s->active;s->draft.interval_s=300;assert(aprs_settings_save(1));settle(s);aprs_settings_init();
+    assert(s->active.interval_s==300&&aprs_settings_resume()==APRS_RESUME_WORD(0,8)&&(aprs_settings_origin(got),!memcmp(got,one,sizeof got)));
+    assert(aprs_settings_remember(APRS_RESUME_WORD(1,19),two,1));
+    assert(!aprs_settings_remember(APRS_RESUME_WORD(1,19),two,1)); /* in RAM only so far */
+    settle(s);aprs_settings_init();assert(aprs_settings_resume()==APRS_RESUME_WORD(1,19));
+    assert(aprs_settings_remote_set(1,1));settle(s);aprs_settings_init();assert(aprs_settings_remote()&&aprs_settings_resume()==APRS_RESUME_WORD(1,19));
+    assert(aprs_settings_remember(0,one,1));settle(s);aprs_settings_init();assert(!aprs_settings_resume()&&aprs_settings_remote());
+}
+int main(void){codec();resume();remote_failures();resume_channels();powercuts();runtime();puts("settings: validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply, failed and repeated saves, 32 resume channels and reboot passed");return 0;}

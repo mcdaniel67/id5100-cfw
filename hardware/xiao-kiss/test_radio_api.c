@@ -326,7 +326,18 @@ int main(void) {
         EASK(cmd); HAS("changed");                                                                      /* read it again first */
         #define READ() do { EASK("channel 6"); ANSWER(LINK_IN_APPLIED); radio_record(&e, body, 32, t); } while (0)
         READ(); EASK(cmd); ANSWER(LINK_IN_APPLIED); ANSWER(LINK_IN_REFUSED); radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"refused\"");
-        EASK(cmd); radio_job_step(&e, &q, t); t += RIN_TTL_MS; radio_state(&e, s, t); radio_job_step(&e, &q, t); EASK("status"); HAS("no_answer");
+        /* The last step. A MAIN that can tell: refused wrote nothing, unverified did. An older one cannot, so neither can we. */
+        #define LAST(res) do { t += 3000; radio_state(&e, s, t); READ(); EASK(cmd); HAS("\"ok\":1"); for (i = 0; i < 9; i++) ANSWER(LINK_IN_APPLIED); ANSWER(res); radio_job_step(&e, &q, t); assert(!e.job.on); EASK("status"); } while (0)
+        s[LINK_STATE_FLAGS] = LINK_STATE_EDIT_SURE; radio_state(&e, s, t);
+        LAST(LINK_IN_REFUSED); HAS("\"state\":\"refused\""); HAS("\"result\":\"refused\""); assert(e.rec_state == 2);
+        LAST(LINK_IN_UNVERIFIED); HAS("\"state\":\"unverified\""); HAS("\"result\":\"unverified\""); assert(!e.rec_state);
+        i = q.id; radio_job_step(&e, &q, t + 5000); assert(q.id == i && q.state == RIN_EMPTY); EASK(cmd); HAS("changed");    /* not again by itself, nor unread */
+        s[LINK_STATE_FLAGS] = 0; radio_state(&e, s, t);
+        LAST(LINK_IN_REFUSED); HAS("\"state\":\"unverified\""); assert(!e.rec_state);
+        LAST(LINK_IN_UNAUTHORIZED); HAS("\"state\":\"remote_off\"");
+        t += 3000; radio_state(&e, s, t); READ(); EASK(cmd); for (i = 0; i < 9; i++) ANSWER(LINK_IN_APPLIED);
+        radio_job_step(&e, &q, t); t += RIN_TTL_MS; radio_state(&e, s, t); radio_job_step(&e, &q, t); EASK("status"); HAS("no_answer"); assert(!e.rec_state);
+        t += 3000; radio_state(&e, s, t); READ(); EASK(cmd); radio_job_step(&e, &q, t); t += RIN_TTL_MS; radio_state(&e, s, t); radio_job_step(&e, &q, t); EASK("status"); HAS("no_answer");
         snprintf(cmd, sizeof cmd, "clear 6 %s", tag); EASK(cmd); ANSWER(LINK_IN_APPLIED); ANSWER(LINK_IN_APPLIED); assert(q.code == RADIO_EDIT_CLEAR && q.value == radio_crc(all, 4));
         radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"applied\"");
         memset(body + 4, 0, 28); body[2] = 0x1f; body[3] = 0xff; body[4] = 1; READ(); EASK("channel 6"); HAS("\"empty\":1,\"memory\":\"\"}"); 

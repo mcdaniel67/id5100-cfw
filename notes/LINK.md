@@ -313,12 +313,15 @@ that side answers `aprs_side`. Other `mode` values are `vfo`, `memory` and `othe
 
 With STATE version 4 each side also has `oper`, `volume`, `squelch` and `dtcs`.
 `write` and `clear` answer at once and then run as a series of requests; `status` carries
-`edit: {channel, state}` with `working`, then `applied`, `refused`, `busy`, `no_answer` or
-`remote_off`. MAIN collects the pieces in its own RAM, compares a CRC over all of them and
+`edit: {channel, state}` with `working`, then `applied`, `refused`, `busy`, `no_answer`,
+`unverified` or `remote_off`. MAIN collects the pieces in its own RAM, compares a CRC over all of them and
 a CRC of the memory as it was read, checks each field, and only then calls stock's own
 load and store routines (`FFF27D37`, `FFF274DF`), so a memory changed at the radio
-meanwhile is not overwritten. It then reads the record back and answers `refused` if it
-differs. A DV memory can be edited but none can be made. Other actions answer `busy`
+meanwhile is not overwritten. It then reads the record back and compares every field that was
+asked for. `refused` and `busy` mean nothing was written. `unverified` (result 7; an older XIAO shows it
+as `refused`) means the radio was told to write and holds something else: read the memory again, do not
+repeat the request. An older MAIN answers `refused` for both, and does not set flag 32 in STATE; the XIAO
+then reports a refused last step as `unverified`. After `no_answer` the memory may have been written too. A DV memory can be edited but none can be made. Other actions answer `busy`
 while the series runs. Storing, editing and clearing were
 checked on a radio, with every other memory unchanged.
 
@@ -436,7 +439,9 @@ for the XIAO. Its page lists:
 - **Remote control**: OK or QUICK steps Off, 30 min, Always. Always is stored in the
   settings record (byte 91) once AUTO is disarmed, so it also holds after power-off; the
   resident tops the grant up. Only this page sets or clears it. `remote-revoke` over the
-  cable cannot outlast it.
+  cable cannot outlast it. Off revokes at once, whatever becomes of the save. Until flash holds the
+  choice the page title says so (saving, not saved yet, or failed): a power cycle would bring the old
+  one back. A failed save is not repeated by itself; after a failed Off, OK revokes and tries again.
 - **Phone TNC**: On, Off, or "Start APRS" when no APRS side can transmit;
   `M`/`m` through the service command byte ([above](#phone-kiss-tnc)).
 - **Link**: No module, Quiet or Active (SCI4 running).

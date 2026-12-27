@@ -25,6 +25,7 @@ enum {
     LINK_STATE_SIDE_LEN = 32, LINK_STATE_LEN = LINK_STATE_SIDES + 2 * LINK_STATE_SIDE_LEN,
     LINK_STATE_MAIN_B = 1, LINK_STATE_TX = 2, LINK_STATE_APRS = 4, LINK_STATE_APRS_B = 8,
     LINK_STATE_ARMED = 16,
+    LINK_STATE_EDIT_SURE = 32, /* this MAIN has LINK_IN_UNVERIFIED: a refused store or clear wrote nothing */
     /* Version 3 appends to version 2: for A and B, bytes 4-14 of the stock working
      * record (11 B), monitor 0/1, memory skip 0/1/2 (off, skip, PSKIP); then TX
      * power for VHF and for UHF (0 low, 1 mid, 2 high), scanning (bit 0 A, bit 1 B), and what
@@ -59,6 +60,7 @@ enum {
      * (target/radio_set.h). The RESULT follows when MAIN has done it. */
     LINK_INPUT_SET = 3, LINK_INPUT_SET_LEN = 14,
     LINK_IN_APPLIED = 0, LINK_IN_UNAUTHORIZED = 1, LINK_IN_BUSY = 2, LINK_IN_REFUSED = 3,
+    LINK_IN_UNVERIFIED = 7, /* target/radio_set.h: a memory was written, but is not what was asked */
     /* 0x0C was the retired baud step-up offer. */
     /* XIAO identity for MENU > Modchip (rx7, notes/LINK.md "Modchip menu"):
      * REQUEST M->X: kind, seq u32 (6 B incl. type), in place of a poll.
