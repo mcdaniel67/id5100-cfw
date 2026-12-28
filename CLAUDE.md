@@ -1,13 +1,22 @@
 # Agent entry point
 
-`AGENTS.md` is a symlink to this file. Project: MAIN-only custom firmware for
+`AGENTS.md` is a symlink to this file. Project: stock-based custom firmware, ESP32-C5 and Android for
 the Icom ID-5100. Stock firmware owns the hardware drivers; our service adds
 analog APRS behavior. This is independent experimental work.
+
+## Product scope
+
+Use [the source map](docs/LAYOUT.md). This checkout owns the maintained product.
+For Android read android/AGENTS.md. Keep private recompilation, reverse-engineered
+source and original firmware artifacts out of this tree and its Git history.
+Use reviewed functional requirements for new implementations. Never merge the
+research repository or import a bulk source snapshot from it. Keep work local
+unless the owner explicitly authorizes publication.
 
 ## Orient before acting
 
 1. Read `OVERVIEW.md` first for addresses, ABI, traps and boundaries.
-2. Read the private checkpoint `work/private-notes/STATUS.md` (ignored, local
+2. If present, read the private checkpoint `work/private-notes/STATUS.md` (ignored, local
    only) and `notes/ROADMAP.md` for the work order. `README.md` is the human
    entry point; `notes/README.md` indexes evidence and topics.
 3. Inspect `git status`, actual artifacts and any active resource owner before

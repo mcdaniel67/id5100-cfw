@@ -1,0 +1,22 @@
+# Gradle
+.gradle/
+.kotlin/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android / IDE
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing — keystores never enter the repo
+*.jks
+*.keystore
+
+# Misc
+.DS_Store
+__pycache__/
+*.log

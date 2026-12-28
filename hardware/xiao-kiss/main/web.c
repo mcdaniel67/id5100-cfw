@@ -38,13 +38,20 @@
 #include "ping/ping_sock.h"
 #include "wifi_watch.h"
 static struct wifi_watch watch;
-#define RADIO_BOOK_ROOM() (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) > 24000) /* the rest is for Wi-Fi and BLE */
+/* Internal RAM is what Wi-Fi, BLE and task stacks need; the 8 MB of PSRAM is for our own large data. */
+#define INTERNAL (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
+#define PSRAM (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+static void *book_alloc(size_t n) { /* without PSRAM the list stops while Wi-Fi and BLE still have room */
+    void *p = heap_caps_malloc(n, PSRAM);
+    return p || heap_caps_get_free_size(INTERNAL) <= 24000 ? p : heap_caps_malloc(n, INTERNAL);
+}
+#define RADIO_BOOK_ALLOC(n) book_alloc(n)
 #include "radio_api.h"
 #include "local_config.h"
 #include "web.h"
 #include "apps.h"
 
-static struct heard heard; /* for the web page; browsers keep their own history */
+static struct heard *heard; /* 48 KB, allocated before `lock`; for the web page; browsers keep their own history */
 static SemaphoreHandle_t lock;
 static atomic_uint frames_total, ota_ok, ota_fail;
 static atomic_int connected;
@@ -56,7 +63,7 @@ void web_frame(const uint8_t *ax, unsigned len) {
     if (!lock || len > MAX_AX)
         return;
     xSemaphoreTake(lock, portMAX_DELAY);
-    heard_add(&heard, ax, len, now_ms());
+    heard_add(heard, ax, len, now_ms());
     xSemaphoreGive(lock);
     atomic_fetch_add(&frames_total, 1);
 }
@@ -219,7 +226,7 @@ static esp_err_t get_frames(httpd_req_t *r) {
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     static char buf[2 * MAX_AX + 64]; /* httpd runs one request at a time */
     xSemaphoreTake(lock, portMAX_DELAY);
-    uint32_t last = heard.seq;
+    uint32_t last = heard->seq;
     snprintf(buf, sizeof buf, "{\"now\":%lu,\"seq\":%lu,\"frames\":[", (unsigned long)now_ms(),
              (unsigned long)last);
     xSemaphoreGive(lock);
@@ -229,7 +236,7 @@ static esp_err_t get_frames(httpd_req_t *r) {
         unsigned len = 0;
         uint32_t at = 0;
         xSemaphoreTake(lock, portMAX_DELAY);
-        since = heard_next(&heard, since, &ax, &len, &at);
+        since = heard_next(heard, since, &ax, &len, &at);
         int n = 0;
         if (since && since <= last) {
             n = snprintf(buf, sizeof buf, "%s{\"s\":%lu,\"t\":%lu,\"h\":\"", first ? "" : ",",
@@ -261,7 +268,7 @@ static esp_err_t get_status(httpd_req_t *r) {
     char buf[2048];
     snprintf(buf, sizeof buf,
              "{\"ota_state\":\"%s\",\"uptime_ms\":%lu,\"frames\":%u,\"ble_subscribed\":%d,\"rssi\":%d,\"ps\":%d,"
-             "\"heap\":%lu,\"partition\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\","
+             "\"heap\":%lu,\"psram\":%lu,\"partition\":\"%s\",\"version\":\"%s\",\"built\":\"%s %s\","
              "\"idf\":\"%s\",\"ota_ok\":%u,\"ota_fail\":%u,"
              "\"link\":{\"commits\":%lu,\"runs\":%lu,\"bad\":%lu,\"head_seq\":%lu,"
              "\"complete\":%d,\"radio\":{\"seen\":%lu,\"age_ms\":%lu,\"ax_sent\":%lu,\"ax_lost\":%lu,"
@@ -279,7 +286,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              "\"keys\":%lu,\"no_target\":%lu,\"applied\":%lu,\"unauthorized\":%lu,\"busy\":%lu,"
              "\"refused\":%lu,\"expired\":%lu,\"granted\":%d}}",
              os, (unsigned long)now_ms(), atomic_load(&frames_total), bridge_subscribed(), rssi, (int)ps,
-             (unsigned long)esp_get_free_heap_size(), run ? run->label : "?", d->version, d->date,
+             (unsigned long)heap_caps_get_free_size(INTERNAL), (unsigned long)heap_caps_get_free_size(PSRAM), run ? run->label : "?", d->version, d->date,
              d->time, d->idf_ver, atomic_load(&ota_ok), atomic_load(&ota_fail),
              (unsigned long)link_view.commits, (unsigned long)link_view.runs, (unsigned long)link_view.bad,
              (unsigned long)head_seq, head_complete,
@@ -289,7 +296,7 @@ static esp_err_t get_status(httpd_req_t *r) {
              (unsigned long)link_be32(link_view.stats.refreshes), (unsigned long)link_be32(link_view.stats.wire_lost),
              atomic_load(&polls), atomic_load(&receipts),
              (unsigned long)(confirmed ? now_ms() - confirmed : 0),
-             LINK_BAUD, watch.misses, watch.reconnects, (unsigned long)esp_get_minimum_free_heap_size(),
+             LINK_BAUD, watch.misses, watch.reconnects, (unsigned long)heap_caps_get_minimum_free_size(INTERNAL),
              atomic_load(&ais_count[0]), atomic_load(&ais_count[1]), atomic_load(&ais_count[2]), atomic_load(&ais_count[3]),
              (unsigned long)fb_count, (unsigned long)(fb_valid ? now_ms() - fb_at_ms : 0),
              (unsigned long)phone_view.queued, (unsigned long)phone_view.offered,
@@ -398,8 +405,8 @@ void web_app_snapshot(struct app_feed *feed) {
     feed->stats_seen = link_view.stats_seen;
     feed->stats_age = feed->now - stats_at_ms;
     feed->lost = link_be32(link_view.stats.ax_lost);
-    for (unsigned i = 0; i < HEARD_FRAMES && i < heard.frames; ++i) {
-        const struct heard_slot *p = &heard.ring[(heard.frames - 1 - i) % HEARD_FRAMES];
+    for (unsigned i = 0; i < HEARD_FRAMES && i < heard->frames; ++i) {
+        const struct heard_slot *p = &heard->ring[(heard->frames - 1 - i) % HEARD_FRAMES];
         unsigned age = (feed->now - p->at_ms) / 60000;
         if (age < APP_BINS)
             feed->bins[age]++;
@@ -691,6 +698,8 @@ void web_identity(uint8_t ip[4], const char **build) {
 }
 
 void web_start(void) {
+    heard = heap_caps_calloc_prefer(1, sizeof *heard, 2, PSRAM, INTERNAL);
+    ESP_ERROR_CHECK(heard ? ESP_OK : ESP_ERR_NO_MEM);
     lock = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());

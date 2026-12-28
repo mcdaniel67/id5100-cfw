@@ -2,7 +2,7 @@
 /* Radio API (main/radio_api.h): requests, replies and refusals, no radio. */
 #include <assert.h>
 static int room = 1;
-#define RADIO_BOOK_ROOM() room
+#define RADIO_BOOK_ALLOC(n) (room ? malloc(n) : NULL)
 #include "main/radio_api.h"
 
 static struct radio_view v;

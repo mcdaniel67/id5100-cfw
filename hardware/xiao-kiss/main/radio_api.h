@@ -68,10 +68,10 @@ static const char *const radio_steps[15] = {"5", "6.25", "8.33", 0, "10", "12.5"
 #define RADIO_KEY_SETTLE_MS 500u /* the bar in the mirror is not trusted sooner after a key */
 
 /* The radio's programmed memories, in number order, as LINK_T_MEMORIES brings
- * them. Blocks are allocated as they fill and kept: all 1000 would take 24 KB,
- * half of the XIAO's free heap, so the host decides how far it may grow. */
-#ifndef RADIO_BOOK_ROOM
-#define RADIO_BOOK_ROOM() 1
+ * them. Blocks are allocated as they fill and kept: all 1000 take 24 KB. The
+ * host says where from; NULL ends the list there. */
+#ifndef RADIO_BOOK_ALLOC
+#define RADIO_BOOK_ALLOC(n) malloc(n)
 #endif
 enum { RADIO_BLOCK = 64 };
 struct radio_book {
@@ -128,7 +128,7 @@ static inline void radio_memories(struct radio_book *k, const uint8_t *b, unsign
     if (from != k->next || next <= from || k->count + n > 1000) return; /* a lost frame: asked again from the gap */
     for (unsigned i = 0; i < n; i++) {
         uint8_t (**block)[RADIO_LIST_ENTRY] = &k->block[k->count / RADIO_BLOCK];
-        if (!*block && RADIO_BOOK_ROOM()) *block = malloc(RADIO_BLOCK * RADIO_LIST_ENTRY);
+        if (!*block) *block = RADIO_BOOK_ALLOC(RADIO_BLOCK * RADIO_LIST_ENTRY);
         if (!*block) { k->truncated = 1; k->next = RADIO_LIST_END; return; }
         memcpy((*block)[k->count++ % RADIO_BLOCK], b + RADIO_LIST_HEAD + i * RADIO_LIST_ENTRY, RADIO_LIST_ENTRY);
     }

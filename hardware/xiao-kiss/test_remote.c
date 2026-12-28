@@ -291,6 +291,21 @@ int main(void) {
         assert(xin.applied == applied + 2);
     }
 
+    /* The XIAO restarts in the middle of a reply: MAIN keeps the part and stops polling, until a lone END. */
+    {
+        uint8_t w[MAX_WIRE]; uint32_t polled_at = now_ms;
+        assert(answer() == 1); ticks(300);
+        unsigned len = link_reply(w, &rx, 1);
+        inject(w, len - 3);
+        ticks(1130); unsigned dead = polls, seen = states, bad = peer.invalid;
+        ticks(20 * 1130);
+        assert(polls == dead && states > seen + 60);           /* deaf to us, still talking */
+        assert(link_stuck(&polled_at, now_ms) && !link_stuck(&polled_at, now_ms) && !link_stuck(&polled_at, now_ms + LINK_STUCK_MS - 1));
+        const uint8_t end = END; inject(&end, 1); ticks(1130);
+        assert(polls > dead + 5 && peer.invalid == bad);
+        unsigned ok = peer.accepted; assert(answer() == 1); ticks(300); assert(peer.accepted == ok + 1);
+    }
+
     /* Expiry: unauthorized again, inputs refused, polls stop, display stops. */
     rin.on = 1; rin.until = k.passes + 10;           /* module's own state */
     ticks(50);

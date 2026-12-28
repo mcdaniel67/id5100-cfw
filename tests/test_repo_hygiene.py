@@ -10,7 +10,10 @@ spec.loader.exec_module(repo_check)
 
 class PublicationInputs(unittest.TestCase):
     def test_vendor_text_and_build_artifacts_are_rejected(self):
-        for name in ('work/private-harness/capture.log', 'tools/harness/capture-main-app.stream',
+        for name in ('ports/wave/address.c', 'candidates/main/address.c', 'src/main/leaf.c',
+                     'leaves.tsv', 'android/local.properties', 'android/app-debug.apk',
+                     'hardware/xiao-kiss/main/local_config.h', 'release.jks',
+                     'work/private-harness/capture.log', 'tools/harness/capture-main-app.stream',
                      'tools/harness/capture-loader.payload', 'extracted/vendor.exe',
                      'target/beacon/build-auto/test.bin', '.claude/worktrees/lane/code.c',
                      'backup.id5100', '.env.local'):

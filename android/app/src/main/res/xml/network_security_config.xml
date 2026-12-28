@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The bridge speaks plain HTTP at an address the operator types in, and Android cannot limit this to
+     private address ranges. The app talks to nothing else (data/net/BridgeClient.kt). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

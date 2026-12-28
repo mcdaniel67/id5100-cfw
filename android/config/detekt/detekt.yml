@@ -1,0 +1,14 @@
+# Deltas on top of detekt's defaults (buildUponDefaultConfig = true).
+# Compose-aware adjustments only — keep this file small.
+
+naming:
+  FunctionNaming:
+    # @Composable functions are PascalCase by convention.
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # A named top-level constant (e.g. the Nord palette) IS the de-magicked
+    # number. Literals inside function bodies are still flagged.
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true

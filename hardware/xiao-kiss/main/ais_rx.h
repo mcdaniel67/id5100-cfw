@@ -3,6 +3,9 @@
  * pieces; a lower-priority task decodes (tens of ms), one burst at a time. All memory is borrowed per burst. */
 #include <stdatomic.h>
 #include <stdlib.h>
+#ifndef AIS_ALLOC
+#define AIS_ALLOC(n) malloc(n)               /* given back with free() */
+#endif
 #define AIS_PATHS 64                         /* as good as 128 on the recorded bursts, in 8 KB */
 #include "ais_burst.h"
 #include "../../../target/ais.h"
@@ -23,7 +26,7 @@ static inline int ais_rx_piece(struct ais_rx *r, const uint8_t *p, unsigned n) {
     if (atomic_load(&r->step)) { r->dropped += p[2] == 0; return 0; }
     if (p[2] == 0) {
         if (r->b) r->dropped++;              /* the previous one never finished */
-        else r->b = malloc(sizeof *r->b);
+        else r->b = AIS_ALLOC(sizeof *r->b);
         if (!r->b) { r->dropped++; return 0; }
         r->id = (uint16_t)id; r->have = 0; r->b->start = (uint16_t)start;
     }

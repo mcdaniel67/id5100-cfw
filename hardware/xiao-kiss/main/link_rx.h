@@ -26,6 +26,15 @@ struct link_rx {
 enum { LINK_EV_NONE, LINK_EV_AX25, LINK_EV_COMMIT, LINK_EV_STATS, LINK_EV_POLL, LINK_EV_RECEIPT,
        LINK_EV_MSG_RESULT, LINK_EV_INPUT_RESULT, LINK_EV_INFO_REQUEST, LINK_EV_STATE, LINK_EV_MEMORIES, LINK_EV_SETTINGS, LINK_EV_RECORD, LINK_EV_BURST };
 
+/* MAIN does not poll while its receiver holds part of a frame, and never gives that part up. A XIAO that restarts
+ * mid-reply leaves one behind, and as we only speak when polled the return path stays dead. STATE without a
+ * poll for this long (polls come every ~0.1 s then) means just that: a lone END closes the part, which fails its CRC. */
+enum { LINK_STUCK_MS = 2000 };
+static inline int link_stuck(uint32_t *polled_at, uint32_t now) { /* on STATE; *polled_at: last poll, END or our start */
+    if (now - *polled_at < LINK_STUCK_MS) return 0;
+    *polled_at = now;
+    return 1;
+}
 static inline unsigned link_covered_all(const struct link_rx *r) {
     for (unsigned i = 0; i < LINK_BLOCK; i++)
         if (!(r->covered[i / 8] & (1u << (i % 8))))

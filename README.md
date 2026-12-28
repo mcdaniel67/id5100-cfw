@@ -1,5 +1,9 @@
 # ID-5100 CFW
 
+[Development map](docs/LAYOUT.md) · [Android and Android Auto](android/README.md) · [ESP32-C5](hardware/xiao-kiss/README.md)
+
+Run `make help` at this repository root. Open `android/` in Android Studio.
+
 Experimental firmware for the Icom ID-5100. It adds APRS with no external TNC, and, with
 a small Wi-Fi/Bluetooth board inside, control from a phone. Icom's own firmware keeps
 running the radio hardware.

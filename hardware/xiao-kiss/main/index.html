@@ -888,6 +888,23 @@ function micE(dst,info){
   if(spd>=800) spd-=800; if(crs>=400) crs-=400;
   return {lat,lon,sym:info[7],table:info[8],rest:info.slice(9),spd:Math.round(spd*1.852),crs};
 }
+// Read tagged APRS fields only after a weather station's wind report.
+function weatherSummary(info, pos){
+  let fields;
+  if(/^_\d{8}c\d{3}s\d{3}/.test(info)){
+    fields=info.slice(17);
+  }else if("!=/@".includes(info[0]) && pos?.sym==="_" && /^\d{3}\/\d{3}/.test(pos.rest)){
+    fields=pos.rest.slice(7);
+  }else return null;
+
+  while(fields.length){
+    const field=/^(?:b\d{5}|h\d{2}|[grpPLls]\d{3}|t(?:\d{3}|-\d{2}))/.exec(fields);
+    if(!field) break;
+    if(field[0][0]==="t") return Number(field[0].slice(1))+" °F";
+    fields=fields.slice(field[0].length);
+  }
+  return "Temperature unavailable";
+}
 function aprs(f){
   let info=f.info, name=f.src, pos=null, kind="other";
   if(info[0]==="}"){ // third-party: parse the inner TNC2 line
@@ -903,6 +920,8 @@ function aprs(f){
   else if(t===":") kind="msg"; else if(t===">") kind="status"; else if(t==="_") kind="wx"; else if(t==="T") kind="telem";
   let comment=pos?pos.rest:info.slice(1);
   comment=comment.replace(/[\x00-\x1f\x7f-\xff]/g,"").trim();
+  const weather=weatherSummary(info,pos);
+  if(weather) comment=weather+" · "+comment;
   return {name, kind, pos, comment, via:f.src};
 }
 const SYM={">":"🚗","k":"🛻","u":"🚚","v":"🚐","j":"🚙","<":"🏍️","b":"🚲","[":"🚶","-":"🏠","#":"📡","&":"📶","r":"📡",

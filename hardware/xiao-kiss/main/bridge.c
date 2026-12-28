@@ -20,6 +20,8 @@ void ble_store_config_init(void); /* NimBLE store/config, declared as in IDF ble
 #include "local_config.h"
 #include "phone_kiss.h"
 #include "radio_api.h"
+#include "esp_heap_caps.h"
+#define AIS_ALLOC(n) heap_caps_malloc_prefer(n, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)
 #include "ais_rx.h"
 /* Phone -> radio KISS. MAIN refuses every frame until the TNC is switched on at
  * the radio (MENU > Modchip). */
@@ -282,6 +284,7 @@ void app_main(void) {
     static struct parser p;
     static struct link_rx link;
     static uint8_t kiss[MAX_WIRE];
+    uint32_t polled_at = ms_now();
     unsigned prev = atomic_load(&session);
     for (;;) {
         uint8_t bytes[64];
@@ -316,7 +319,9 @@ void app_main(void) {
                 continue;
             const uint8_t *ax;
             unsigned ax_len;
-            switch (link_rx_body(&link, p.data, len, &ax, &ax_len)) {
+            const int event = link_rx_body(&link, p.data, len, &ax, &ax_len);
+            if (event == LINK_EV_POLL || event == LINK_EV_INFO_REQUEST) polled_at = ms_now();
+            switch (event) {
             case LINK_EV_AX25: {
                 web_frame(ax, ax_len);
                 int sent = (uint16_t)id != BLE_HS_CONN_HANDLE_NONE &&
@@ -355,6 +360,11 @@ void app_main(void) {
                 break;
             case LINK_EV_STATE:
                 web_state(&link);
+                if (link_stuck(&polled_at, ms_now())) {
+                    const uint8_t end = END;
+                    printf("link: no polls, closing a broken frame\n");
+                    send_to_main(&end, 1, 2500);
+                }
                 break;
             case LINK_EV_MEMORIES:
                 web_memories(ax, ax_len);

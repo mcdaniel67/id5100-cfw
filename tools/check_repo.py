@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_SUFFIXES = {'.exe', '.bin', '.elf', '.o', '.map', '.syms', '.wav', '.u8',
-                     '.stream', '.payload', '.log', '.id5100', '.icf', '.pyc'}
+                     '.stream', '.payload', '.log', '.apk', '.aab', '.jks', '.keystore', '.id5100', '.icf', '.pyc'}
 PRIVATE_DIRS = {'work', 'original', 'extracted', '.claude', '.codex', '__pycache__'}
 SECRETS = [
     ('private key', re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----')),
@@ -32,7 +32,10 @@ def git(*args: str) -> bytes:
 
 def prohibited(name: str) -> bool:
     p = PurePosixPath(name)
-    return (any(part in PRIVATE_DIRS or part == 'build' or part.startswith('build-')
+    return (p.parts[0] in {'ports', 'candidates', 'worktrees'} or name.startswith('src/main/')
+            or name in {'leaves.tsv', 'android/local.properties'}
+            or p.name == 'local_config.h'
+            or any(part in PRIVATE_DIRS or part == 'build' or part.startswith('build-')
                 for part in p.parts)
             or p.name == '.env' or p.name.startswith('.env.')
             or p.suffix.lower() in ARTIFACT_SUFFIXES
