@@ -21,6 +21,18 @@ int main(void) {
     memcpy(b, "\x1a\x61\xeb\xe8\x27\x01\x00\xe6" "WB7\"DOB\\       " "\x01" "A73   \x00\x59", 32);
 
     ask("status", 0); HAS("\"remote\":0"); HAS("\"result\":\"none\""); assert(!strstr(out, "\"hz\""));
+    /* Unknown MAIN results must never look like a successful write or invite a retry. */
+    for (unsigned byte = 0; byte <= UINT8_MAX; ++byte) {
+        static const char *const known[] = {"applied", "remote_off", "busy", "refused"};
+        struct rin reply = {.last_id = 1, .last_result = byte};
+        char expected[48];
+        snprintf(expected, sizeof expected, "\"result\":\"%s\"", byte < 4 ? known[byte] : "unverified");
+        radio_status(&v, &reply, out, sizeof out, 0);
+        HAS(expected);
+        reply.last_id = 0;
+        radio_status(&v, &reply, out, sizeof out, 0);
+        HAS("\"result\":\"none\"");
+    }
     ask("dial a 1", 0); HAS("remote_off"); assert(r.state == RIN_EMPTY);
 
     radio_state(&v, s, 1000);
@@ -340,7 +352,7 @@ int main(void) {
         t += 3000; radio_state(&e, s, t); READ(); EASK(cmd); radio_job_step(&e, &q, t); t += RIN_TTL_MS; radio_state(&e, s, t); radio_job_step(&e, &q, t); EASK("status"); HAS("no_answer");
         snprintf(cmd, sizeof cmd, "clear 6 %s", tag); EASK(cmd); ANSWER(LINK_IN_APPLIED); ANSWER(LINK_IN_APPLIED); assert(q.code == RADIO_EDIT_CLEAR && q.value == radio_crc(all, 4));
         radio_job_step(&e, &q, t); EASK("status"); HAS("\"state\":\"applied\"");
-        memset(body + 4, 0, 28); body[2] = 0x1f; body[3] = 0xff; body[4] = 1; READ(); EASK("channel 6"); HAS("\"empty\":1,\"memory\":\"\"}"); 
+        memset(body + 4, 0, 28); body[2] = 0x1f; body[3] = 0xff; body[4] = 1; READ(); EASK("channel 6"); HAS("\"empty\":1,\"memory\":\"\"}");
         at = strstr(out, "etag\":\""); memcpy(tag, at + 7, 4); snprintf(cmd, sizeof cmd, "clear 6 %s", tag); EASK(cmd); HAS("refused");
         snprintf(cmd, sizeof cmd, "write 6 %s 146520000 fm off 600000 off - - off ", tag); EASK(cmd); HAS("\"ok\":1"); assert(e.job.value[3] == (8u << 16 | 8u << 8) && e.job.value[4] == 0x20202020 && e.job.value[8] == 0xffff);
         e.job.on = 0; memset(&q, 0, sizeof q); t += 5000; radio_state(&e, s, t); EASK("channel 9"); ANSWER(LINK_IN_REFUSED); EASK("channel 9"); HAS("old_firmware");

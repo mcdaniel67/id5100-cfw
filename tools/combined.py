@@ -23,8 +23,8 @@ def channel_status(raw):
     ready = not pending and not restoring and confirmed == band
     return dict(state="restoring" if restoring else "ready" if ready else "tuning",
                 side="AB"[band], owner="AB"[band] if ready else None, channel=wanted+1,
-                baud=(9600 if profile & 1 else 1200) if ready else None,
-                tx_allowed=ready and bool(profile & 2))
+                baud=(9600 if profile & 1 else 1200) if ready and not profile & 4 else None,
+                tx_allowed=ready and profile == 2, **({"mode": "DMR RX"} if ready and profile == 4 else {}))
 
 
 def main():

@@ -13,6 +13,7 @@ Older text is in Git history, not an archive folder.
 | Service, clock, pending beacon, status ABI | [APRS-SERVICE](APRS-SERVICE.md) | Voice, mode and overload matrix; dead-man bench test |
 | Transmit path and ABI | [APRS-TX](APRS-TX.md) | Repeatable per-build RF receipts |
 | Receive tap and demodulator | [APRS-RX](APRS-RX.md) | Sustained mixed voice/TX/RX load |
+| DMR group calls | [Side A capture and offline decoding](DMR.md) | Verified off-air call IDs and physical controls |
 | Measured GPS | [GPS-LIVE](GPS-LIVE.md) | Loss/recovery and recorded driving receipts |
 | Side ownership, knob, temporary FM and channel banks | [APRS-DIAL](APRS-DIAL.md) | Return to a different earlier frequency after a power cycle |
 | Screens, controls, Last Heard, module ABI | [APRS-UI](APRS-UI.md) | TX-time screen transition; range/bearing |

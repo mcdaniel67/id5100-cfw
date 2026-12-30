@@ -331,6 +331,44 @@ int main(void) {
         ticks(200);
         assert(peer.phone == 1 && receipts_seen);
 
+        /* Lose END to ORER. With only remote polling, a partial frame
+         * must not suppress the next poll indefinitely. */
+        ((struct link_msg_state *)&registers[LINK_MSG_STATE_ADDR])->authorized = 0;
+        assert(wait_poll(500));
+        rin_key(&rinstate, 0x01, now_ms);
+        unsigned n = rin_offer(w, poll_seq, &rinstate, now_ms);
+        xsend(w, n - 1, OFFER_GAP, ~0u);
+        assert(input.n && w[n - 1] == END);
+        unsigned errors = peer.errors, accepted = peer.accepted;
+        R(0x88265) = END;
+        SSR = 0xe4; /* RDRF | ORER */
+        ticks(1);
+        SSR = 0x84;
+        assert(peer.errors == errors + 1 && peer.accepted == accepted);
+        assert(!peer.pending && !input.n && !input.active);
+        ticks(1);
+        assert(COMP->version == LINK_COMP_DIAGNOSTICS && COMP->diagnostics_pass == (uint16_t)COMP->passes);
+        assert(COMP->errors == peer.errors && COMP->accepted == accepted);
+        unsigned invalid = peer.invalid;
+        assert(wait_poll(500));
+        xsend(w, n, OFFER_GAP, ~0u); /* replay of the abandoned offer */
+        assert(peer.accepted == accepted && !registers[0x12046]);
+        assert(peer.invalid == invalid + 1 && COMP->invalid == peer.invalid);
+        assert(wait_poll(500));
+        xsend(w, link_reply(w, &rx, 1), OFFER_GAP, ~0u);
+        assert(peer.accepted == accepted + 1);
+        assert(COMP->accepted == peer.accepted && COMP->diagnostics_pass == (uint16_t)k.passes);
+        /* A long bad tail still owns the line. Do not poll through it. */
+        assert(wait_poll(500));
+        SSR = 0x94; /* FER */
+        ticks(1);
+        SSR = 0x84;
+        polls0 = rx.polls;
+        uint8_t tail[48] = {0};
+        tail[sizeof tail - 1] = END;
+        xsend(tail, sizeof tail, OFFER_GAP, ~0u);
+        assert(rx.polls == polls0 && !peer.pending && !input.n);
+        assert(wait_poll(500));
         remote_grant = 1;                               /* authorization expires */
         ticks(5);
     }

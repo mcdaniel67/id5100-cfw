@@ -49,7 +49,7 @@ HAVE = (importlib.util.find_spec("unicorn") is not None
 if HAVE:
     from live import Renderer
     from screen import Screen, load_fonts
-    from main_ui import MainUI, MODCHIP_SCREEN
+    from main_ui import MainUI, MODCHIP_SCREEN, build_engine
     from display_drill import version_block
 
 
@@ -822,6 +822,71 @@ class SimulatedE2ETests(unittest.TestCase):
             detail = self.screen().panel()
             self.assertEqual(detail.kind, "detail")
             self.assertIn(detail_text, detail.rows[1].text)
+
+    def test_trial_home_key_and_channel_preview(self):
+        ui = MainUI(build_engine(home_key_trial=True))
+
+        def press(code):
+            ui.key(0x1D, code)
+            self.assertEqual(ui.action(0x21), 0)
+            ui.release()
+            ui.page()
+
+        ui.open_from_menu(b"132000")
+        press(6)
+        press(4)
+        panel = render_screen(ui.block()).panel()
+        eq_text(self, panel.title, "APRS Home key")
+        self.assertIn("5=+", panel.rows[0].text)
+        self.assertIn("F-3/5", panel.rows[2].text)
+        press(6)
+        self.assertIn("1=?", render_screen(ui.block()).panel().rows[0].text)
+        press(8)
+        self.assertEqual(ui.read(0x1C3F8, 1), bytes(1))
+
+        press(0x0C)
+        for _ in range(6):
+            press(6)
+        press(0x0C)
+        self.assertEqual(ui.editor_selected, 13)
+        panel = render_screen(ui.block()).panel()
+        self.assertIn("Pin APRS F-2/1", panel.title)
+
+        ui.open_view(b"132000")
+        press(1)
+        for _ in range(17):
+            press(7)
+        press(4)
+        press(7)
+        panel = render_screen(ui.block()).panel("detail")
+        eq_text(self, panel.button, "OK")
+        self.assertIn("PUGET VHF", panel.rows[0].text)
+        self.assertIn("Preview for A", panel.rows[2].text)
+        self.assertEqual(ui.read(0x1C3F8, 1), bytes(1))
+
+    def test_modchip_link_details_read_only(self):
+        ui = self.ui
+        ui.open_modchip(b"132000")
+        ui.modchip_peer(now_ms=10000)
+        base = 0x1E7C0
+        ui.w8(base + 16, 1)
+        for offset, value in ((52, 411), (56, 7), (60, 2)):
+            ui.w32(base + offset, value)
+        for stamp in (1234, 1235):
+            ui.w32(base + 4, stamp)
+            ui.w16(base + 50, stamp)
+            ui.page()
+        for code in (6, 4):
+            ui.key(0x1D, code)
+            self.assertEqual(ui.action(0x21), 0)
+            ui.release()
+            ui.page()
+        panel = self.screen().panel("list")
+        eq_text(self, panel.title, "Link details")
+        for row, value in zip(panel.rows[2:], ("411", "7", "2")):
+            self.assertTrue(row.text.rstrip().endswith(value), row.text)
+        self.assertEqual(ui.modchip_request(), 0)
+        self.assertEqual(ui.read(0x1C3F8, 1), bytes(1))
 
     def test_modchip_page_no_peer_linked_grant_revoke_and_return(self):
         ui = self.ui

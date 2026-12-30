@@ -59,7 +59,7 @@ EDITOR_STATUS, EDITOR_SETTINGS, EDITOR_VALUE, EDITOR_RADAR, EDITOR_HEARD_DETAIL 
 A_WORK, B_WORK = 0x122A1, 0x122A1 + 0x39
 
 
-def build_engine(root: Path = ROOT) -> Path:
+def build_engine(root: Path = ROOT, *, home_key_trial: bool = False) -> Path:
     """Build the host UI shared library from `root` into a fresh temp dir.
 
     Always compiles: every .c and header in the tree is an implicit input via
@@ -75,6 +75,8 @@ def build_engine(root: Path = ROOT) -> Path:
         f"-I{target / 'ui'}", f"-I{target}", f"-I{target / 'settings'}",
         f"-I{target / 'service'}",
     ]
+    if home_key_trial:
+        cflags.append("-DAPRS_HOME_KEY_TRIAL")
     lib = outdir / "libmainui.so"
     cmd = ["cc", *cflags, *(str(root / rel) for rel in REL_SOURCES), "-o", str(lib)]
     subprocess.run(cmd, check=True, cwd=root)

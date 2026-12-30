@@ -210,4 +210,52 @@ static void resume_channels(void)
     assert(aprs_settings_remote_set(1,1));settle(s);aprs_settings_init();assert(aprs_settings_remote()&&aprs_settings_resume()==APRS_RESUME_WORD(1,19));
     assert(aprs_settings_remember(0,one,1));settle(s);aprs_settings_init();assert(!aprs_settings_resume()&&aprs_settings_remote());
 }
-int main(void){codec();resume();remote_failures();resume_channels();powercuts();runtime();puts("settings: validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply, failed and repeated saves, 32 resume channels and reboot passed");return 0;}
+static void home_key(void)
+{
+    struct aprs_settings *s=aprs_settings_state();
+    struct aprs_preferences p;
+    uint8_t origin[APRS_ORIGIN_BYTES]={1,2,3},got[APRS_ORIGIN_BYTES];
+    unsigned k,before;
+    int cut;
+    fresh();assert(!aprs_settings_home_key()&&!aprs_settings_save_with_home_key(1,1));
+    aprs_preferences_default(&p);p.interval_s=420;
+    aprs_preferences_encode(flash[0],&p,1); /* old records used zero */
+    aprs_settings_init();assert(!aprs_settings_home_key());
+    assert(!aprs_settings_save_with_home_key(1,0)&&!aprs_settings_apply_with_home_key(1,0));
+    assert(!aprs_settings_save_with_home_key(15,1)&&!aprs_settings_apply_with_home_key(256,1));
+    assert(aprs_settings_save_with_home_key(0,1)&&!aprs_settings_busy()&&!erases);
+    for(k=1;k<=14;++k){
+        assert(aprs_settings_save_with_home_key(k,1)&&aprs_settings_busy());
+        assert(!aprs_settings_apply_with_home_key(0,1)&&!aprs_settings_save_with_home_key(0,1));
+        aprs_settings_step(0,1);assert(aprs_settings_home_key()==k-1);
+        settle(s);assert(aprs_settings_home_key()==k&&erases==k);
+        aprs_settings_init();assert(aprs_settings_home_key()==k&&s->active.interval_s==420);
+        assert(aprs_settings_save_with_home_key(k,1)&&!aprs_settings_busy());
+    }
+    assert(aprs_settings_remote_set(1,1));settle(s);
+    assert(aprs_settings_remember(APRS_RESUME_WORD(1,26),origin,1));settle(s);
+    s->draft.interval_s=360;assert(aprs_settings_save(1));settle(s);
+    aprs_settings_init();assert(aprs_settings_home_key()==14&&s->active.interval_s==360);
+    s->draft.interval_s=240;assert(aprs_settings_save_with_home_key(0,1));settle(s);
+    aprs_settings_init();aprs_settings_origin(got);
+    assert(!aprs_settings_home_key()&&s->active.interval_s==240&&aprs_settings_remote());
+    assert(aprs_settings_resume()==APRS_RESUME_WORD(1,26)&&!memcmp(origin,got,sizeof got));
+    before=erases;assert(aprs_settings_apply_with_home_key(3,1)&&aprs_settings_home_key()==3);
+    assert(!aprs_settings_remember(0,origin,1)&&erases==before);
+    assert(aprs_settings_save(1));failed=1;settle(s);failed=0;
+    assert(aprs_settings_home_key()==3&&!aprs_settings_remote_set(0,1)&&!aprs_settings_busy());
+    aprs_settings_init();assert(!aprs_settings_home_key());
+    /* A future key number falls back without losing the station. */
+    fresh();aprs_preferences_encode(flash[0],&p,1);flash[0][APRS_RECORD_HOME_KEY]=15;
+    aprs_origin_encode(flash[0],origin);aprs_settings_init();
+    assert(!aprs_settings_home_key()&&s->active.interval_s==420);
+    /* Every interruption leaves the key and station from the same generation. */
+    for(cut=0;cut<=128;++cut){
+        fresh();aprs_preferences_encode(flash[0],&p,1);aprs_settings_init();
+        remaining=cut;s->draft.interval_s=300;assert(aprs_settings_save_with_home_key(9,1));settle(s);
+        assert(aprs_settings_home_key()==(cut<128?0:9));
+        aprs_settings_init();assert(aprs_settings_home_key()==(cut<128?0:9));
+        assert(s->active.interval_s==(cut<128?420:300));
+    }
+}
+int main(void){codec();home_key();resume();remote_failures();resume_channels();powercuts();runtime();puts("settings: Home key, validation/codec, every-byte power cuts, sequence wrap, timeout, RX ack, commit-before-apply, failed and repeated saves, 32 resume channels and reboot passed");return 0;}

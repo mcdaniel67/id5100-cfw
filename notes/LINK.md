@@ -298,7 +298,11 @@ against one works on the other.
 With `remote` 0 only `v`, `ok`, `remote` and `last` are present. An accepted
 action answers `{"v":1,"ok":1,"id":N}`, or id 0 when there was nothing to do.
 It is done when `status` shows `last.id` = N; `result` is then `applied`,
-`busy`, `refused` or `remote_off`. Refused at once: `{"v":1,"ok":0,"error":E}`
+`busy`, `refused`, `remote_off` or `unverified`. The XIAO reports result 7 and
+unknown result bytes as `unverified`. Read back the affected setting before
+deciding what to do. With no last ID the result is `none`.
+
+Refused at once: `{"v":1,"ok":0,"error":E}`
 with `bad_request`, `remote_off`, `busy` (an action is still under way),
 `one_step_only`, `not_home`, `old_firmware` (MAIN lacks it) or `aprs_side` (see below). Clients must ignore keys they do not know; `v`
 changes only when an existing key changes meaning.
@@ -444,13 +448,24 @@ for the XIAO. Its page lists:
   one back. A failed save is not repeated by itself; after a failed Off, OK revokes and tries again.
 - **Phone TNC**: On, Off, or "Start APRS" when no APRS side can transmit;
   `M`/`m` through the service command byte ([above](#phone-kiss-tnc)).
-- **Link**: No module, Quiet or Active (SCI4 running).
+- **Link** shows No module, Quiet or Active (SCI4 running). Select it and
+  press OK or QUICK for the last reply age, last phone subscription state,
+  accepted replies, UART errors and invalid frames. OK or BACK returns to
+  the list. Viewing details does not change remote control or Phone TNC.
 - **XIAO**: the station IP, "No Wi-Fi", or when the XIAO was last heard.
 - **XIAO build**.
 
 The module and the page share a companion block at
 `1E7C0` (64 bytes, `target/link_companion.h`, magic `LCB1`).
 
+- The integrated module publishes a 16-bit pass stamp at offset 50 and
+  three 32-bit counters at offsets 52, 56 and 60. The page requires version 1
+  and two different stamps matching the low half of the pass count. Older
+  modules can leave stale bytes in this area. Missing counters show as dashes.
+- A UART fault can consume the final frame delimiter. The integrated module
+  drops the pending challenge and partial frame, then waits for a quiet
+  interval before polling. A late reply cannot act on the new challenge.
+  The smaller RAM-only bench module keeps the previous receive path.
 - Each pass the module publishes passes, grant left, peer age, link state
   and phone, and takes the resident's `request` word: grant passes
   (≤ 240 min) or `FFFFFFFF` to revoke. It then zeroes the word.

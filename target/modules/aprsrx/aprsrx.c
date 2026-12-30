@@ -213,6 +213,9 @@ static void tap_reset(void) {}
 static void tap_sample(uint16_t s) { (void)s; }
 static void tap_step(void) {}
 #endif
+#ifdef DMR_CAPTURE
+#include "dmr_capture.h"
+#endif
 static uint8_t busy_byte(void) { return rd_low(BUSY_BAND0 + 0x20u * sampling_band); }
 
 /* Transmit in progress on either band (notes/APRS-TX.md): the stock TX path
@@ -245,6 +248,9 @@ static inline __attribute__((always_inline)) void profile_changed(void)
 static inline __attribute__((always_inline)) void reset_decoder(void)
 {
     tap_reset();
+#ifdef DMR_CAPTURE
+    dmr_reset();
+#endif
     afsk_reset_link(&D);
 }
 
@@ -274,6 +280,9 @@ void aprsrx_rx_step(unsigned budget)
     uint8_t f = hw_check();
     if (f) { b->fault = f; b->state = ST_FAULT; return; }
     if (!AIS_PACKET) tap_reset();           /* an AIS to 9600 baud change need not restart the sampler */
+#ifdef DMR_CAPTURE
+    dmr_step();
+#endif
     drain(budget);
     if (AIS_PACKET) tap_step();
     b->wr = D.wr; b->frames = D.st.frames;
@@ -366,6 +375,10 @@ static void drain(unsigned budget)
         uint16_t s = sampler_sample(ridx);
         uint32_t wr0 = D.wr;
         uint16_t t0 = REG16(TPU0_TCNT), dt;
+#ifdef DMR_CAPTURE
+        if (aprs_dmr(aprs_channel)) dmr_sample(s);
+        else
+#endif
         if (AIS_PACKET) tap_sample(s);
         else if (sampling_fast) g3ruh_sample(&D, s);
         else afsk_sample(&D, s);

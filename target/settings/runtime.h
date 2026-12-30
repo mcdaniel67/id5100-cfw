@@ -14,12 +14,23 @@ struct aprs_settings {
      * unsure: a failed save may still have left a whole new record (1), with another remote choice than
      * remote_saved (2). All last, so the offsets tools read stay put; the list state at 1C930 follows. */
     uint8_t remote_want,remote_saved,remote_failed,unsure;
+    uint8_t home_key,home_pending; /* active and requested, in former tail padding */
 };
 enum { REMOTE_STORED,REMOTE_SAVING,REMOTE_WAITING,REMOTE_FAILED };
 void aprs_settings_init(void);
 struct aprs_settings *aprs_settings_state(void);
 int aprs_settings_apply(unsigned quiescent); /* RAM apply; boots still disarmed */
 int aprs_settings_save(unsigned quiescent);
+/* The editor keeps its own draft key. Apply changes RAM, Save publishes only after verification. */
+unsigned aprs_settings_home_key(void);
+int aprs_settings_apply_with_home_key(unsigned key,unsigned quiescent);
+int aprs_settings_save_with_home_key(unsigned key,unsigned quiescent);
+#ifdef APRS_F_LAYOUT
+/* Packed destination-to-source permutation (ui/f_codec.h). The getter
+ * returns the last verified layout, even while a replacement is being saved. */
+void aprs_layout_get(uint8_t packed[8]);
+int aprs_layout_save(const uint8_t packed[8],unsigned quiescent);
+#endif
 void aprs_settings_origin(uint8_t origin[APRS_ORIGIN_BYTES]);
 /* Remote control always on. The first reads what flash holds, never an unfinished save. Set notes the
  * choice and may start a save: 1 when stored or a save has begun, 0 when it has to wait or has failed.

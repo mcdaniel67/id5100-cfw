@@ -82,6 +82,14 @@ def main():
     ap.add_argument("--trigger", default=cfw_build.FAMILY,
                     help="updater version of this MAIN family; builds are told apart by the build record")
     ap.add_argument("--final", action="store_true", help="name the release without ' test' (needs a clean tree)")
+    ap.add_argument("--dmr-capture", action="store_true",
+                    help="bench only, append side A receive-only DMR recorder")
+    ap.add_argument("--f-layout", action="store_true",
+                    help="experimental persistent multi-key picker, includes --f-swap")
+    ap.add_argument("--f-swap", action="store_true",
+                    help="experimental F-1..3 APRS swap with stock mode filtering")
+    ap.add_argument("--home-key-trial", action="store_true",
+                    help="enable experimental APRS Home key selection on F-1 through F-3")
     ap.add_argument("--companion", action="store_true",
                     help="XIAO link module (starts quiet, remote input off until granted), phone KISS TNC "
                          "and MENU > Modchip, whose label needs head 1.28; without it, a standalone build "
@@ -97,7 +105,18 @@ def main():
     if len(a.trigger.encode("ascii")) != 8:
         ap.error("trigger must be eight ASCII bytes")
     release, commit = cfw_build.from_git(a.final)
-    defines = []
+    a.f_swap = a.f_swap or a.f_layout
+    defines = ["-DAPRS_HOME_KEY_TRIAL"] if a.home_key_trial or a.f_swap else []
+    if a.dmr_capture:
+        if a.final or a.aprs_bank:
+            ap.error("--dmr-capture requires a bench build with the standard channel list")
+        defines.append("-DDMR_CAPTURE")
+    if a.f_swap:
+        if a.final:
+            ap.error("--f-swap is bench only")
+        defines.append("-DAPRS_F_SWAP")
+        if a.f_layout:
+            defines.append("-DAPRS_F_LAYOUT")
     if a.reuse_generated:
         folder = ROOT / "work/integrated-build"
         missing = [n for n in ("memory_names.inc", "pnw_records.inc") if not (folder / n).is_file()]
@@ -168,6 +187,16 @@ replace = "{value.hex(' ')}"
 role = "{role}"
 reason = "{reason}"
 ''')
+        if a.f_swap:
+            if hashlib.sha256(stock).hexdigest() != "c69ea05a03ff9fad80c96e3259d877d8f4127afbaf9e8d85071124e53f1b4c9e":
+                raise SystemExit("unqualified F-list source image")
+            for site, before, symbol in ((0xfff39bc5, "ef717f8f", "_f_home_row"),
+                                         (0xfff41e86, "66537f8f", "_f_list_row")):
+                addr, old, new = hook(stock, symbol, site, bytes.fromhex(before), syms[symbol])
+                out.write(f'\n[[patch]]\nimage = "M_app"\nat = "0x{addr:08x}"\n'
+                          f'expect = "{old.hex(" ")}"\nreplace = "{new.hex(" ")}"\n'
+                          'role = "code-hook"\ndisplaced_in_payload = false\n'
+                          'reason = "exchange F keys before stock mode filtering"\n')
         address, expected, value = hook(stock, "APRS dial", DIAL_SITE, DIAL_STOCK,
                                         syms["_aprs_dial_entry"])
         out.write(f'\n[[patch]]\nimage = "M_app"\nat = "0x{address:08x}"\n'

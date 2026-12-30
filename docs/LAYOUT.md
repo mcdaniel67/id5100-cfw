@@ -6,6 +6,7 @@ stock-based product. The radio can run APRS with the XIAO absent.
 | Component | Edit here | Host check |
 |---|---|---|
 | MAIN service and receiver | [service](../target/service/integrated.c), [sampler](../target/rx_target.c) | `make aprs-check` |
+| [DMR capture](../notes/DMR.md) | [recorder](../target/modules/aprsrx/dmr_capture.h), [cable reader](../tools/dmr_capture.py), [call decoder](../tools/aprs/dmr_calls.py) | `python3 -m unittest discover -s tests -p 'test_dmr*.py'` |
 | Native radio pages and controls | [pages](../target/ui/aprs_target.c), [settings](../target/settings/preferences.c) | `make aprs-check` |
 | MAIN to XIAO | [link](../target/modules/link0/link0.c), [frames](../hardware/xiao-kiss/main/frames.h) | `make c5-check` |
 | XIAO ESP32-C5 | [BLE](../hardware/xiao-kiss/main/bridge.c), [Wi-Fi](../hardware/xiao-kiss/main/web.c), [browser](../hardware/xiao-kiss/main/index.html) | `make c5-check` |

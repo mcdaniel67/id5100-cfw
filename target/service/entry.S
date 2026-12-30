@@ -87,3 +87,37 @@ _aprs_dial_entry_end:
 .section .bss.aprs_dial_steps, "aw", @nobits
 _aprs_dial_steps:
     .space 2
+
+#ifdef APRS_F_SWAP
+/* Direct branches, no call frames. Only r1..r3 participate in the copy.
+ * Both continuations overwrite the flags before any conditional branch. */
+.section .text.fswap,"ax"
+.macro frow back
+    mov.l #0x1c000, r3
+    mov.l [r3], r3
+    cmp #0x4e49374f, r3
+    bne 2f
+    cmp #0xfffbe862, r2
+    beq 1f
+    cmp #0xfffbe867, r2
+    beq 1f
+    cmp #0xfffbe86c, r2
+    bne 2f
+1:
+    add #0x1c7e0-0xfffbe862, r2
+    mov.l #5, r3
+    smovf
+    add #0xfffbe862-0x1c7e0, r2
+    bra.a \back
+2:
+    mov.l #5, r3
+    smovf
+    bra.a \back
+.endm
+.global _f_home_row, _f_list_row
+_f_home_row:
+    mov.l r7, r1
+    frow _f_home_back
+_f_list_row:
+    frow _f_list_back
+#endif

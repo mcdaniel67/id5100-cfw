@@ -559,6 +559,15 @@ COMP_CODE static void comp_tick(void) {
     c->peer_age = peer.accepted ? k.passes - peer.last_ok : LINK_COMP_NEVER;
     c->link = k.on ? LINK_COMP_ACTIVE : LINK_COMP_IDLE;
     c->phone = peer.phone;
+#ifdef LINK_FULL
+    c->accepted = peer.accepted;
+    c->errors = peer.errors;
+    c->invalid = peer.invalid;
+    c->diagnostics_pass = (uint16_t)k.passes;
+    c->version = LINK_COMP_DIAGNOSTICS;
+#else
+    c->version = 0;
+#endif
     c->magic = LINK_COMP_MAGIC;
 }
 /* Polls while the page is open; every INFO_EVERY one of them asks who the
@@ -590,10 +599,22 @@ static void receive(void) {
         SSR = (uint8_t)(status & ~0x38u);
         (void)SSR;
         input.active = 0;
+#ifdef LINK_FULL
+        /* The discarded byte may have been END. Retire this challenge
+         * and release the partial-frame poll gate even if no tail follows. */
+        input.n = peer.pending = 0;
+        peer.last = k.passes;
+#endif
         peer.errors++;
         return;
     }
-    if (status & 64) receive_byte(R(0x88265));
+    if (status & 64) {
+#ifdef LINK_FULL
+        /* While draining a damaged reply, leave a poll interval of silence. */
+        if (!input.active && !peer.pending) peer.last = k.passes;
+#endif
+        receive_byte(R(0x88265));
+    }
 }
 static void receive_byte(uint8_t byte) {
     unsigned len = feed(&input, byte);

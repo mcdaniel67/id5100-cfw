@@ -22,12 +22,14 @@ $(BUILD)/test_msgtx: test_msgtx.c $(MSG_DEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) $< $(MSG_SOURCES) -o $@
 $(BUILD)/test_message_lifecycle: ../../tests/test_message_lifecycle.c $(MSG_DEPS) | $(BUILD)
 	$(CC) $(CFLAGS) $(RUNFLAGS) $< $(MSG_SOURCES) -o $@
+$(BUILD)/test_dmr_paths: test_aprsrx_paths.c ../modules/aprsrx/dmr_capture.h ../rx_sampler.h ../modules/aprsrx/aprsrx.c ../modules/aprsrx/afsk.c ../modules/aprsrx/afsk.h ../aprs_channel.h ../ais_tap.h | $(BUILD)
+	$(CC) $(CFLAGS) -DDMR_CAPTURE test_aprsrx_paths.c ../modules/aprsrx/afsk.c -o $@
 $(BUILD)/test_aprsrx_paths: test_aprsrx_paths.c ../rx_sampler.h ../modules/aprsrx/aprsrx.c ../modules/aprsrx/afsk.c ../modules/aprsrx/afsk.h ../aprs_channel.h ../ais_tap.h | $(BUILD)
 	$(CC) $(CFLAGS) test_aprsrx_paths.c ../modules/aprsrx/afsk.c -o $@
 $(BUILD)/test_gps: ../test_aprs_gps.c ../aprs_gps.c ../aprs_gps.h ../aprs_packet.c | $(BUILD)
 	$(CC) $(CFLAGS) ../test_aprs_gps.c ../aprs_gps.c ../aprs_packet.c -o $@
 check: host-check target-check
-host-check: settings-check $(BUILD)/test_service $(BUILD)/test_clock $(BUILD)/test_status $(BUILD)/test_profile $(BUILD)/test_msgtx $(BUILD)/test_message_lifecycle $(BUILD)/test_aprsrx_paths $(BUILD)/test_gps
+host-check: settings-check $(BUILD)/test_service $(BUILD)/test_clock $(BUILD)/test_status $(BUILD)/test_profile $(BUILD)/test_msgtx $(BUILD)/test_message_lifecycle $(BUILD)/test_aprsrx_paths $(BUILD)/test_dmr_paths $(BUILD)/test_gps
 	$(BUILD)/test_service
 	$(BUILD)/test_clock
 	$(BUILD)/test_status
@@ -35,6 +37,7 @@ host-check: settings-check $(BUILD)/test_service $(BUILD)/test_clock $(BUILD)/te
 	$(BUILD)/test_msgtx
 	$(BUILD)/test_message_lifecycle
 	$(BUILD)/test_aprsrx_paths
+	$(BUILD)/test_dmr_paths
 	$(BUILD)/test_gps
 target-check: | $(BUILD)
 	$(RXCC) -mbig-endian-data -mcpu=rx610 -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -std=c99 -DAPRS_STATE_ADDRESS=0x1c400u -c ../beacon_run.c -o $(BUILD)/timed_runner.o

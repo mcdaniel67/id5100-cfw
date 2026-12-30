@@ -95,6 +95,48 @@ static void test_tap(void)
     assert(aprsrx_rx_set(0));
 }
 
+#ifdef DMR_CAPTURE
+static void test_dmr(void)
+{
+    volatile struct rxblk *b = BLK;
+    aprs_owner = 0;
+    aprs_channel = 5;
+    assert(aprs_dmr(aprs_channel) && !aprs_tx_allowed(aprs_channel));
+    assert(aprs_frequency(aprs_channel) == 440725000 && !aprs_fast(aprs_channel));
+    assert(aprsrx_rx_set(1) && !sampling_fast);
+    b->ridx = ridx;
+    uint32_t frames = b->frames_addr, count = b->cap_count, wr = b->wr;
+    for (unsigned i=0; i<40; ++i) tap_pass(40, 300);
+    assert(b->cap_state == DMR_IDLE && !b->frames_addr && b->cap_addr == frames);
+    assert(!TAP->addr && !TAP->ready);
+    b->cap_thr = DMR_REQUEST;
+    unsigned first = tap_at;
+    for (unsigned i=0; i<80; ++i) tap_pass(37, 300);
+    assert(b->cap_state == DMR_READY && b->cap_count == count+1 && !b->cap_thr);
+    assert(b->cap_pos == DMR_SAMPLES && !b->frames_addr && b->wr == wr);
+    for (unsigned i=0; i<DMR_SAMPLES; ++i)
+        assert(((uint8_t *)D.slot)[i] == tap_wave(first+i) - b->cap_trig_env + 128);
+    b->cap_thr = DMR_REQUEST;
+    tap_pass(75, 300);
+    assert(b->cap_pos == 75 && b->cap_state == DMR_RECORDING);
+    tap_pass(RING_N, 300);
+    assert(!b->cap_addr && b->cap_count == count+1 && b->frames_addr == frames);
+    tap_pass(20, 300);
+    assert(b->cap_state == DMR_IDLE && !b->cap_pos);
+    b->cap_thr = DMR_REQUEST;
+    tap_pass(33, 300);
+    assert(b->cap_pos == 33);
+    assert(aprsrx_rx_set(0));
+    assert(!b->cap_addr && b->cap_state == CAP_UNBUILT && b->frames_addr == frames);
+    for (unsigned i=0; i<sizeof D.slot; ++i) assert(!((uint8_t *)D.slot)[i]);
+    aprs_channel = APRS_NA;
+    assert(aprsrx_rx_set(1));
+    aprsrx_rx_step(0);
+    assert(b->frames_addr == frames && !b->cap_addr);
+    assert(aprsrx_rx_set(0));
+}
+#endif
+
 int main(void)
 {
     aprsrx_init();
@@ -185,6 +227,9 @@ int main(void)
     BLK->ctl = CTL_STOP; aprs_owner = APRS_NONE;
     assert(aprsrx_rx_set(0));
     test_tap();
+#ifdef DMR_CAPTURE
+    test_dmr();
+#endif
     puts("APRS sampler paths: A/B DMA, clocks, ownership, busy ADC, stock tone timer, stop and AIS recording passed");
     return 0;
 }

@@ -59,6 +59,73 @@ and an action footer, keeps the stock right-side Up/Down/Back, and adds
 Menu, OK or Apply when the page advertises one. Without the head build the
 same rows render through the stock Version text page.
 
+## Channel preview
+
+In APRS settings, choose APRS channel. Browse with the dial or arrows.
+The preview shows the frequency, mode, channel name and side. It leaves the
+radio tuned until you press QUICK or touch OK on a compatible head.
+BACK cancels browsing. The current channel has no OK button. If the radio
+is busy or AUTO is armed, wait for idle and select again.
+
+## Home key trial
+
+Build MAIN with `--home-key-trial` to try **MENU > APRS > Home key**.
+From the first settings row, turn back one step to reach it. Visit the F-list pages on Home first. Choose an already blank position with the dial.
+Each page shows all five positions. The caret follows the dial. A plus means
+free, X means occupied and ? means the page has not been seen since startup.
+For example, **F-2/3** means the third key after the F-2 header.
+Press OK or QUICK to review the pin. BACK in the picker cancels it.
+The cursor jumps to **Save & apply**. Confirm again to save all pending
+edits, including the pin. Move up one row to **Apply RAM only** to
+try it until power-off.
+
+The trial checks the displayed page, the five-byte label and the stock
+mode-filtered assignment before drawing or responding. If the selected key
+is occupied, stock keeps it. Visit that Home page, then open MENU > APRS
+to see **in use** beside the last observed conflict. The picker blocks known occupied choices. An unseen choice can be saved,
+but a stock assignment always wins. Availability reflects the last view of
+that page, so revisit Home after changing modes. The shortcut leaves the
+stock F-list unchanged.
+
+The position map comes from the Home label layout below and the five
+touch codes in `target/modules/link0/link0.c` (`softkey_allowed`). The
+trial repeats the checks on the deferred tick and cancels a pending press
+if the selection changed. On the bench, cycling all three pages populated the 15 positions. The
+picker showed F-2/1 free and F-3/4 occupied in that mode. BACK retained
+F-3/5. These are observations from one setup. Selecting another key,
+saving it and testing the new position on the touchscreen remain open.
+
+## APRS swap trial
+
+Build with `--f-swap` for a bench experiment on the normal F-1 through F-3
+bank. With no saved override, APRS occupies **F-1/3**. MW moves to
+**F-3/5**. Check the labels before using a shortcut, especially after a
+firmware change. Open **MENU > APRS**, turn back one row to **Home key**, and press
+OK. Dial to the destination. The preview names the original function
+that will move to F-3/5. For example, F-1/4 moves SCAN to F-3/5.
+Confirm with OK, then OK again on **Save & apply** to save all pending
+settings. Wait for **Saved. Restart for pin** before cycling power. Choose
+F-3/5 to restore the original order. RAM-only apply cannot move a key.
+Each choice replaces the previous swap. Other keys keep their original order.
+
+The picker shows the last observed occupancy. An X is selectable in this
+build. Function names describe the original bank even when a mode hides
+one. Stock actions retain priority whenever the resulting slot is nonblank.
+The native function list uses stock labels and may show a blank for APRS.
+
+The two stackless branches at FFF39BC5 and FFF41E86 select the original or swapped
+source before the stock filter. Both use the original five-byte copy
+with an adjusted source pointer and return by direct branch. The boot
+initializer prepares the 15-byte table at 1C7E0 after packet scratch and
+before settings. Addresses come from local analysis of the
+E8 MAIN input used by the builder. The first path feeds Home, the stock key
+mapper and LINK's remote gate. The second builds list rows. Only offsets
+0, 5 and 10 from FFFBE862 participate. Other banks pass through unchanged.
+The active key is latched before the platform starts, so a save cannot
+remap a press in progress. Host checks use synthetic rows and mode masks.
+Bench checks remain for tap and hold, the full list, alternate banks,
+both sides, remote denial, stack headroom and recovery.
+
 ## Text transport
 
 Version text geometry: 9-byte header + seven rows of 26 characters at D1C.
@@ -292,3 +359,16 @@ Fonts with full ASCII: 8 (16 px proportional, callsign), 5 (12 px, distance),
 
 Limits: beacons need the APRS side focused. Heard counts are the 12-entry Last Heard. If MAIN's service
 stops on Home, the head keeps the last drawing.
+
+## Multiple swaps
+
+The experimental `--f-layout` profile adds **Swap keys** one row above
+**Home key**. From Callsign turn back two steps. Pick the first position,
+then the second. Check both new assignments before pressing OK. BACK
+returns to the first choice and BACK again cancels. Select **Save & apply**
+to save the whole draft. Restart after the save completes. For stock order,
+turn back one step from F-1/1 at the first choice and confirm the reset.
+
+This profile starts with the same F-1/3 preset. Home key exchanges APRS
+with the chosen position in the draft. Other assignments remain in place.
+Tests use synthetic rows, including repeated swaps and interrupted writes.

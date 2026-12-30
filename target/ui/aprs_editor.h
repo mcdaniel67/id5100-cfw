@@ -16,7 +16,11 @@ enum { MAIN_AUTO,MAIN_SEND,MAIN_STATIONS };
 /* Settings rows. */
 enum { FIELD_LAST_HEARD=11,FIELD_APPLY,FIELD_SAVE,FIELD_CANCEL,FIELD_STATUS,FIELD_RADAR,FIELD_CHANNEL,
     FIELD_ACTIVITY, FIELD_WX, FIELD_NETWORK, FIELD_NEARBY, FIELD_MESSAGES, FIELD_ORIENTATION, FIELD_ORDER,
-    FIELD_SMART, FIELD_COUNT };
+    FIELD_SMART,
+#ifdef APRS_F_LAYOUT
+    FIELD_LAYOUT,
+#endif
+    FIELD_HOME_KEY, FIELD_COUNT };
 #define EDITOR_LIST_ROWS 5u   /* page rows 2..6 */
 /* Keys; the two buttons are the main page's touch targets. */
 enum { EDITOR_MENU,EDITOR_QUICK,EDITOR_BACK,EDITOR_AUTO_BUTTON,EDITOR_BEACON_BUTTON };
@@ -34,7 +38,15 @@ struct aprs_editor {
     uint8_t displayed_beacon;
     uint32_t sent_ms;           /* when Beacon now was accepted, for "SENT" */
     uint8_t nearest, unread;    /* what the List order and Messages rows show */
+    uint8_t home_key, shown_channel; /* draft slot, displayed channel + 1 for touch */
+    uint16_t home_seen, home_blank; /* bit per preference key, including bit 0 for F-3/5 */
+#ifdef APRS_F_LAYOUT
+    uint8_t layout[8]; /* draft in f_codec.h format */
+#endif
 };
+#ifdef APRS_F_LAYOUT
+typedef char editor_fits_before_watch[sizeof(struct aprs_editor)<=0xa0u ? 1 : -1];
+#endif
 void aprs_editor_init(struct aprs_editor *);
 unsigned aprs_editor_key(struct aprs_editor *,unsigned key,struct aprs_preferences *);
 void aprs_editor_dial(struct aprs_editor *,unsigned dial,int delta,struct aprs_preferences *);

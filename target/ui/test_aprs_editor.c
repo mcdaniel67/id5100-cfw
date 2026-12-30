@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "aprs_editor.h"
+#include "home_key.h"
 #include "../ais.h"
 #include "../platform/plat.h"
 #include <assert.h>
@@ -303,8 +304,156 @@ static void test_extensions(void)
     assert(aprs_geo_report(0, altitude, sizeof altitude-1, &r) && !r.speed_knots);
 }
 
+#ifdef APRS_F_SWAP
+#ifdef APRS_STORAGE_ENABLE
+#define PIN_NOTICE "  Save all?"
+#else
+#define PIN_NOTICE "  RAM only"
+#endif
+/* The whole row, so a leftover from a longer text cannot pass. */
+static int row_is(const uint8_t *page, unsigned n, const char *text)
+{
+    char want[PAGE_COLS + 1];
+    snprintf(want, sizeof want, "%-*s", (int)PAGE_COLS, text);
+    return !memcmp(page + PAGE_HDR + PAGE_COLS * n, want, PAGE_COLS);
+}
+
+/* Swap builds: every position can be chosen, whether used, free or unseen. */
+static void test_home_swap(void)
+{
+    static const char *const source[] = {"", "V/M", "CALL", "MW", "SCAN", "MONI",
+        "SKIP", "DTMF", "VOICE", "LOW", "GPS", "DUP", "TONE", "REC", "SCOPE"};
+    static const char *const state[] = {"unseen", "swap", "free"};
+    for (unsigned from = 0; from <= APRS_HOME_KEY_MAX; ++from)
+        for (unsigned key = 0; key <= APRS_HOME_KEY_MAX; ++key)
+            for (unsigned k = 0; k < 3; ++k)
+                for (unsigned confirm = 0; confirm < 3; ++confirm) {
+                    static const unsigned keys[] = {EDITOR_BACK, EDITOR_MENU, EDITOR_QUICK};
+                    struct aprs_editor s;
+                    struct aprs_preferences p, before;
+                    uint8_t page[PAGE_BYTES];
+                    char text[40], pin[16];
+                    aprs_editor_init(&s);
+                    aprs_preferences_default(&p);
+                    before = p;
+                    s.home_key = (uint8_t)from;
+                    s.home_seen = k ? (uint16_t)(1u << key) : 0;
+                    s.home_blank = k == 2 ? (uint16_t)(1u << key) : 0;
+                    s.page = EDITOR_SETTINGS;
+                    s.selected = FIELD_HOME_KEY;
+                    assert(aprs_editor_key(&s, EDITOR_QUICK, &p) == EDITOR_NONE);
+                    assert(s.page == EDITOR_VALUE && s.cursor == from);
+                    aprs_editor_dial(&s, 1, (int)key - (int)from, &p);
+                    assert(s.cursor == key && s.home_key == from);
+                    snprintf(pin, sizeof pin, "F-%u/%u", home_key_page(key), home_key_column(key) + 1);
+                    aprs_editor_render(&s, &p, 0, 0, page);
+                    snprintf(text, sizeof text, "%s %s", pin, key ? state[k] : "restore");
+                    assert(row_is(page, 4, text));
+                    snprintf(text, sizeof text, "%s moves to F-3/5", source[key]);
+                    assert(row_is(page, 5, key ? text : "Restore stock order? OK"));
+                    assert(row_is(page, 6, "Save then restart radio"));
+                    /* Choosing only drafts the pin; saving stays a second step. */
+                    assert(aprs_editor_key(&s, keys[confirm], &p) == EDITOR_NONE);
+                    assert(s.page == EDITOR_SETTINGS);
+                    if (confirm) {
+                        assert(s.home_key == key && s.selected == FIELD_SAVE);
+                        snprintf(text, sizeof text, "Pin APRS %s%s", pin, PIN_NOTICE);
+                        assert(!strcmp(s.notice, text));
+                        aprs_editor_render(&s, &p, 0, 0, page);
+                        assert(row_is(page, 0, text));
+                        assert(aprs_editor_key(&s, EDITOR_QUICK, &p) == EDITOR_SAVE);
+                    } else {
+                        assert(s.home_key == from && s.selected == FIELD_HOME_KEY && !s.notice[0]);
+                    }
+                    assert(aprs_preferences_equal(&p, &before));
+                }
+}
+#endif
+
+static void test_home_key(void)
+{
+    struct aprs_editor s;
+    struct aprs_preferences p, before;
+    uint8_t page[PAGE_BYTES];
+    aprs_editor_init(&s);
+    aprs_preferences_default(&p);
+    before = p;
+    aprs_editor_key(&s, EDITOR_MENU, &p);
+    aprs_editor_dial(&s, 0, -1, &p);
+    aprs_editor_render(&s, &p, 0, 0, page);
+#ifndef APRS_HOME_KEY_TRIAL
+    assert(s.selected == FIELD_SMART);
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 3, "          ", 10));
+    s.selected = FIELD_HOME_KEY; /* a stale selection cannot open a hidden row */
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    assert(s.page == EDITOR_SETTINGS);
+#else
+    assert(s.selected == FIELD_HOME_KEY);
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 3, "> Home key    F-3/5", 19));
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    assert(s.page == EDITOR_VALUE);
+    aprs_editor_dial(&s, 0, -1, &p);
+    assert(s.cursor == 14 && !s.home_key);
+    aprs_editor_key(&s, EDITOR_BACK, &p);
+    assert(s.page == EDITOR_SETTINGS && !s.home_key);
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    for (unsigned i = 1; i <= 15; ++i) {
+        aprs_editor_dial(&s, 1, 1, &p);
+        assert(s.cursor == i % 15 && home_key_code(s.cursor));
+    }
+    aprs_editor_dial(&s, 0, 6, &p);
+    s.home_seen = (1u<<6) | (1u<<7) | (1u<<9) | 1u;
+    s.home_blank = (1u<<7) | 1u;
+    aprs_editor_render(&s, &p, 0, 0, page);
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 2, "1=X  2=+  3=?  4=X  5=?", 23));
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 3, "^^^ ", 4));
+#ifdef APRS_F_SWAP
+    /* An occupied key is offered as a swap. Pin it, then pick again. */
+    assert(row_is(page, 4, "F-2/1 swap") && row_is(page, 5, "SKIP moves to F-3/5"));
+    aprs_editor_key(&s, EDITOR_MENU, &p);
+    assert(s.page == EDITOR_SETTINGS && s.home_key == 6 && s.selected == FIELD_SAVE);
+    s.selected = FIELD_HOME_KEY;
+    aprs_editor_render(&s, &p, 0, 0, page);
+    assert(row_is(page, 2 + FIELD_HOME_KEY % EDITOR_LIST_ROWS, "> Home key    F-2/1 swap"));
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    assert(s.page == EDITOR_VALUE && s.cursor == 6 && s.home_key == 6);
+#else
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 4, "F-2/1 in use", 12));
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 5, "Dial to a free key or BACK", PAGE_COLS));
+    aprs_editor_key(&s, EDITOR_MENU, &p);
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    assert(s.page == EDITOR_VALUE && s.cursor == 6 && !s.home_key);
+#endif
+    aprs_editor_dial(&s, 1, 1, &p);
+    aprs_editor_key(&s, EDITOR_MENU, &p);
+    assert(s.page == EDITOR_SETTINGS && s.home_key == 7);
+    aprs_editor_render(&s, &p, 0, 0, page);
+    assert(s.selected == FIELD_SAVE && strstr(s.notice, "Pin APRS F-2/2"));
+    aprs_editor_dial(&s, 0, FIELD_HOME_KEY-FIELD_SAVE, &p);
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    aprs_editor_dial(&s, 1, -1, &p);
+    aprs_editor_key(&s, EDITOR_BACK, &p);
+    assert(s.page == EDITOR_SETTINGS && s.home_key == 7);
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    aprs_editor_dial(&s, 1, -7, &p);
+    aprs_editor_render(&s, &p, 0, 0, page);
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 2 + 20, "5=+", 3));
+    assert(!memcmp(page + PAGE_HDR + PAGE_COLS * 3 + 20, "^^^", 3));
+    aprs_editor_dial(&s, 1, 1, &p);
+    aprs_editor_key(&s, EDITOR_QUICK, &p);
+    assert(s.page == EDITOR_SETTINGS && s.home_key == 1);
+    aprs_editor_render(&s, &p, 0, 0, page);
+    assert(s.selected == FIELD_SAVE && strstr(s.notice, "Pin APRS F-1/1"));
+#endif
+    assert(aprs_preferences_equal(&p, &before));
+}
+
 int main(void)
 {
+    test_home_key();
+#ifdef APRS_F_SWAP
+    test_home_swap();
+#endif
     struct aprs_editor s;struct aprs_preferences p;
     struct {uint32_t before;uint8_t page[PAGE_BYTES];uint32_t after;} b={0x12345678,{0},0x87654321};
     unsigned i;test_station_range();test_heard();test_own();test_mic_e();test_extensions();test_position_kept();test_objects();aprs_editor_init(&s);aprs_preferences_default(&p);

@@ -77,12 +77,16 @@ def hook(image: bytes, name: str, site: int, stock: bytes, target: int) -> tuple
         raise SystemExit(f"{name}: stock bytes at 0x{site:08x} are "
                          f"{bytes(cpu[off:off + len(stock)]).hex(' ')}, expected {stock.hex(' ')}")
     new = bsr_a(site, target) + (b"\x03" if len(stock) == 5 else b"")   # + nop if 5
-    if len(stock) == 4 and stock[0] != 0x05:
+    row_copy = {0xfff39bc5: bytes.fromhex("ef717f8f"), 0xfff41e86: bytes.fromhex("66537f8f")}
+    branch = row_copy.get(site) == stock
+    if branch:
+        new = bytes([4]) + new[1:]  # bra.a, no return address on the stock stack
+    if len(stock) == 4 and stock[0] != 0x05 and not branch:
         raise SystemExit(f"{name}: a 4-byte hook must replace a bsr.a")
     cpu[off:off + len(new)] = new
     text = disasm(bytes(cpu[off:off + len(new)]), site)     # from the site, not the word
     rows = re.findall(r"^\s*([0-9a-f]+):\s+(?:[0-9a-f]{2} )+\s*\t(\S+)\s*(.*)$", text, re.M)
-    want = [(f"{site:x}", "bsr.a", f"0x{target:08x}")]
+    want = [(f"{site:x}", "bra.a" if branch else "bsr.a", f"0x{target:08x}")]
     if len(stock) == 5:
         want.append((f"{site + 4:x}", "nop", ""))
     if [(r[0], r[1], r[2].strip()) for r in rows] != want:

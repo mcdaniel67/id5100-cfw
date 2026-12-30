@@ -32,6 +32,31 @@ See [CONTRIBUTING.md](../CONTRIBUTING.md) for the full host command set.
 Source-only checkouts skip tests that require an RX toolchain, private capture
 or vendor image. A passing run with skips is not a firmware qualification.
 
+Run `make -C target/ui check-home-key` for the experimental
+[Home key](../notes/APRS-UI.md#home-key-trial) tests. To include the selector
+in either MAIN profile, pass `--home-key-trial` to `tools/target/build_integrated.py`.
+The separate [swap trial](../notes/APRS-UI.md#aprs-swap-trial) uses
+`--f-swap`, includes the picker and adds two MAIN hooks. Use `--f-layout` to also enable
+[arbitrary key swaps](../notes/APRS-UI.md#multiple-swaps) and persistent order.
+Both flags exclude final releases. Run `make -C target/ui check-layout` and
+`make -C target/settings check-layout` to verify the editor and persistence.
+Default builds always use F-3 position 5.
+
+### DMR capture build
+
+Add `--dmr-capture` to the MAIN build command below for the
+[side A recording bench](../notes/DMR.md#receive-bench). It works with either
+MAIN profile and can be combined with `--f-layout`. It requires the standard
+channel list and rejects `--aprs-bank` and `--final`. The XIAO and Android
+app are outside the capture path. The host reads the radio through the
+debug cable. No recording is included in the repository.
+
+```sh
+make -C target/service host-check
+make -C target/ui check-dmr
+python3 -m unittest discover -s tests -p 'test_dmr*.py'
+```
+
 ## Supply and unpack the updater
 
 Place the official EXE at `extracted/5100_fu_release_e8.exe` (create the

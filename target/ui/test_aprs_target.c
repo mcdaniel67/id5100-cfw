@@ -42,7 +42,8 @@ uint32_t aprs_ui_test_menu_page(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 }
 void aprs_ui_test_pop(void) { test_stock_pop(&stock_model, aprs_ui_test_ram); }
 static char badge_mark;
-void aprs_home_badge(char band) { badge_mark = band; }
+uint8_t aprs_test_home_keys[5];
+void aprs_home_badge_at(char band, unsigned key) { (void)key; badge_mark = band; }
 /* The binding test supplies its own model input so Monitor composition can
  * be checked here; the shared model applies it through dashboard_override. */
 void aprs_dashboard_input(struct aprs_view_input *in)
@@ -94,6 +95,8 @@ static void reset(void)
     w32(0x1c3f0, 0x53564331); w32(BEACON_STATUS_ADDR, BEACON_STATUS_MAGIC);
     aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, rev)+1] = BEACON_STATUS_TIMED_REV;
     aprs_ui_test_ram[0xce9] = 3; memcpy(aprs_ui_test_ram+0xe28, "F-3  ", 5);
+    memset(aprs_ui_test_ram + 0xe2d, ' ', 25);
+    memset(aprs_test_home_keys, 0, sizeof aprs_test_home_keys);
     aprs_ui_test_ram[0x1397b]=0x80;
     tune_calls=hold_feedback=aprs_channel=0;
     w32(A_WORK,144390000); confirm_a(144390000);
@@ -194,8 +197,25 @@ static void test_radar_channels(void)
     press(8); EDITOR->selected=FIELD_CHANNEL;
     aprs_ui_page(page); press(4); press(7);
     assert(EDITOR->page==EDITOR_CHANNEL && EDITOR->channel==1);
-    w32(armed,1); press(4); assert(!aprs_channel);
-    w32(armed,0); press(4); aprs_ui_tick(); assert(aprs_channel==1 && !HEARD->count);
+    memcpy(aprs_ui_test_ram+0x12038,"132000",6);
+    aprs_ui_page(page); assert(ui_panel_action(page)==PANEL_SELECT && page_row(4,"Preview for A"));
+    press(7); press(PANEL_CONFIRM_KEY); /* stale touch after browsing */
+    assert(!tune.wanted && !aprs_channel);
+    press(6); aprs_ui_page(page);
+    w32(armed,1); press(PANEL_CONFIRM_KEY); press(4);
+    assert(!aprs_channel && !tune.wanted && channel_ready());
+    aprs_ui_page(page); assert(!ui_panel_action(page));
+    w32(armed,0); aprs_ui_tick(); assert(!aprs_channel && channel_ready());
+    aprs_settings_state()->status = SETTINGS_FAILED;
+    aprs_ui_page(page); aprs_ui_page(page);
+    assert(page_row(0,"APRS 2 ") && ui_panel_action(page)==PANEL_SELECT);
+    aprs_settings_state()->status = SETTINGS_DEFAULTS;
+    tune.pending=1;
+    editor_action(EDITOR_SET_CHANNEL);
+    assert(!tune.wanted && !aprs_channel);
+    tune.pending=0;
+    press(PANEL_CONFIRM_KEY); aprs_ui_tick(); assert(aprs_channel==1 && !HEARD->count);
+    aprs_ui_page(page); assert(!ui_panel_action(page) && page_row(4,"Current on A"));
     editor_action(EDITOR_ARM); editor_action(EDITOR_SEND);
     assert(!aprs_ui_test_ram[0x1c3f8]);
     press(7); press(4); aprs_ui_tick(); assert(aprs_channel==2);
@@ -304,6 +324,14 @@ static void test_native(void)
         aprs_ui_tick(); assert(tune_calls==1);
         aprs_ui_test_ram[0x1b705]=0;
         aprs_ui_tick(); aprs_ui_tick();
+#ifdef DMR_CAPTURE
+        if (!b) {
+            assert(aprs_owner==0 && aprs_dmr(aprs_channel) && !tx_channel());
+            assert(tune.profile_flags==4 && rd32(channel_work(b))==440725000);
+            assert(memmem(ADL_RECORD,ADL_SIZE,"APRS 6 440.725 DMR",18));
+            dial_steps[b]=-1; aprs_ui_tick(); aprs_ui_tick();
+        }
+#endif
         assert(aprs_owner==b && aprs_channel==APRS_AIS_2 && !tx_channel() && rd32(channel_work(b))==162025000);
         assert(memmem(ADL_RECORD,ADL_SIZE,"APRS 5 162.025 AIS",18) && memmem(ADL_RECORD,ADL_SIZE,"AIS SHIPS 2",11));
         dial_steps[b]=-1; aprs_ui_tick(); aprs_ui_tick();
@@ -314,6 +342,12 @@ static void test_native(void)
         dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
         dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
         dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
+#ifdef DMR_CAPTURE
+        if (!b) {
+            assert(aprs_dmr(aprs_channel) && !tx_channel());
+            dial_steps[b]=1; aprs_ui_tick(); aprs_ui_tick();
+        }
+#endif
         assert(tx_channel() && !aprs_channel);
         native_press(other);
         w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status_timed,now_ms),4500);
@@ -359,8 +393,19 @@ static void test_resume(void)
         aprs_settings_state()->journal.record[APRS_RECORD_RESUME_HIGH]=(uint8_t)(APRS_RESUME_WORD(b,c)>>8);
         aprs_origin_encode(aprs_settings_state()->journal.record,origin);
         keep_reset(); aprs_ui_test_ram[0xcfc]=0x40;
-        aprs_ui_test_ram[0xce9]=6; aprs_ui_tick(); assert(!tune.active && !tune_calls && !keep.booted);  /* not Home yet */
+        aprs_ui_test_ram[0xce9]=6; aprs_ui_tick();
+#ifdef DMR_CAPTURE
+        if (aprs_dmr(c)) assert(keep.booted); /* invalid resume rejected immediately */
+        else
+#endif
+        assert(!tune.active && !tune_calls && !keep.booted);  /* not Home yet */
         aprs_ui_test_ram[0xce9]=3; aprs_ui_tick(); aprs_ui_tick();
+#ifdef DMR_CAPTURE
+        if (aprs_dmr(c)) {
+            assert(!tune.active && !tune_calls && keep.booted);
+            continue;
+        }
+#endif
         assert(tune.active && tune.band==b && aprs_owner==b && aprs_channel==c && rd32(channel_work(b))==hz && keep.booted);
         assert(rd32(channel_work(!b))==443550000u && !aprs_ui_test_ram[0x1c3f8] && !rd32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed)));
         exit_channel(0); aprs_ui_tick(); aprs_ui_tick(); aprs_ui_tick();
@@ -401,6 +446,10 @@ static void test_channel_dial(void)
     reset(); open_view();
     --aprs_ui_test_ram[0x12049]; aprs_ui_tick(); aprs_ui_tick();
     assert(aprs_channel==APRS_CHANNELS-1);
+#ifdef DMR_CAPTURE
+    assert(aprs_dmr(aprs_channel) && tune.profile_flags==4 && !tx_channel());
+    assert(rd32(A_WORK)==440725000 && !aprs_ui_test_ram[0x1c3f8]);
+#endif
     ++aprs_ui_test_ram[0x12049]; aprs_ui_tick(); aprs_ui_tick();
     assert(!aprs_channel && tune.active);
     w32(BEACON_STATUS_ADDR+offsetof(struct beacon_status,armed),1);
@@ -531,7 +580,12 @@ static void test_monitor(void)
     assert(EDITOR->page == EDITOR_SETTINGS && EDITOR->selected == FIELD_STATUS);
     release();
     /* Home key label: plain APRS; '!' only while radio setup holds a due beacon. */
-    screen(0, 0); release(); assert(!STATE->owned);
+    screen(0, 0);
+    /* Model the stock Home repaint over the Settings buffer. */
+    aprs_ui_test_ram[0xce9] = 3;
+    memcpy(aprs_ui_test_ram+0xe28, "F-3  ", 5);
+    memset(aprs_ui_test_ram+0xe2d, ' ', 25);
+    release(); assert(!STATE->owned);
     aprs_settings_state()->active.band = 0;
     w32(armed, 1); aprs_ui_tick(); assert(badge_mark == ' ');
     w16(flags, BEACON_PENDING); w16(wait, WAIT_CHANNEL); aprs_ui_tick(); assert(badge_mark == ' ');
@@ -660,6 +714,9 @@ static void test_radio_pages(void)
     press(4); assert(EDITOR->page==EDITOR_VALUE); press(7);
     assert(aprs_pref_smart(&aprs_settings_state()->draft) && !aprs_pref_smart(aprs_settings_active()));
     press(8); assert(!aprs_pref_smart(&aprs_settings_state()->draft)); /* BACK cancels */
+#ifdef APRS_HOME_KEY_TRIAL
+    press(7); assert(EDITOR->selected == FIELD_HOME_KEY);
+#endif
     press(7); assert(EDITOR->selected==0);
     drive_fix(79000); drive_fix(82000);
     memcpy(aprs_ui_test_ram+0x14d0f,"45301600N",9);
@@ -1072,6 +1129,24 @@ static void test_modchip(void)
     aprs_ui_page(page);
     assert(page_row(4, "  Link              Active") && page_row(5, "  XIAO            10.0.0.7"));
     assert(page_row(6, "  XIAO build       abc1234") && ram[COMP(watch)] == 1);
+    /* Read-only diagnostics must ignore stale bytes left by an older module. */
+    press(6); assert(modchip.selected == MODCHIP_LINK_ROW);
+    press(4); assert(modchip.details);
+    struct modchip_view diag;
+    ram[COMP(version)] = LINK_COMP_DIAGNOSTICS;
+    w16(COMP(diagnostics_pass), 1234);
+    w32(COMP(accepted), 123); w32(COMP(errors), 7); w32(COMP(invalid), 2);
+    modchip_fill(&diag,10000); assert(!diag.diagnostics);
+    modchip_fill(&diag,10000); assert(!diag.diagnostics);
+    w32(COMP(passes),1235); modchip_fill(&diag,10000); assert(!diag.diagnostics);
+    w16(COMP(diagnostics_pass),1235); modchip_fill(&diag,10000); assert(!diag.diagnostics);
+    w32(COMP(passes),1236); w16(COMP(diagnostics_pass),1236);
+    modchip_fill(&diag,10000);
+    assert(diag.diagnostics && diag.accepted == 123 && diag.errors == 7 && diag.invalid == 2);
+    aprs_ui_page(page); assert(page_row(0,"Link details"));
+    press(8); assert(!modchip.details && !pops && !rd32(COMP(request)) && !ram[0x1c3f8]);
+    press(7); assert(modchip.selected == MODCHIP_REMOTE);
+    ram[COMP(version)] = 0; modchip_fill(&diag,10000); assert(!diag.diagnostics);
     /* OK grants 30 minutes through the module's request word; holding repeats nothing. */
     key(0x1d, PANEL_CONFIRM_KEY);
     assert(!aprs_ui_action(0x21) && rd32(COMP(request)) == 30u * 60u * LINK_COMP_PASSES_PER_S);
@@ -1153,6 +1228,9 @@ static void store_passes(unsigned n) { while (n--) store_pass(); }
 static void power_cycle(void)
 {
     channel_reset(); reset(); store_now = 0; keep_reset(); modchip_reset();
+#ifdef APRS_F_SWAP
+    aprs_home_boot();
+#endif
     memcpy(aprs_ui_test_ram + 0x12038, "132000", 6); aprs_ui_test_ram[0xcfc] = 0x40;
     for (unsigned i = 0; i < 2; ++i) {
         const uint32_t w = channel_work(i);
@@ -1225,13 +1303,276 @@ static void test_store_remote(void)
     modchip_open(); store_passes(2); assert(!aprs_settings_remote() && mc.always == 1 && !rd32(request));
 }
 #endif
+#ifdef APRS_HOME_KEY_TRIAL
+static void test_home_route(void)
+{
+    reset();
+    assert(EDITOR->home_seen == 0x7801u && EDITOR->home_blank == 0x7801u);
+    aprs_ui_test_ram[0xe2a] = '1';
+    aprs_test_home_keys[1] = 4;
+    memcpy(aprs_ui_test_ram+0xe37,"MONI ",5);
+    aprs_ui_tick();
+    assert(EDITOR->home_seen == 0x783fu && EDITOR->home_blank == 0x7833u);
+    reset_editor();
+    assert(EDITOR->home_seen == 0x783fu && EDITOR->home_blank == 0x7833u);
+    aprs_ui_test_ram[0xe2a] = '2'; screen(1,1); aprs_ui_tick();
+    assert(EDITOR->home_seen == 0x783fu); /* overlapping non-Home labels */
+    for (unsigned pos = 0; pos < 15; ++pos) {
+        unsigned choice = (pos+1)%15, column = pos%5;
+        reset();
+        assert(aprs_settings_apply_with_home_key(choice, 1));
+        aprs_ui_test_ram[0xe2a] = '1' + pos/5;
+        key(3, 0x13 + (column+1)%5);
+        assert(!aprs_ui_action(0x21) && !STATE->pending_open);
+        key(3, 0x13 + column);
+        mapped = 73;
+        assert(aprs_ui_action(0x21) == 73 && !STATE->pending_open);
+        mapped = 0;
+        aprs_test_home_keys[column] = 3;
+        assert(!aprs_ui_action(0x21) && !STATE->pending_open);
+        assert((EDITOR->home_seen & (1u << choice)) && !(EDITOR->home_blank & (1u << choice)));
+        aprs_test_home_keys[column] = 0;
+        assert(!aprs_ui_action(0x21) && STATE->pending_open);
+        aprs_ui_tick();
+        assert(pushes == 1 && STATE->owned && !aprs_ui_test_ram[0x1c3f8]);
+    }
+    /* On dual watch the relocated key toggles the focused band, not the menu. */
+    for (unsigned b = 0; b < 2; ++b) {
+        reset();
+        memcpy(aprs_ui_test_ram+0x12038,"127000",6);
+        aprs_ui_test_ram[0xcfc] = 0x40;
+        aprs_ui_test_ram[0x1397b] = 0x8b | (b<<6);
+        aprs_ui_test_ram[0xce9] = 3+b;
+        unsigned original = b ? 441700000 : 146520000;
+        w32(channel_work(b),original);
+        confirm_band(b,original);
+        assert(aprs_settings_apply_with_home_key(8, 1));
+        aprs_ui_test_ram[0xe2a] = '2';
+        key(3+b, 0x15);
+        assert(!aprs_ui_action(0x21) && STATE->pending_open == 3+b);
+        aprs_ui_tick(); release();
+        assert(channel_ready() && aprs_owner == b && !pushes && !aprs_ui_test_ram[0x1c3f8]);
+        key(3+b, 0x15);
+        assert(!aprs_ui_action(0x21));
+        aprs_ui_tick(); release();
+        assert(!tune.active && rd32(channel_work(b)) == original);
+    }
+    for (unsigned change = 0; change < 4; ++change) {
+        reset();
+        assert(aprs_settings_apply_with_home_key(6, 1));
+        aprs_ui_test_ram[0xe2a] = '2';
+        key(3, 0x13);
+        assert(!aprs_ui_action(0x21) && STATE->pending_open);
+        if (change == 0) aprs_ui_test_ram[0xe2a] = '3';
+        if (change == 1) aprs_test_home_keys[0] = 2;
+        if (change == 2) memcpy(aprs_ui_test_ram+0xe2d,"SCAN ",5);
+        if (change == 3) assert(aprs_settings_apply_with_home_key(7, 1));
+        aprs_ui_tick();
+        assert(!pushes && !STATE->owned && !STATE->controls.open && !tune_calls);
+    }
+}
+#ifdef APRS_STORAGE_ENABLE
+static void test_home_save(void)
+{
+    memset(flash, 0xff, sizeof flash); flash_fails = 0; power_cycle();
+#ifdef APRS_F_SWAP
+    uint8_t origin[APRS_ORIGIN_BYTES] = {0};
+    aprs_preferences_encode(flash[0], &aprs_settings_state()->active, 1);
+    flash[0][APRS_RECORD_HOME_KEY] = 8;
+    aprs_origin_encode(flash[0], origin);
+    power_cycle();
+    assert(current_home_key()==3 && aprs_settings_home_key()==3);
+    assert(aprs_ui_test_ram[0x1c7e2]==15 && aprs_ui_test_ram[0x1c7ee]==3);
+#endif
+    test_stock_set_screen_below(aprs_ui_test_ram, 2, 1);
+    screen(0x56, 2); aprs_ui_test_ram[0xce9] = 0x1d;
+    uint8_t *page = aprs_ui_test_ram + 0xd1c;
+    page[0] = 9; page[1] = 85;
+    aprs_ui_page(page); release();
+    assert(MENU_FROM_TOP(STATE) && EDITOR->page == EDITOR_SETTINGS);
+    press(6); assert(EDITOR->selected == FIELD_HOME_KEY);
+    aprs_ui_page(page); press(PANEL_CONFIRM_KEY); assert(EDITOR->page == EDITOR_VALUE);
+#ifdef APRS_F_SWAP
+    EDITOR->home_seen |= 1u << 6;
+    EDITOR->home_blank &= ~(1u << 6);
+#endif
+    unsigned original = current_home_key();
+    for (unsigned step = original; step < 6; ++step) press(6);
+    aprs_ui_page(page);
+#ifdef APRS_F_LAYOUT
+    assert(page_row(5,"New F-1/3  SKIP"));
+#elif defined(APRS_F_SWAP)
+    assert(page_row(5,"SKIP moves to F-3/5"));
+#endif
+    press(PANEL_CONFIRM_KEY);
+    assert(EDITOR->home_key == 6 && aprs_settings_home_key()==original && !aprs_settings_busy());
+    aprs_ui_page(page);
+    assert(page_row(0,"Pin APRS F-2/1  Save all?") && page_row(5,"> Save & apply"));
+    press(PANEL_CONFIRM_KEY); assert(aprs_settings_busy());
+    store_passes(60);
+#ifdef APRS_F_SWAP
+    assert(current_home_key()==3 && aprs_settings_home_key() == 6);
+    assert(aprs_settings_state()->journal.record[APRS_RECORD_HOME_KEY] == 8);
+    aprs_ui_page(page);
+    assert(page_row(0,"Saved. Restart for pin"));
+#endif
+    power_cycle();
+    assert(aprs_settings_home_key() == 6 && current_home_key() == 6);
+    key(3, 0x17); assert(!aprs_ui_action(0x21) && !STATE->pending_open);
+    aprs_ui_test_ram[0xe2a] = '2';
+    key(3, 0x13); assert(!aprs_ui_action(0x21) && STATE->pending_open);
+    aprs_test_home_keys[0] = 1;
+    aprs_ui_tick(); assert(!tune_calls && !pushes);
+}
+#ifdef APRS_F_SWAP
+/* Synthetic key IDs: stock position n (1..15) holds ID n, and 15 is APRS's blank. */
+static unsigned swap_id(unsigned pin, unsigned position)
+{
+    unsigned dest = pin ? pin : 15;
+    return position == dest ? 15 : position == 15 ? dest : position;
+}
+static void swap_rows(unsigned pin)
+{
+    assert(current_home_key() == pin);
+    for (unsigned n = 1; n <= 15; ++n) assert(aprs_ui_test_ram[F_ROWS + n - 1] == swap_id(pin, n));
+}
+/* Show the page holding this position as stock would: from the cached rows, less one ID the
+ * mode hides (0: none). Then press the position. The mapper answers for the key shown there. */
+static void swap_press(unsigned position, unsigned hidden)
+{
+    const unsigned row = (position - 1) / 5, column = (position - 1) % 5;
+    aprs_ui_test_ram[0xe2a] = (uint8_t)('1' + row);
+    for (unsigned i = 0; i < 5; ++i) {
+        unsigned id = aprs_ui_test_ram[F_ROWS + 5 * row + i];
+        if (id == 15 || id == hidden) id = 0;
+        aprs_test_home_keys[i] = (uint8_t)id;
+        memcpy(aprs_ui_test_ram + 0xe2d + 5 * i, id ? "KEY  " : "     ", 5);
+    }
+    mapped = aprs_test_home_keys[column] ? 0x40u + aprs_test_home_keys[column] : 0;
+    key(3, 0x13 + column);
+}
+/* Every position: APRS answers only at its own, and all others keep stock's action. */
+static void swap_touch(unsigned pin)
+{
+    const unsigned dest = pin ? pin : 15;
+    for (unsigned hide = 0; hide < 2; ++hide)
+        for (unsigned n = 1; n <= 15; ++n) {
+            const unsigned id = swap_id(pin, n);
+            swap_press(n, hide ? id : 0);
+            assert(aprs_ui_action(0x21) == (id == 15 || hide ? 0 : 0x40u + id));
+            assert(!!STATE->pending_open == (n == dest));
+            aprs_ui_test_ram[0xe2a] = '9'; mapped = 0;   /* the page is gone: the press is dropped */
+            release();
+            assert(!STATE->pending_open && !STATE->owned && !tune.active && !pushes);
+        }
+}
+static void swap_stored(unsigned pin)
+{
+    const struct aprs_journal *j = &aprs_settings_state()->journal;
+    assert(aprs_settings_home_key() == pin && j->slot < 2);
+    assert(flash[j->slot][93] == (pin ? pin : 15));
+}
+static void test_swap_boot(void)
+{
+    for (unsigned pin = 0; pin < 15; ++pin) {
+        /* Nothing stored: the F-1/3 preset. */
+        memset(flash, 0xff, sizeof flash); flash_fails = 0; power_cycle();
+        assert(aprs_settings_home_key() == 3);
+        swap_rows(3); swap_touch(3);
+        /* A save on its way, then a power cut before its commit: no trace of it. */
+        assert(aprs_settings_save_with_home_key(3, 1)); store_passes(60); swap_stored(3);
+        const unsigned other = pin == 3 ? 8 : pin;
+        assert(aprs_settings_save_with_home_key(other, 1)); store_passes(6);
+        assert(aprs_settings_busy() && aprs_settings_state()->home_pending == other);
+        assert(aprs_settings_home_key() == 3); swap_rows(3);
+        power_cycle();
+        assert(!aprs_settings_busy() && aprs_settings_state()->home_pending == 3);
+        swap_stored(3); swap_rows(3);
+        /* Failed: the same. */
+        flash_fails = 1; assert(aprs_settings_save_with_home_key(other, 1)); store_passes(60); flash_fails = 0;
+        assert(!aprs_settings_busy() && aprs_settings_home_key() == 3); swap_rows(3);
+        power_cycle(); swap_stored(3); swap_rows(3);
+        /* Finished: stored, but rows and touch stay as they were until the restart. */
+        assert(aprs_settings_save_with_home_key(other, 1)); store_passes(60);
+        assert(!aprs_settings_busy()); swap_stored(other); swap_rows(3); swap_touch(3);
+        power_cycle(); swap_stored(other); swap_rows(other); swap_touch(other);
+        if (pin != other) {     /* the preset again, now by choice */
+            assert(aprs_settings_save_with_home_key(pin, 1)); store_passes(60);
+            swap_stored(pin); swap_rows(other);
+        }
+        for (unsigned again = 0; again < 2; ++again) {
+            power_cycle(); swap_stored(pin); swap_rows(pin); swap_touch(pin);
+        }
+        /* A press left alone does start APRS. */
+        swap_press(pin ? pin : 15, 0);
+        assert(!aprs_ui_action(0x21) && STATE->pending_open);
+        aprs_ui_tick(); assert(tune.active && !aprs_ui_test_ram[0x1c3f8]);
+        release();
+    }
+    puts("APRS F swap: 15 destinations, preset and restore, save against active, power cycle, filtered rows and touch passed");
+}
+#endif
+#endif
+#endif
+#ifdef APRS_F_LAYOUT
+static void test_layout_controls(void)
+{
+    memset(flash,0xff,sizeof flash); flash_fails=0; power_cycle();
+    test_stock_set_screen_below(aprs_ui_test_ram,2,1);
+    screen(0x56,2); aprs_ui_test_ram[0xce9]=0x1d;
+    uint8_t *page=aprs_ui_test_ram+0xd1c;
+    page[0]=9; page[1]=85;
+    /* Re-enter while a save is queued. The pending station edits must
+     * survive until the journal has copied and verified them. */
+    aprs_settings_state()->draft.interval_s=420;
+    assert(aprs_settings_save(1));
+    aprs_ui_page(page); release();
+    assert(!STATE->owned && aprs_settings_state()->draft.interval_s==420);
+    store_passes(60);
+    aprs_ui_page(page); release();
+    assert(STATE->owned && aprs_settings_state()->active.interval_s==420);
+    press(6); press(6);
+    assert(EDITOR->selected==FIELD_LAYOUT);
+    aprs_ui_page(page); press(PANEL_CONFIRM_KEY);
+    aprs_ui_page(page); assert(page_row(2,"> F-1/1  V/M"));
+    press(PANEL_CONFIRM_KEY);
+    for(unsigned i=0;i<9;++i) press(6);
+    press(PANEL_CONFIRM_KEY); /* old first-choice panel must not stage a swap */
+    assert(EDITOR->page==EDITOR_VALUE && !aprs_settings_busy());
+    aprs_ui_page(page);
+    assert(page_row(4,"New F-1/1  GPS") && page_row(5,"New F-2/5  V/M"));
+    press(PANEL_CONFIRM_KEY);
+    assert(EDITOR->selected==FIELD_SAVE && !aprs_settings_busy());
+    aprs_ui_page(page); press(PANEL_CONFIRM_KEY);
+    assert(aprs_settings_busy());
+    store_passes(60); aprs_ui_page(page);
+    assert(page_row(0,"Saved. Restart for pin"));
+    swap_rows(3);
+    power_cycle();
+    assert(current_home_key()==3);
+    assert(aprs_ui_test_ram[F_ROWS]==10 && aprs_ui_test_ram[F_ROWS+9]==1);
+    assert(aprs_ui_test_ram[F_ROWS+2]==15 && aprs_ui_test_ram[F_ROWS+14]==3);
+    puts("F-list cross-page swap keeps APRS, saves via OK and activates on reboot");
+}
+#endif
 int main(void)
 {
 #ifdef APRS_STORAGE_ENABLE
     test_resume(); test_store_channels(); test_store_remote();
+#ifdef APRS_HOME_KEY_TRIAL
+    test_home_save();
+#endif
+#ifdef APRS_F_LAYOUT
+    test_layout_controls();
+#elif defined(APRS_F_SWAP)
+    test_swap_boot();
+#endif
     puts("APRS target UI with storage: 32 resume channels, one try for each failed save, Off revokes at once and is honest passed");
     return 0;
 #else
+#ifdef APRS_HOME_KEY_TRIAL
+    test_home_route();
+#endif
     uint8_t *title_page = aprs_ui_test_ram + 0xd1c;
     reset(); open_view();
     title_page[0] = 9; title_page[1] = 85;

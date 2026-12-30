@@ -24,6 +24,15 @@ unknown until a raw dump (§7).
 The opt-in RX610 data-flash backend uses DB2/DB3 only (`0x00104000` and
 `0x00106000`, separate 8 KiB erase blocks). A 128-byte schema-1 record has
 explicit byte order, sequence, CRC and an eight-byte commit written last.
+CRC-covered byte 92 holds the trial Home key. Zero means F-3 position 5,
+1 through 14 count from F-1 position 1 across each page, and larger values
+fall back to zero. Earlier records have zero here.
+The optional swap build reads byte 93. Zero selects the F-1/3 preset,
+1 through 14 select an explicit pin and 15 restores stock order with APRS
+on F-3/5. Other values fall back to stock order. The swap build preserves
+byte 92 on save. This keeps a legacy blank-only preference from displacing
+a stock function. Swaps activate at restart. Saving with older builds clears
+byte 93.
 The old slot remains valid until the replacement verifies; AUTO state is never
 saved. Unknown occupied blocks are refused, not erased. RAM-only builds do not
 link this backend.
@@ -229,3 +238,12 @@ images. `tools/codeplug_report.py` and `tools/settings/eeprom_map.py` can inspec
 local inputs; keep backups and outputs ignored. A program-data interface does
 not imply full flash-read or arbitrary stock EEPROM authority. The mapped
 settings/defaults mechanism is not implemented APRS persistence.
+
+### Optional full F-list order
+
+With `--f-layout`, bytes 94–101 store the source position at each destination,
+low nibble first. The final high nibble is format 1. The decoder requires
+a permutation of 0–14 consistent with the APRS key in byte 93. Otherwise
+it reconstructs the single swap. The draft lives in the editor. The boot
+copy is at 1C7D0, with pending and verified copies at 1C7F0 and 1C7F8.
+Earlier builds discard the full order on a settings rewrite.

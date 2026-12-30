@@ -18,10 +18,19 @@ static const struct aprs_profile {
     {440800000u,1,"PUGET UHF"},
     {161975000u,2,"AIS SHIPS 1"},           /* marine channels 87B and 88B, the same ships on both */
     {162025000u,2,"AIS SHIPS 2"},
+#ifdef DMR_CAPTURE
+    {440725000u,0,"DMR RX"},
+#endif
 #endif
 };
 enum { APRS_CHANNELS = sizeof aprs_profiles / sizeof aprs_profiles[0] };
 
+#ifdef DMR_CAPTURE
+#ifdef APRS_BANK
+#error DMR_CAPTURE requires the standard channel list
+#endif
+static inline int aprs_dmr(unsigned channel) { return channel == 5u; }
+#endif
 static inline uint32_t aprs_frequency(unsigned channel)
 {
     return channel < APRS_CHANNELS ? aprs_profiles[channel].hz : 0;
@@ -63,6 +72,10 @@ static inline void aprs_title(char *line, unsigned channel)
         line[i++] = '0' + hz / d % 10;
         if (d<=1000 && !(hz%d)) break;
     }
+#ifdef DMR_CAPTURE
+    if (aprs_dmr(channel-1)) p = " DMR";
+    else
+#endif
     p = aprs_ais(channel-1) ? " AIS" : aprs_fast(channel-1) ? " 9600" : " 1200";
     while (*p) line[i++] = *p++;
     line[i] = 0;

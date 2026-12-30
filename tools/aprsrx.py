@@ -74,6 +74,45 @@ def read_frame(p, base: int, slot: int) -> tuple[int, bytes]:
     return seq, dbg.peek(p, base + slot * SLOT_SIZE + 4, n)
 
 
+def snapshot(p) -> tuple[int, ...]:
+    """Freeze only the standalone module. The integrated service bypasses tick()."""
+    if "rx" in p.layout:
+        raise SystemExit("integrated receiver does not support HOLD; no snapshot taken")
+    before = read_blk(p)
+    if (before["ctl"], before["state"], before["fault"]) != (1, 1, 0):
+        raise SystemExit("snapshot requires a healthy running receiver")
+    if before["elapsed"] < RING_N:
+        raise SystemExit("receiver ring has not filled yet")
+    try:
+        poke_blk(p, 4, b"\x02")
+        for _ in range(20):
+            held = read_blk(p)
+            if held["ctl"] == 2 and held["state"] == 3:
+                break
+            time.sleep(0.05)
+        else:
+            raise SystemExit("receiver did not acknowledge HOLD")
+        widx = held["widx"]
+        if widx >= RING_N or held["fault"]:
+            raise SystemExit("invalid receiver snapshot state")
+        raw = dbg.peek(p, RING, RING_N * 2)
+        after = read_blk(p)
+        if any(after[k] != held[k] for k in ("ctl", "state", "fault", "widx", "elapsed")):
+            raise SystemExit("receiver changed during snapshot")
+    finally:
+        # A lost acknowledgement can still mean the HOLD request arrived.
+        poke_blk(p, 4, b"\x01")
+    for _ in range(20):
+        resumed = read_blk(p)
+        if resumed["ctl"] == resumed["state"] == 1 and not resumed["fault"]:
+            break
+        time.sleep(0.05)
+    else:
+        raise SystemExit("receiver did not resume after HOLD; check status")
+    samples = struct.unpack(f">{RING_N}H", raw)
+    return samples[widx:] + samples[:widx]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--port", default=None, help="serial port (default: $ID5100_PORT or the RTS05 cable)")
@@ -111,16 +150,7 @@ def main() -> int:
         time.sleep(0.3)
         print("state", STATES[read_blk(p)["state"]])
     elif a.cmd == "snap":
-        poke_blk(p, 4, b"\x02")
-        for _ in range(20):
-            if read_blk(p)["state"] == 3:
-                break
-            time.sleep(0.05)
-        widx = read_blk(p)["widx"]
-        raw = dbg.peek(p, RING, RING_N * 2)
-        poke_blk(p, 4, b"\x01")
-        s = struct.unpack(f">{RING_N}H", raw)
-        s = s[widx:] + s[:widx]                 # oldest first
+        s = snapshot(p)
         mean = sum(x & 0x3FF for x in s) / len(s)
         with wave.open(a.o, "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(9600)

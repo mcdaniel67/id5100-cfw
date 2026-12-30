@@ -100,6 +100,9 @@ void integrated_reset(void)
     aprs_beacon_reset();
     aprsrx_init();
     aprs_settings_init();
+#ifdef APRS_F_SWAP
+    aprs_home_boot();
+#endif
     aprs_service_init(SERVICE, &OPS, 0);
 #ifdef COMPANION
     link_start((volatile uint8_t *)MOD_LO, &((volatile struct plat_pool *)PLAT_POOL)->spare[1]);

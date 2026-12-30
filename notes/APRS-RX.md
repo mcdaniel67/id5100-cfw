@@ -59,8 +59,15 @@ This is not counted as a fault, and nothing re-arms until TX clears (latency
 ≤ one tick). For the coordinator (`APRS-SERVICE.md`):
 `aprsrx_rx_set(0|1)` returns 1 only when the hardware is really
 stopped/running. `aprsrx_rx_step(budget)` drains at most `budget` samples, and
-overrun detection counts the leftover. `CTL_HOLD` remains a host snapshot aid,
-not TX arbitration. Stopping leaves CMT unit 1 powered if CMT3 is in use.
+overrun detection counts the leftover. `CTL_HOLD` is handled only by the standalone
+module's tick. The integrated service bypasses that handler, so the host
+refuses `snap` on integrated builds. Stopping leaves CMT unit 1 powered if CMT3 is in use.
+
+The [DMR bench recorder](DMR.md#receive-bench) uses the integrated drain.
+It shares the A-side sampler and bypasses both packet demodulators on the
+bench channel. Use `tools/dmr_capture.py` for this path. The receiver clears
+the frame pointer during recording and wipes the slots before returning
+them to APRS. A stop or overrun invalidates even a completed recording.
 
 ## 3. Demodulator (`target/modules/aprsrx/afsk.c`, integer only)
 

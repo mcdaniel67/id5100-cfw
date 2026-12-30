@@ -5,6 +5,48 @@
 #include "../modules/homebadge/homebadge.c"
 uint8_t homebadge_test_ram[0x20000];
 static uint8_t before[0x20000];
+static void check_positions(void)
+{
+    static const unsigned addr[] = {0xe2d, 0xe32, 0xe37, 0xe3c, 0xe41};
+    static const char *const header[] = {"F-1  ", "F-2  ", "F-3  "};
+    for (unsigned row = 0; row < 3; ++row) {
+        for (unsigned col = 0; col < 5; ++col) {
+            unsigned key = (row * 5 + col + 1) % 15;
+            unsigned writes = badge_writes;
+            unsigned code = 0x13 + col;
+#ifndef APRS_HOME_KEY_TRIAL
+            if (key) code = 0;
+#endif
+            assert(home_key_page(key) == row + 1);
+            assert(home_key_addr(key) == addr[col]);
+            assert(home_key_code(key) == code);
+            for (unsigned i = 0; i < 5; ++i)
+                assert(home_key_header(key, i) == (unsigned)header[row][i]);
+            assert(!home_key_header(key, 5));
+
+            memset(homebadge_test_ram + 0xe2d, ' ', 25);
+            memcpy(homebadge_test_ram + 0xe28, header[(row + 1) % 3], 5);
+            aprs_home_badge_at('A', key);
+            assert(badge_writes == writes);
+            memcpy(homebadge_test_ram + 0xe28, header[row], 5);
+            memcpy(before, homebadge_test_ram, sizeof before);
+            if (code) memcpy(before + addr[col], "APRSB", 5);
+            aprs_home_badge_at('B', key);
+            assert(badge_writes == writes + !!code);
+            assert(!memcmp(before, homebadge_test_ram, sizeof before));
+
+            memcpy(homebadge_test_ram + addr[col], "SCAN ", 5);
+            aprs_home_badge_at('!', key);
+            assert(!memcmp(homebadge_test_ram + addr[col], "SCAN ", 5));
+        }
+    }
+    for (unsigned key = 15; key < 256; ++key) {
+        assert(!home_key_page(key) && !home_key_addr(key));
+        assert(!home_key_code(key) && !home_key_header(key, 0));
+        aprs_home_badge_at('A', key);
+    }
+}
+
 int main(void)
 {
     memcpy(homebadge_test_ram + BEACON_STATUS_ADDR, "RUN1", 4);
@@ -45,6 +87,10 @@ int main(void)
     assert(!memcmp(homebadge_test_ram + 0xe41, "APRSA", 5));
     aprs_home_badge('?');
     assert(!memcmp(homebadge_test_ram + 0xe41, "APRS ", 5));
+    assert(!home_key_label_ok((const uint8_t *)"APRSX"));
+    assert(!home_key_label_ok((const uint8_t *)"    A"));
+    assert(!home_key_label_ok((const uint8_t *)"APR  "));
+    check_positions();
     puts("home marker: exact five-byte writes, F3/home/menu guards, assigned slot preservation passed");
     return 0;
 }

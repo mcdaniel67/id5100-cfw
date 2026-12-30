@@ -1,4 +1,8 @@
 #include "aprs_editor.h"
+#include "home_key.h"
+#ifdef APRS_F_LAYOUT
+#include "f_codec.h"
+#endif
 #include "../aprs_channel.h"
 #include "../ais.h"
 #include "../platform/plat.h"
@@ -30,7 +34,127 @@ static char *field_text(struct aprs_preferences *p,unsigned f,unsigned *length)
 #define SAVE_LABEL "Apply RAM (no persistence)"
 #endif
 static const char *const fields[FIELD_COUNT]={"Callsign","SSID","Symbol table","Symbol code","Comment","Path hops","Path 1 call","Path 1 SSID","Path 2 call","Path 2 SSID","Interval","Last Heard","Apply RAM only",SAVE_LABEL,"Cancel edits","Status details","Radar","APRS channel",
-    "Activity", "Weather", "Network", "Nearby repeaters", "Messages", "Radar view", "List order", "SmartBeacon"};
+    "Activity", "Weather", "Network", "Nearby repeaters", "Messages", "Radar view", "List order", "SmartBeacon",
+#ifdef APRS_F_LAYOUT
+    "Swap keys",
+#endif
+    "Home key"};
+/* Only offer the last row when another supported position exists. */
+static unsigned field_count(void)
+{
+    unsigned key;
+    for (key = 1; key <= APRS_HOME_KEY_MAX; ++key)
+        if (home_key_code(key)) return FIELD_COUNT;
+    return FIELD_HOME_KEY;
+}
+
+static char home_state(const struct aprs_editor *s, unsigned key)
+{
+    if (key > APRS_HOME_KEY_MAX || !(s->home_seen & (1u << key))) return '?';
+    return s->home_blank & (1u << key) ? '+' : 'X';
+}
+
+static void home_value(char *b, unsigned key, const struct aprs_editor *s)
+{
+    unsigned n = num(b, add(b, 0, "F-"), home_key_page(key));
+    n = num(b, add(b, n, "/"), home_key_column(key) + 1u);
+#ifdef APRS_F_LAYOUT
+    (void)s;
+#else
+    char state = home_state(s, key);
+#ifdef APRS_F_SWAP
+    add(b, n, !key ? " restore" : state == 'X' ? " swap" : state == '+' ? " free" : " unseen");
+#else
+    add(b, n, state == 'X' ? " in use" : state == '+' ? " free" : " unseen");
+#endif
+#endif
+}
+
+#ifdef APRS_F_LAYOUT
+/* Names identify sources on the normal bank, before stock mode filtering.
+ * text[0] is zero before the first choice and then holds slot + 1. */
+static const char *const names[F_LAYOUT_SLOTS] = {
+    "V/M", "CALL", "MW", "SCAN", "MONI", "SKIP", "DTMF", "VOICE",
+    "LOW", "GPS", "DUP", "TONE", "REC", "SCOPE", "APRS"
+};
+static void slot_line(uint8_t *b, unsigned index, const char *prefix, unsigned slot, unsigned source)
+{
+    char line[27];
+    unsigned n = num(line, add(line, 0, prefix), 1u + slot / 5u);
+    n = num(line, add(line, n, "/"), 1u + slot % 5u);
+    add(line, add(line, n, "  "), names[source]);
+    row(b, index, line);
+}
+static void layout_render(const struct aprs_editor *s, uint8_t *b)
+{
+    uint8_t map[F_LAYOUT_SLOTS];
+    unsigned slot = s->cursor, first = (unsigned char)s->text[0];
+    row(b, 0, first ? "Swap keys / second" : "Swap keys / first");
+    if (!first && slot == F_LAYOUT_SLOTS) {
+        row(b, 2, "Restore stock order");
+        row(b, 3, "MW F-1/3     APRS F-3/5");
+        row(b, 5, "OK to review reset");
+        row(b, 6, "BACK cancels");
+    } else if (slot >= F_LAYOUT_SLOTS || first > F_LAYOUT_SLOTS || !f_unpack(map, s->layout)) {
+        row(b, 2, "Invalid layout");
+        row(b, 6, "BACK cancels");
+    } else if (!first) {
+        slot_line(b, 2, "> F-", slot, map[slot]);
+        row(b, 4, "Dial to browse all keys");
+        row(b, 5, "OK picks the first key");
+        row(b, 6, "BACK cancels");
+    } else {
+        --first;
+        slot_line(b, 2, "  F-", first, map[first]);
+        slot_line(b, 3, "> F-", slot, map[slot]);
+        if (slot == first) {
+            row(b, 5, "Dial to choose second key");
+            row(b, 6, "BACK changes first key");
+        } else {
+            slot_line(b, 4, "New F-", first, map[slot]);
+            slot_line(b, 5, "New F-", slot, map[first]);
+            row(b, 6, "OK stages / BACK reselects");
+        }
+    }
+}
+static int stage_order(struct aprs_editor *s, unsigned a, unsigned b)
+{
+    uint8_t map[F_LAYOUT_SLOTS];
+    if (a == F_LAYOUT_SLOTS && b == F_LAYOUT_SLOTS) f_layout_reset(map);
+    else {
+        if (!f_unpack(map, s->layout)) return 0;
+        if (a == F_LAYOUT_NONE) a = f_layout_dest(map, 14u);
+        if (!f_layout_swap(map, a, b)) return 0;
+    }
+    if (!f_pack(s->layout, map)) return 0;
+    s->home_key = (uint8_t)((f_layout_dest(map, 14u) + 1u) % F_LAYOUT_SLOTS);
+    return 1;
+}
+static void layout_key(struct aprs_editor *s, unsigned key)
+{
+    unsigned first = (unsigned char)s->text[0];
+    if (key == EDITOR_BACK) {
+        if (first) {
+            s->cursor = (uint8_t)(first - 1u);
+            s->text[0] = 0;
+            return;
+        }
+        s->selected = FIELD_LAYOUT;
+    } else if (key == EDITOR_QUICK || key == EDITOR_MENU) {
+        if (first > F_LAYOUT_SLOTS || s->cursor >= F_LAYOUT_SLOTS + !first) return;
+        if (!first && s->cursor < F_LAYOUT_SLOTS) {
+            s->text[0] = (char)(s->cursor + 1u);
+            return;
+        }
+        if (first == s->cursor + 1u) return;
+        if (!stage_order(s, first ? first - 1u : F_LAYOUT_SLOTS, s->cursor)) return;
+        aprs_editor_notice(s, first ? "Keys swapped. Save all?" : "Restore order. Save all?");
+        s->selected = FIELD_SAVE;
+    } else return;
+    s->page = EDITOR_SETTINGS;
+}
+#endif
+
 static void value(char *b,unsigned f,const struct aprs_preferences *p)
 {
     unsigned n=0;b[0]=0;
@@ -96,6 +220,39 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
         }
         return EDITOR_NONE;
     }
+#ifdef APRS_F_LAYOUT
+    if (s->page == EDITOR_VALUE && s->field == FIELD_LAYOUT) {
+        layout_key(s, key);
+        return EDITOR_NONE;
+    }
+#endif
+    if (s->page == EDITOR_VALUE && s->field == FIELD_HOME_KEY) {
+        if (key == EDITOR_BACK) {
+            s->selected = FIELD_HOME_KEY;
+        } else if (key == EDITOR_MENU || key == EDITOR_QUICK) {
+            if (!home_key_code(s->cursor)) return EDITOR_NONE;
+#ifndef APRS_F_SWAP
+            if (home_state(s, s->cursor) == 'X') return EDITOR_NONE;
+#endif
+            /* Choosing a destination is not permission to save unrelated drafts.
+             * Put the actual Save command under the cursor for confirmation. */
+#ifdef APRS_F_LAYOUT
+            if (!stage_order(s, F_LAYOUT_NONE, s->cursor ? s->cursor - 1u : 14u)) return EDITOR_NONE;
+#else
+            s->home_key = s->cursor;
+#endif
+            s->selected = FIELD_SAVE;
+            unsigned n = num(s->notice, add(s->notice, 0, "Pin APRS F-"), home_key_page(s->cursor));
+            n = num(s->notice, add(s->notice, n, "/"), home_key_column(s->cursor)+1);
+#ifdef APRS_STORAGE_ENABLE
+            add(s->notice, n, "  Save all?");
+#else
+            add(s->notice, n, "  RAM only");
+#endif
+        } else return EDITOR_NONE;
+        s->page = EDITOR_SETTINGS;
+        return EDITOR_NONE;
+    }
     if(key==EDITOR_BACK || key==EDITOR_MENU){
         if(s->page==EDITOR_VALUE){
             if(key==EDITOR_BACK)*p=s->before;
@@ -110,6 +267,7 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
     }
     if(key!=EDITOR_QUICK)return EDITOR_NONE;
     if(s->page==EDITOR_SETTINGS){
+        if (s->selected >= field_count()) return EDITOR_NONE;
         if(s->selected==FIELD_LAST_HEARD){s->page=EDITOR_STATUS;s->selected=MAIN_AUTO;return EDITOR_NONE;}
         if(s->selected==FIELD_APPLY)return EDITOR_APPLY;
         if(s->selected==FIELD_SAVE)return EDITOR_SAVE;
@@ -131,9 +289,13 @@ unsigned aprs_editor_key(struct aprs_editor *s,unsigned key,struct aprs_preferen
         if (s->selected == FIELD_CHANNEL) { s->page=EDITOR_CHANNEL; return EDITOR_NONE; }
         if(s->selected==FIELD_STATUS){s->page=EDITOR_DETAILS;return EDITOR_NONE;}
         s->field=s->selected;s->before=*p;s->cursor=0;
+        if (s->field == FIELD_HOME_KEY) s->cursor = s->home_key;
         text=field_text(p,s->field,&length);
         for(i=0;i<24;++i)s->text[i]=' ';
         s->text[24]=0;
+#ifdef APRS_F_LAYOUT
+        if (s->field == FIELD_LAYOUT) s->text[0] = 0;
+#endif
         if(text){unsigned ended=0;for(i=0;i<length;++i){if(!text[i])ended=1;s->text[i]=ended?' ':text[i];}}
         s->page=EDITOR_VALUE;return EDITOR_NONE;
     }
@@ -164,7 +326,7 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
         return;
     }
     if(s->page==EDITOR_STATUS || s->page==EDITOR_SETTINGS){
-        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_STATUS?MAIN_COUNT(s):FIELD_COUNT);return;
+        s->selected=(uint8_t)wrap(s->selected,delta,s->page==EDITOR_STATUS?MAIN_COUNT(s):field_count());return;
     }
     if(s->page!=EDITOR_VALUE)return;
     text=field_text(p,s->field,&length);(void)text;
@@ -186,6 +348,21 @@ void aprs_editor_dial(struct aprs_editor *s,unsigned dial,int delta,struct aprs_
     case 7:p->packet.path[0].ssid=(uint8_t)wrap(p->packet.path[0].ssid,delta,16);break;
     case 9:p->packet.path[1].ssid=(uint8_t)wrap(p->packet.path[1].ssid,delta,16);break;
     case 10:{int v=(int)p->interval_s+delta*30;if(v<60)v=60;if(v>3600)v=3600;p->interval_s=(uint16_t)v;break;}
+#ifdef APRS_F_LAYOUT
+    case FIELD_LAYOUT:
+        s->cursor = (uint8_t)wrap(s->cursor, delta, F_LAYOUT_SLOTS + !s->text[0]);
+        break;
+#endif
+    case FIELD_HOME_KEY: {
+        int step = delta > 0 ? 1 : -1;
+        while (delta) {
+            /* Slot 0 is always supported. Skip gaps in qualified mappings. */
+            do s->cursor = (uint8_t)wrap(s->cursor, step, APRS_HOME_KEY_MAX + 1u);
+            while (!home_key_code(s->cursor));
+            delta -= step;
+        }
+        break;
+    }
     case FIELD_SMART:if(delta&1)p->band^=APRS_PREF_SMART;break;
 
     default:break;
@@ -213,14 +390,69 @@ void aprs_editor_render(struct aprs_editor *s,const struct aprs_preferences *p,u
         row(b,0,s->notice[0]?s->notice:status==3?"SETTINGS   saving...":dirty?"SETTINGS   unsaved edits":
             status==2?"SETTINGS   RAM only":"SETTINGS");
         start=s->selected-s->selected%EDITOR_LIST_ROWS;
-        for(i=0;i<EDITOR_LIST_ROWS&&start+i<FIELD_COUNT;++i){
+        for(i=0;i<EDITOR_LIST_ROWS&&start+i<field_count();++i){
             n=add(linebuf,0,start+i==s->selected?"> ":"  ");
             n=add(linebuf,n,fields[start+i]);value(v,start+i,p);
+            if(start+i==FIELD_HOME_KEY)home_value(v,s->home_key,s);
             if(start+i==FIELD_ORIENTATION)add(v,0,s->heading_up?"Track up":"North up");
             if(start+i==FIELD_ORDER)add(v,0,s->nearest?"Nearest":"Newest");
             if(start+i==FIELD_MESSAGES && s->unread)add(v,num(v,0,s->unread)," new");
             if(v[0]){while(n<14u)linebuf[n++]=' ';linebuf[n]=0;add(linebuf,n,v);}row(b,i+2,linebuf);
         }
+        return;
+    }
+#ifdef APRS_F_LAYOUT
+    if (s->field == FIELD_LAYOUT) {
+        layout_render(s, b);
+        return;
+    }
+#endif
+    if (s->field == FIELD_HOME_KEY) {
+        unsigned page = home_key_page(s->cursor);
+        char state = home_state(s, s->cursor);
+        row(b,0,"APRS Home key");
+        /* Panel rows 2 and 3 share the same origin for field and caret. */
+        for (i = 0; i < 5; ++i) {
+            unsigned slot = (page - 1u) * 5u + i + 1u;
+            linebuf[5*i] = (char)('1' + i);
+            linebuf[5*i+1] = '=';
+            linebuf[5*i+2] = home_state(s, slot == 15u ? 0u : slot);
+            linebuf[5*i+3] = linebuf[5*i+4] = ' ';
+        }
+        linebuf[25] = 0;
+        row(b,2,linebuf);
+        n = 5u * home_key_column(s->cursor);
+        for (i = 0; i < n; ++i) linebuf[i] = ' ';
+        add(linebuf,n,"^^^");
+        row(b,3,linebuf);
+        home_value(v,s->cursor,s);
+        row(b,4,v);
+#ifdef APRS_F_LAYOUT
+        uint8_t map[F_LAYOUT_SLOTS];
+        (void)state;
+        if (s->cursor < F_LAYOUT_SLOTS && f_unpack(map, s->layout)) {
+            unsigned slot = s->cursor ? s->cursor - 1u : 14u;
+            unsigned from = f_layout_dest(map, 14u);
+            if (slot == from) row(b,5,"APRS already here");
+            else slot_line(b, 5, "New F-", from, map[slot]);
+        } else row(b,5,"Invalid layout");
+        row(b,6,"Save then restart radio");
+#elif defined(APRS_F_SWAP)
+        /* Source names identify the normal row before mode filtering. */
+        static const char *const source[] = {"", "V/M", "CALL", "MW", "SCAN", "MONI",
+            "SKIP", "DTMF", "VOICE", "LOW", "GPS", "DUP", "TONE", "REC", "SCOPE"};
+        (void)state;
+        if (s->cursor && s->cursor < sizeof source / sizeof *source) {
+            n = add(linebuf, 0, source[s->cursor]);
+            add(linebuf, n, " moves to F-3/5");
+            row(b,5,linebuf);
+        } else row(b,5,"Restore stock order? OK");
+        row(b,6,"Save then restart radio");
+#else
+        row(b,5,state == 'X' ? "Dial to a free key or BACK" :
+                state == '?' ? "Unseen: QUICK to review" : "QUICK to review pin");
+        row(b,6,"+ free  X used  ? unseen");
+#endif
         return;
     }
     row(b,0,fields[s->field]);field_text((struct aprs_preferences *)p,s->field,&n);

@@ -10,7 +10,12 @@ int aprs_journal_load(struct aprs_journal *s,const struct aprs_store_io *io,void
     if(!va && !vb) return 0;
     /* Ambiguous half-range/equal differing generations fail closed. */
     if(va && vb && ((sa-sb)==0x80000000u || (sa==sb && !aprs_preferences_equal(&a,&b)))) return 0;
-    if(vb && (!va || (int32_t)(sb-sa)>0)) { *p=b;s->seq=sb;s->slot=1; }
+    if(vb && (!va || (int32_t)(sb-sa)>0)) {
+        unsigned i;
+        /* Keep the validated bytes for fields outside the preferences ABI. */
+        for(i=0;i<APRS_RECORD_BYTES;++i) s->record[i]=other[i];
+        *p=b;s->seq=sb;s->slot=1;
+    }
     else { *p=a;s->seq=sa;s->slot=0; }
     return 1;
 }

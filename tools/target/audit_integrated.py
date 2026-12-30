@@ -73,6 +73,20 @@ def main():
         text = disasm(address, 4)
         assert re.search(rf"bsr\.a\s+0x{plat[symbol]:x}\b", text), text
         listings.append(text)
+    swap = "_f_home_row" in svc
+    assert swap == ("_f_list_row" in svc)
+    for site, name in ((0xfff39bc5, "_f_home_row"), (0xfff41e86, "_f_list_row")):
+        lo = (site & ~3) - 0xfff00000
+        off = site & 3
+        def window(data):
+            return data[lo:lo+4][::-1] + data[lo+4:lo+8][::-1]
+        old, new = window(stock), window(image)
+        if swap:
+            assert old[:off] == new[:off] and old[off+4:] == new[off+4:]
+            assert new[off] == 4 and site + int.from_bytes(new[off+1:off+4], "little", signed=True) == svc[name]
+            listings.append(disasm(site, 4))
+        else:
+            assert old == new
     dial_site = 0xfff3b6e5
     dial_lo = (dial_site - 0xfff00000) & ~3
     dial_hi = dial_lo + 8
@@ -141,7 +155,7 @@ def main():
     report = dict(exe=str(a.exe), sha256=hashlib.sha256(a.exe.read_bytes()).hexdigest(),
                   trigger=image[0x480:0x488].decode("ascii"),
                   protected_tail_identical=True, other_images_identical=True, ui_status_revision=revision,
-                  scheduler_stock=True, checked_hooks=len(hooks) + int(native_dial),
+                  scheduler_stock=True, checked_hooks=len(hooks) + int(native_dial) + 2*swap, f_swap=swap,
                   native_dial_hook=native_dial,
                   modchip_menu=modchip,
                   payload_bytes=len(payload), receiver_ram_bytes=svc["__rx_bss_end"]-0x1e800)

@@ -76,6 +76,7 @@ Keep this map current; build-specific receipts belong in their topic notes.
 | `1C3F0`, `1C3F4`, `1C3F8` | SVC1 cookie, clock start flag, explicit A/D command |
 | `1C400`, `1C440`, `1C450` | TX state, ignored legacy command, APIX record |
 | `1C480`, `1C500`, `1C600`, `1C680` | Staged metadata, packed NRZI, frame, build scratch |
+| `1C7E0..1C7EE` | Optional F-list swap, 15 source IDs fixed at boot |
 | `1C800..1C93F`, `1C940..1CBBF`, `1CBC0..1CBFF` | Settings (list view state at `1C930`), driving history/options and message inbox, FCU context |
 | `0FD4..10D3` | Display-block tail: APRS draw list (ADL v1), home or panel |
 | `1CC00..1CC9F`, `1CCA0..1CCFF` | APRS editor, passive frequency watch table |
@@ -114,6 +115,8 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   disarm cancels pending, may finish an active bounded frame. Next interval
   starts after release, not original due time. No catch-up queue.
 - RX AN11 on A or AN0 on B, 9600 Hz (9600-baud and ship channels 38400 Hz) via CMT2/DMAC3 -> ADI2 or ADI0/DMAC2 -> ring.
+  [DMR bench](notes/DMR.md) uses side A at 9600 Hz, session profile bit 2.
+  It hides the frame pointer and reuses the eight slots for one 2560-byte clip.
   FIR compensates analog ladder attenuation; bounded foreground demodulation.
   Coordinator keeps RX running while pending, pauses/ACKs before TX, resumes
   after release. CRC-good frame ring 8 circular slots; no station timestamps.
@@ -124,6 +127,8 @@ reserved u16 +54 is wait reason. State revisions must match all readers.
   class `CE9`; Version screen 56 hex / class1D. Home id0/class1..4, not class0.
 - Real home labels `E28` header + five 5-byte slots at `E2D..E45`. F3 final
   blank slot `E41` can show APRS; never replace an assigned stock action.
+  The optional Home key trial checks the selected slot with `FFF39B15`
+  and rechecks it before deferred actions. See [APRS UI](notes/APRS-UI.md#home-key-trial).
   Stock label/action table `FFFA9754` stride12; mode-filter through FFF41EBC.
 - Input stock mapper `FFF3A371` runs first. Claim blank live==latched03:17:00
   event21 or matching home class. Dual-watch APRS toggles on the focused side.

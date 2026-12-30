@@ -31,6 +31,9 @@ static inline unsigned aprs_pref_km(const struct aprs_preferences *p) { return (
 static inline unsigned aprs_pref_smart(const struct aprs_preferences *p) { return (p->band & APRS_PREF_SMART) != 0; }
 typedef char preferences_wire_size[(sizeof(struct aprs_preferences)==64u)?1:-1];
 #define APRS_RECORD_REMOTE 91u         /* record byte: 1 = remote control is always on (MENU > Modchip) */
+/* Home APRS soft key: 0 is the original F3 key 5, 1..14 count from F1 key 1. */
+#define APRS_RECORD_HOME_KEY 92u
+#define APRS_HOME_KEY_MAX 14u
 /* The origin travels in the same record, outside the 64-byte structure. */
 void aprs_origin_encode(uint8_t record[APRS_RECORD_BYTES], const uint8_t origin[APRS_ORIGIN_BYTES]);
 void aprs_origin_decode(const uint8_t record[APRS_RECORD_BYTES], uint8_t origin[APRS_ORIGIN_BYTES]);

@@ -6,6 +6,7 @@
 #include "../service/runner.h"
 #include "../settings/runtime.h"
 #include "aprs_editor.h"
+#include "home_key.h"
 #include "aprs_head_title.h"
 #include "panel_layout.h"
 #include "../aprs_gps.h"
@@ -22,7 +23,6 @@
 #include "../link_msg.h"
 #endif
 uint8_t aprs_channel, aprs_owner, aprs_dial_owner;
-void aprs_home_badge(char band);
 void aprs_dashboard_input(struct aprs_view_input *);
 #ifdef APRS_UI_HOST_TEST
 extern uint8_t aprs_ui_test_ram[0x20000];
@@ -98,7 +98,7 @@ static const uint8_t aprs_panel_actions[sizeof aprs_panel_kinds] = {
     [EDITOR_STATUS] = PANEL_NO_ACTION, [EDITOR_ACTIONS] = PANEL_SELECT,
     [EDITOR_SETTINGS] = PANEL_SELECT, [EDITOR_VALUE] = PANEL_APPLY,
     [EDITOR_HEARD] = PANEL_SELECT, [EDITOR_HEARD_DETAIL] = PANEL_NO_ACTION,
-    [EDITOR_DETAILS] = PANEL_NO_ACTION, [EDITOR_RADAR] = PANEL_NO_ACTION, [EDITOR_CHANNEL] = PANEL_NO_ACTION
+    [EDITOR_DETAILS] = PANEL_NO_ACTION, [EDITOR_RADAR] = PANEL_NO_ACTION, [EDITOR_CHANNEL] = PANEL_SELECT
 };
 
 /* Startup identity supplied by the head over the controller link: "125000"
@@ -212,13 +212,118 @@ static int service_ready(void)
         rd32(BEACON_STATUS_ADDR) == BEACON_STATUS_MAGIC &&
         rd16(BEACON_STATUS_ADDR + offsetof(struct beacon_status, rev)) == BEACON_STATUS_TIMED_REV;
 }
-static int home_entry(void)
+#ifdef APRS_F_SWAP
+/* A save can finish while a stock key is held. Only publish at reset. */
+static uint8_t boot_key;
+#include "f_layout.h"
+#define F_ROWS 0x1c7e0u
+typedef char rows_fit[0x1c680u + sizeof(struct aprs_packet) <= F_ROWS &&
+                      F_ROWS + F_LAYOUT_SLOTS <= APRS_SETTINGS_ADDR ? 1 : -1];
+#ifdef APRS_F_LAYOUT
+#include "f_codec.h"
+#ifdef APRS_UI_HOST_TEST
+#define BOOT_LAYOUT (aprs_ui_test_ram + 0x1c7d0u)
+#else
+#define BOOT_LAYOUT ((uint8_t *)0x1c7d0u)
+#endif
+_Static_assert(0x1c680u + sizeof(struct aprs_packet) <= 0x1c7d0u, "layout overlaps scratch");
+static int layout_saved(const uint8_t packed[8])
 {
-    static const char header[5] = {'F','-','3',' ',' '};
-    unsigned i, screen = rd8(0xce9u);
-    if (screen < 1 || screen > 4 || rd16(0x13983u) || rd8(0xacfcu) || rd8(0x139d7u)) return 0;
-    for (i = 0; i < 5; ++i) if (rd8(0xe28u+i) != (uint8_t)header[i]) return 0;
+    uint8_t saved[8];
+    aprs_layout_get(saved);
+    for (unsigned i = 0; i < sizeof saved; ++i) if (saved[i] != packed[i]) return 0;
     return 1;
+}
+#endif
+void aprs_home_boot(void)
+{
+    boot_key = (uint8_t)aprs_settings_home_key();
+#ifdef APRS_UI_HOST_TEST
+    static const uint8_t source[15] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+    uint8_t *rows = aprs_ui_test_ram + F_ROWS;
+#else
+    const uint8_t *source = (const uint8_t *)0xfffbe862u;
+    uint8_t *rows = (uint8_t *)F_ROWS;
+#endif
+#ifdef APRS_F_LAYOUT
+    uint8_t order[F_LAYOUT_SLOTS];
+    aprs_layout_get(BOOT_LAYOUT);
+    if (f_unpack(order, BOOT_LAYOUT)) {
+        for (unsigned i = 0; i < F_LAYOUT_SLOTS; ++i) rows[i] = source[order[i]];
+        boot_key = (uint8_t)((f_layout_dest(order,14) + 1u) % 15u);
+        return;
+    }
+#endif
+    for (unsigned i = 0; i < F_LAYOUT_SLOTS; i += 5)
+        f_layout_row(rows + i, source, i, boot_key);
+}
+#endif
+static unsigned current_home_key(void)
+{
+#ifdef APRS_F_SWAP
+    return boot_key;
+#elif defined(APRS_HOME_KEY_TRIAL)
+    return aprs_settings_home_key();
+#else
+    return 0;
+#endif
+}
+
+/* Recheck the page and mode-filtered assignment after the stock mapper,
+ * and again before acting on a deferred touch. See link0 softkey_allowed. */
+static int home_entry(unsigned key)
+{
+    unsigned i, screen = rd8(0xce9u);
+    if (!home_key_code(key) || screen < 1 || screen > 4 || rd16(0x13983u) ||
+        rd8(0xacfcu) || rd8(0x139d7u)) return 0;
+    unsigned page = rd8(0xe2au) - '0';
+    if (page < 1 || page > 3) return 0;
+    unsigned first = (page-1)*5+1;
+    for (i = 0; i < 5; ++i) if (rd8(0xe28u+i) != home_key_header(first,i)) return 0;
+#ifdef APRS_HOME_KEY_TRIAL
+    /* Observe the displayed row only. The editor uses this last-seen snapshot
+     * for guidance. A press always obtains fresh mode-filtered assignments. */
+#ifdef APRS_UI_HOST_TEST
+    extern uint8_t aprs_test_home_keys[5];
+    const uint8_t *keys = aprs_test_home_keys;
+#else
+    uint8_t keys[8] __attribute__((aligned(4))) = {255,255,255,255,255};
+    ((void (*)(uint8_t *))0xfff39b15u)(keys);
+#endif
+    for (unsigned col = 0; col < 5; ++col) {
+        unsigned slot = (first+col)%15;
+        uint16_t bit = (uint16_t)(1u << slot);
+        EDITOR->home_seen |= bit;
+        EDITOR->home_blank &= (uint16_t)~bit;
+        if (!keys[col]) {
+            uint8_t label[5];
+            for (i = 0; i < 5; ++i) label[i] = rd8(home_key_addr(slot)+i);
+            if (home_key_label_ok(label)) EDITOR->home_blank |= bit;
+        }
+    }
+    if (!(EDITOR->home_blank & (1u << key))) return 0;
+#endif
+    return page == home_key_page(key);
+}
+static void reset_editor(void)
+{
+    uint16_t seen = EDITOR->home_seen, blank = EDITOR->home_blank;
+    aprs_editor_init(EDITOR);
+    EDITOR->home_seen = seen;
+    EDITOR->home_blank = blank;
+}
+static int pending_home_entry(void)
+{
+    unsigned key = current_home_key();
+    return STATE->pending_key == key && home_entry(key);
+}
+static void reset_draft(void)
+{
+    aprs_settings_state()->draft = aprs_settings_state()->active;
+    EDITOR->home_key = (uint8_t)aprs_settings_home_key();
+#ifdef APRS_F_LAYOUT
+    aprs_layout_get(EDITOR->layout);
+#endif
 }
 static int details_visible(void)
 {
@@ -238,7 +343,7 @@ static void leave(const struct aprs_control_context *ctx)
     STATE->displayed_command = 0;
     MENU_FROM_TOP(STATE) = 0;
     STATE->module_press_claimed = 0;
-    aprs_editor_init(EDITOR);
+    reset_editor();
     (void)aprs_controls_step(&STATE->controls, UI_LEAVE, ctx);
 }
 /* MENU > APRS: stock pushed the Version screen from the top MENU. Adopt it
@@ -248,6 +353,9 @@ static void leave(const struct aprs_control_context *ctx)
 static void menu_adopt(void)
 {
     struct aprs_control_context open = {1, 0, 0};
+    /* Reopening the menu during a save must not replace its draft or
+     * adopt the previous layout while verification is in progress. */
+    if (aprs_settings_busy()) return;
     if (STATE->magic != APRS_UI_MAGIC || STATE->owned || STATE->pending_open || !our_page() ||
         rd8(0xce9u) != 0x1du || screen_below() != 1u || !head_has_menu_label() || !service_ready())
         return;
@@ -257,8 +365,8 @@ static void menu_adopt(void)
     STATE->open_depth = rd8(0x139d7u);
     ++STATE->opens;
     MENU_FROM_TOP(STATE) = 1;
-    aprs_editor_init(EDITOR);
-    aprs_settings_state()->draft = aprs_settings_state()->active;
+    reset_editor();
+    reset_draft();
     EDITOR->page = EDITOR_SETTINGS;
     EDITOR->selected = 0;
 }
@@ -322,6 +430,12 @@ static void begin_channel(unsigned b, unsigned legacy, uint32_t now)
         return;
     }
     channel_reset();
+#ifdef DMR_CAPTURE
+    if (b && aprs_dmr(aprs_channel)) {
+        aprs_editor_notice(EDITOR,"DMR needs side A");
+        return;
+    }
+#endif
     channel_snapshot(b,&tune.origin);
     tune.band=b;
     tune.legacy=legacy;
@@ -363,6 +477,12 @@ static void select_channel(unsigned channel, uint32_t now)
         aprs_editor_notice(EDITOR,"Press APRS on Home");
         return;
     }
+#ifdef DMR_CAPTURE
+    if (tune.band && aprs_dmr(channel)) {
+        aprs_editor_notice(EDITOR,"DMR needs side A");
+        return;
+    }
+#endif
     if (channel==tune.wanted) return;
     tune.wanted=channel;
     tune.prompt=0;
@@ -372,6 +492,9 @@ static void select_channel(unsigned channel, uint32_t now)
 static void dial_channel(int delta, uint32_t now)
 {
     int count=APRS_CHANNELS;
+#ifdef DMR_CAPTURE
+    if (tune.band) count--;
+#endif
     select_channel(((tune.wanted+delta)%count+count)%count,now);
 }
 static void channel_tick(uint32_t now)
@@ -440,6 +563,9 @@ static void channel_tick(uint32_t now)
     if (aprs_owner!=b) {
         channel_commit(tune.wanted,now);
         tune.profile_flags=aprs_fast(aprs_channel) | (aprs_tx_allowed(aprs_channel)<<1);
+#ifdef DMR_CAPTURE
+        if (aprs_dmr(aprs_channel)) tune.profile_flags=4;
+#endif
         aprs_owner=tune.confirmed=b;
         side_state.shown=0;
     }
@@ -474,6 +600,9 @@ static void resume_channel(uint32_t now)
     aprs_settings_origin(o);
     const unsigned bits=aprs_settings_resume(), b=(bits&APRS_PREF_RESUME_B)!=0, c=bits>>APRS_PREF_RESUME_CHANNEL;
     const uint32_t live=rd32(channel_work(b)), was=(uint32_t)o[0]<<24|(uint32_t)o[1]<<16|(uint32_t)o[2]<<8|o[3];
+#ifdef DMR_CAPTURE
+    if (aprs_dmr(c)) { keep.booted=1; return; }
+#endif
     if (!(bits&APRS_PREF_RESUME) || c>=APRS_CHANNELS || tune.active || now>=RESUME_WAIT_MS) { keep.booted=1; return; }
     if (STATE->owned || !side_home() || !head_has_adl() || !can_tune() || !live || !fm_ready(b) || !channel_confirmed(b,live)) return;
     aprs_channel=(uint8_t)c;
@@ -500,6 +629,10 @@ static void keep_tick(uint32_t now)
         keep.since=now;
         return;
     }
+#ifdef DMR_CAPTURE
+    /* A bench capture must not replace the saved APRS session. */
+    if (tune.active && aprs_dmr(tune.wanted)) return;
+#endif
     bits=keep_bits();
     if (bits!=keep.now) { keep.now=(uint16_t)bits; keep.since=now; keep.tried=0; }
     if (bits==keep.seen || now-keep.since<KEEP_SETTLE_MS || STATE->owned || (bits && !channel_ready())) return;
@@ -518,6 +651,8 @@ static void editor_action(unsigned action)
     if (action == EDITOR_ORIENTATION) { DRIVE->heading_up ^= 1; return; }
     if (action == EDITOR_ORDER) { LIST->nearest ^= 1; return; }
     if (action == EDITOR_SET_CHANNEL) {
+        /* A busy or unconfirmed channel cannot queue a later switch. */
+        if (!channel_ready() || !tune_idle()) return;
         select_channel(EDITOR->channel,now);
         return;
     }
@@ -540,12 +675,27 @@ static void editor_action(unsigned action)
     } else if(action==EDITOR_ARM || action==EDITOR_DISARM) {
         if(aprs_settings_busy()) aprs_editor_notice(EDITOR,"Saving: wait");
         else {wr8(0x1c3f8u,action==EDITOR_ARM?'A':'D');++STATE->commands;EDITOR->page=EDITOR_STATUS;}
-    } else if(action==EDITOR_REVERT) { settings->draft=settings->active;
+    } else if(action==EDITOR_REVERT) { reset_draft();
     } else if(action==EDITOR_APPLY || action==EDITOR_SAVE) {
         int ok;
         if(!quiescent()){aprs_editor_notice(EDITOR,"Disarm TX before applying");return;}
         if(!aprs_preferences_valid(&settings->draft)){aprs_editor_notice(EDITOR,"Invalid station settings");return;}
-        ok=action==EDITOR_SAVE?aprs_settings_save(1):aprs_settings_apply(1);
+#ifdef APRS_F_SWAP
+#ifdef APRS_F_LAYOUT
+        if (action == EDITOR_APPLY && !layout_saved(EDITOR->layout)) {
+#else
+        if (action == EDITOR_APPLY && EDITOR->home_key != aprs_settings_home_key()) {
+#endif
+            aprs_editor_notice(EDITOR,"Pin needs save and restart");
+            return;
+        }
+#endif
+#ifdef APRS_F_LAYOUT
+        ok=action==EDITOR_SAVE?aprs_layout_save(EDITOR->layout,1):
+#else
+        ok=action==EDITOR_SAVE?aprs_settings_save_with_home_key(EDITOR->home_key,1):
+#endif
+            aprs_settings_apply_with_home_key(EDITOR->home_key,1);
         aprs_editor_notice(EDITOR,ok?(action==EDITOR_SAVE?"Save requested":"Applied: RAM only"):"Settings busy / failed");
     }
 }
@@ -640,8 +790,8 @@ static void radio_key(unsigned touch)
  * modchip_tick() then keeps renewing, also after power-off. */
 static struct modchip_page modchip;          /* private RAM */
 #define MODCHIP_SEARCH_MS 15000u
-static struct { uint32_t passes, at, since; uint8_t pressed, shown, pop, always; } mc;   /* always: 0 not read yet, 1 off, 2 on */
-static void modchip_reset(void) { wipe(&mc, sizeof mc); }
+static struct { uint32_t passes, at, since; uint8_t pressed, shown, pop, always; uint16_t sample; uint8_t samples; } mc;   /* always: 0 not read yet, 1 off, 2 on */
+static void modchip_reset(void) { wipe(&mc, sizeof mc); wipe(&modchip, sizeof modchip); }
 /* Stock gives free screen 36 no BACK/MENU behavior: we pop it ourselves,
  * from the tick like the APRS push (FFF54081 pops one stack level). */
 #ifdef APRS_UI_HOST_TEST
@@ -679,7 +829,23 @@ static void modchip_fill(struct modchip_view *v, uint32_t now)
     i = aprs_settings_remote_state();
     v->store = i == REMOTE_SAVING ? MODCHIP_STORING : i == REMOTE_WAITING ? MODCHIP_STORE_WAITS :
                i == REMOTE_FAILED ? MODCHIP_STORE_FAILED : MODCHIP_STORED;
-    if (!comp_live(now)) return;                 /* MODCHIP_NO_MODULE */
+    if (!comp_live(now)) { mc.samples = 0; return; }
+    /* Older modules left the extension bytes untouched. Require two
+     * different matching stamps before displaying counters from this RAM. */
+    uint16_t stamp = rd16(COMP_AT(diagnostics_pass));
+    if (rd8(COMP_AT(version)) != LINK_COMP_DIAGNOSTICS || stamp != (uint16_t)mc.passes) {
+        mc.samples = 0;
+    } else if (!mc.samples || mc.sample != stamp) {
+        mc.sample = stamp;
+        if (mc.samples < 2) ++mc.samples;
+    }
+    if (mc.samples == 2) {
+        v->diagnostics = 1;
+        v->accepted = rd32(COMP_AT(accepted));
+        v->errors = rd32(COMP_AT(errors));
+        v->invalid = rd32(COMP_AT(invalid));
+    }
+    v->phone = rd8(COMP_AT(phone)) == 1;
     i = rd8(COMP_AT(link));
     v->link = i == LINK_COMP_ACTIVE ? MODCHIP_ACTIVE : MODCHIP_QUIET;
     age = rd32(COMP_AT(peer_age));
@@ -757,6 +923,8 @@ static void modchip_tick(void)
     }
     if (mc.shown && !modchip_screen()) {
         mc.shown = 0;
+        mc.samples = 0;
+        wipe(&modchip, sizeof modchip);
         if (rd16(0x13983u) != 0x56u && rd8(ADL_RAM) == ADL_MAGIC0 && rd8(ADL_RAM + 1u) == ADL_MAGIC1 &&
             rd8(ADL_RAM + 3u) == ADL_SCREEN_PANEL) {
             wr8(ADL_RAM, 0);
@@ -767,9 +935,23 @@ static void modchip_tick(void)
 #endif
 
 static unsigned selected_station(void);
+#ifdef APRS_F_LAYOUT
+/* The preview shares the channel picker byte. Its page is exclusive.
+ * Distinguish the second pick even before the dial moves. */
+static unsigned layout_preview(void)
+{
+    if (EDITOR->page == EDITOR_VALUE) {
+        if (EDITOR->field == FIELD_LAYOUT)
+            return (EDITOR->text[0] ? 0x80u : 0x40u) + EDITOR->cursor;
+        if (EDITOR->field == FIELD_HOME_KEY) return 0x60u + EDITOR->cursor;
+    }
+    if (EDITOR->page == EDITOR_SETTINGS) return 0xc0u + EDITOR->selected;
+    return 0;
+}
+#endif
 uint32_t aprs_ui_action(uint32_t event)
 {
-    /* The stock mapper resolves F4 through the current mode-filtered slot
+    /* The stock mapper resolves the soft key through the current mode-filtered slot
      * table before we consider claiming a blank. All other actions pass on. */
     uint32_t action = STOCK_MAP(event);
     struct aprs_control_context ctx;
@@ -786,7 +968,8 @@ uint32_t aprs_ui_action(uint32_t event)
         (event == 0x21u || event == 0x22u)) {
         if (event == 0x21u && !mc.pressed) {
             mc.pressed = 1;
-            if (code == 8u || code == 1u) mc.pop = 1;
+            if (code == 8u && modchip.details) modchip.details = 0;
+            else if (code == 8u || code == 1u) mc.pop = 1;
             else modchip_act(code);
         }
         return 0;
@@ -794,7 +977,10 @@ uint32_t aprs_ui_action(uint32_t event)
 #endif
     arrow = (code == 6u || code == 7u) &&
         (EDITOR->page <= EDITOR_HEARD || EDITOR->page == EDITOR_CHANNEL || EDITOR->page >= EDITOR_RADAR);
-    ctx.home_entry_allowed = (uint8_t)(live_match && !action && (cls == 3 || (cls >= 1 && cls <= 4 && rd8(0xce9u) == cls)) && code == 0x17 && !detail && home_entry());
+    unsigned home_key = current_home_key();
+    ctx.home_entry_allowed = (uint8_t)(live_match && !action && !detail &&
+        (cls == 3 || (cls >= 1 && cls <= 4 && rd8(0xce9u) == cls)) &&
+        code == home_key_code(home_key) && home_entry(home_key));
     ctx.details_visible = (uint8_t)details_visible();
     ctx.service_ready = (uint8_t)service_ready();
     /* A tap on the APRS side opens the APRS page instead of selecting the band.
@@ -816,12 +1002,16 @@ uint32_t aprs_ui_action(uint32_t event)
         if (side_home() && head_has_adl() && ctx.service_ready) {
             if (!STATE->controls.pressed && !STATE->pending_open) {
                 STATE->controls.pressed=1;
+                STATE->pending_key=(uint8_t)home_key;
                 STATE->pending_open=3u+focus();
             }
             return action;
         }
         out = aprs_controls_step(&STATE->controls, UI_OPEN, &ctx);
-        if (out.navigation == UI_SHOW) STATE->pending_open = 1;
+        if (out.navigation == UI_SHOW) {
+            STATE->pending_key = (uint8_t)home_key;
+            STATE->pending_open = 1;
+        }
         return action; /* stock's blank action is already zero */
     }
 #if defined(INTEGRATED_BUILD) || defined(APRS_UI_HOST_TEST)
@@ -847,6 +1037,15 @@ uint32_t aprs_ui_action(uint32_t event)
         rd8(0x139d7u) == STATE->open_depth && head_has_confirm() &&
         EDITOR->page < sizeof aprs_panel_actions) {
         unsigned displayed = displayed_panel_action();
+#ifdef APRS_F_LAYOUT
+        unsigned preview = layout_preview();
+        if (preview && preview != EDITOR->shown_channel) return 0;
+#endif
+        /* The same OK zone belongs to Settings. A dial step or page
+         * transition invalidates the old channel until the next draw. */
+        if (EDITOR->page == EDITOR_CHANNEL &&
+            (!EDITOR->shown_channel || EDITOR->shown_channel != EDITOR->channel + 1u))
+            return action;
         if (displayed && displayed == aprs_panel_actions[EDITOR->page])
             code = displayed == PANEL_SELECT ? 4u : 1u;
     }
@@ -891,8 +1090,11 @@ uint32_t aprs_ui_action(uint32_t event)
                     return 0;
                 }
                 unsigned from_main=EDITOR->page==EDITOR_STATUS;
-                if(from_main) settings->draft=settings->active;
-                if (EDITOR->page == EDITOR_SETTINGS) EDITOR->channel = aprs_channel;
+                if(from_main) reset_draft();
+                if (EDITOR->page == EDITOR_SETTINGS) {
+                    EDITOR->channel = aprs_channel;
+                    EDITOR->shown_channel = 0;
+                }
                 action=aprs_editor_key(EDITOR,touch==0x0au?EDITOR_AUTO_BUTTON:touch?EDITOR_BEACON_BUTTON:
                     code==1?EDITOR_MENU:code==8?EDITOR_BACK:EDITOR_QUICK,&settings->draft);
                 if(from_main && EDITOR->page==EDITOR_HEARD_DETAIL) {
@@ -1191,13 +1393,13 @@ void aprs_ui_tick(void)
     if (STATE->pending_open>=3u) {
         unsigned band=STATE->pending_open-3u;
         STATE->pending_open=0;
-        if (side_home() && home_entry() && head_has_adl() && service_ready() && focus()==band)
+        if (side_home() && pending_home_entry() && head_has_adl() && service_ready() && focus()==band)
             toggle_channel(band,heard_now());
     }
     if (STATE->pending_open) {
         unsigned from_side = STATE->pending_open == 2u;
         STATE->pending_open = 0;
-        if ((from_side ? side_home() : home_entry()) && service_ready()) {
+        if ((from_side ? side_home() : pending_home_entry()) && service_ready()) {
             STATE->owned = 1;
             STATE->suspended = 0;
             STOCK_PUSH(0x56, 0);
@@ -1263,7 +1465,8 @@ void aprs_ui_tick(void)
                 mark = '!';
         }
         if (!tune.active && tune.failed && (int32_t)(tune.prompt_until-heard_now())>0) mark='!';
-        aprs_home_badge(mark);
+        unsigned key = current_home_key();
+        if (home_entry(key)) aprs_home_badge_at(mark, key);
     }
 }
 /* Monitor model shared by the APRS page and the home APRS side: the status
@@ -1678,7 +1881,9 @@ static void ui_page_body(uint8_t *buf)
         if (EDITOR->page < sizeof aprs_panel_kinds) {
             ui_panel_mark(buf, aprs_panel_kinds[EDITOR->page]);
             if (head_has_confirm() && !aprs_settings_busy() &&
-                (EDITOR->page != EDITOR_HEARD || HEARD->count))
+                (EDITOR->page != EDITOR_HEARD || HEARD->count) &&
+                (EDITOR->page != EDITOR_CHANNEL || (channel_ready() && tune_idle() &&
+                 EDITOR->channel != aprs_channel)))
                 buf[5] |= aprs_panel_actions[EDITOR->page];
         }
     }
@@ -1720,17 +1925,43 @@ static void ui_page_body(uint8_t *buf)
     }
     if(EDITOR->page!=EDITOR_STATUS) {
         struct aprs_settings *settings=aprs_settings_state();
-        if(settings->status==SETTINGS_FAILED) aprs_editor_notice(EDITOR,"Save failed: old kept");
+        if (EDITOR->page == EDITOR_CHANNEL) EDITOR->notice[0] = 0; /* show the frequency and live state */
+        else if(settings->status==SETTINGS_FAILED) aprs_editor_notice(EDITOR,"Save failed: old kept");
+#ifdef APRS_F_SWAP
+#ifdef APRS_F_LAYOUT
+        else if (settings->status == SETTINGS_SAVED && !layout_saved(BOOT_LAYOUT) &&
+#else
+        else if (settings->status == SETTINGS_SAVED && current_home_key() != aprs_settings_home_key() &&
+#endif
+                 (!EDITOR->notice[0] || EDITOR->notice[0] == 'S'))
+            aprs_editor_notice(EDITOR,"Saved. Restart for pin");
+#endif
         else if(settings->status==SETTINGS_SAVED && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"Settings saved");
         else if(settings->status==SETTINGS_RAM && EDITOR->notice[0]=='S') aprs_editor_notice(EDITOR,"RAM only: resets at boot");
         EDITOR->heading_up=DRIVE->heading_up;
         EDITOR->nearest=LIST->nearest;
         EDITOR->unread=(uint8_t)messages_unread();
         aprs_editor_render(EDITOR,&settings->draft,armed_code(),
-            settings->status | (aprs_preferences_equal(&settings->draft,&settings->active)?0u:0x80u),buf);
-        if (EDITOR->page==EDITOR_CHANNEL)
+            settings->status | (aprs_preferences_equal(&settings->draft,&settings->active) &&
+#ifdef APRS_F_LAYOUT
+                layout_saved(EDITOR->layout) &&
+#endif
+                EDITOR->home_key == aprs_settings_home_key() ? 0u : 0x80u),buf);
+#ifdef APRS_F_LAYOUT
+        if (EDITOR->page == EDITOR_SETTINGS || EDITOR->page == EDITOR_VALUE)
+            EDITOR->shown_channel = (uint8_t)layout_preview();
+#endif
+        if (EDITOR->page==EDITOR_CHANNEL) {
+            unsigned selectable = ui_panel_action(buf) == PANEL_SELECT;
+            EDITOR->shown_channel = selectable ? (uint8_t)(EDITOR->channel+1) : 0;
             aprs_editor_row(buf,4,!tune.active ? "Press APRS on Home" : !channel_ready() ?
-                            "Tuning APRS..." : tune.band ? "APRS on B" : "APRS on A");
+                            "Tuning APRS..." : !tune_idle() ? "Disarm AUTO / wait idle" :
+                            EDITOR->channel == aprs_channel ? (tune.band ? "Current on B" : "Current on A") :
+                            tune.band ? "Preview for B" : "Preview for A");
+            aprs_editor_row(buf,6,selectable ? "OK or QUICK" :
+                !head_has_confirm() && channel_ready() && tune_idle() &&
+                EDITOR->channel != aprs_channel ? "QUICK to select" : "BACK to settings");
+        }
         STATE->displayed_command=0;
         return;
     }

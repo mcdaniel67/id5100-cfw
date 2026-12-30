@@ -220,10 +220,17 @@ static inline unsigned radio_side_extra(const struct radio_view *v, unsigned sid
 }
 static inline unsigned radio_status(const struct radio_view *v, const struct rin *r, char *out,
                                     unsigned size, uint32_t now) {
-    static const char *const results[] = {"applied", "remote_off", "busy", "refused"};
+    const char *result;
+    switch (r->last_result) {
+    case LINK_IN_APPLIED: result = "applied"; break;
+    case LINK_IN_UNAUTHORIZED: result = "remote_off"; break;
+    case LINK_IN_BUSY: result = "busy"; break;
+    case LINK_IN_REFUSED: result = "refused"; break;
+    default: result = "unverified"; break;
+    }
     int live = radio_live(v, now);
     unsigned n = (unsigned)snprintf(out, size, "{\"v\":%d,\"ok\":1,\"remote\":%d,\"last\":{\"id\":%u,\"result\":\"%s\"}",
-        RADIO_API_V, live, r->last_id, !r->last_id ? "none" : r->last_result == LINK_IN_UNVERIFIED ? "unverified" : results[r->last_result & 3]);
+        RADIO_API_V, live, r->last_id, r->last_id ? result : "none");
     if (live) {
         unsigned f = v->s[LINK_STATE_FLAGS];
         n += (unsigned)snprintf(out + n, size - n, ",\"age_ms\":%lu,\"main\":\"%c\",\"tx\":%d,"

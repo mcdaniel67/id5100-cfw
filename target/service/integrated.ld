@@ -1,13 +1,15 @@
 OUTPUT_FORMAT("elf32-rx-be-ns")
 OUTPUT_ARCH(rx)
 ENTRY(_beacon_isr_entry)
+_f_home_back = 0xfff39bc9;
+_f_list_back = 0xfff41e8a;
 SECTIONS {
  .api 0xfffcdd00 : { KEEP(*(.text.api)) . = ALIGN(4); }
  .build_id 0xfffcdd18 : { KEEP(*(.build_id)) }   /* data only: a mixed section would be word-swapped as code */
  ASSERT(SIZEOF(.api) == 0x18 && SIZEOF(.build_id) == 32, "API or build record moved")
  .linkcode 0xfffcdd40 : { KEEP(*(.linkcode)) }   /* link4flash.ld is linked for this address; empty without COMPANION */
  .text : ALIGN(4) {
-  KEEP(*(.text.isr)) *(.text .text.*) . = ALIGN(4);
+  KEEP(*(.text.isr)) KEEP(*(.text.fswap)) *(.text .text.*) . = ALIGN(4);
  }
  .rodata : ALIGN(4) { *(.rodata .rodata.* C C_*) . = ALIGN(4); }
  __rx_data_load = .;

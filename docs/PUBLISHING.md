@@ -1,7 +1,6 @@
 # Publishing source to GitHub
 
-Publishing the research/source repository and releasing generally usable radio
-firmware are separate gates. [ROADMAP.md](../notes/ROADMAP.md) keeps open checks
+Publishing the stock-based product source and releasing radio firmware are separate gates. [ROADMAP.md](../notes/ROADMAP.md) keeps open checks
 and unfinished features visible. What is installed on the owner's radios,
 install receipts and private artifact hashes are never published.
 
@@ -37,11 +36,21 @@ a leak; stop and coordinate instead.
 4. Push only `main`. Actions run source/host checks only: no vendor artifacts,
    secrets, device access or automatic binary release.
 
-## Current state
+## Verify the destination
 
-[mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw) is
-**public**, MIT for original project material, default branch `main` only, no
-releases or Actions artifacts. Host CI runs tree/history hygiene, the Python
-suites, the sanitized UI programs and the platform/service/lifecycle host
-suites, with no vendor inputs, secrets or device access. A source push is not
-a firmware release; never upload generated vendor-containing updater artifacts.
+The product repository is [mcdaniel67/id5100-cfw](https://github.com/mcdaniel67/id5100-cfw).
+Keep the private reconstruction repository separate. Check the destination
+even when a local checkout has no remote configured.
+
+```sh
+base=$(git ls-remote https://github.com/mcdaniel67/id5100-cfw.git refs/heads/main | cut -f1)
+test -n "$base" && git merge-base --is-ancestor "$base" HEAD
+git log --oneline "$base"..HEAD
+git diff --stat "$base"..HEAD
+git diff --check "$base"..HEAD
+```
+
+Stop if the lookup fails, the object is absent locally or the ancestry check
+fails. Review the entire outgoing range, including intermediate commits.
+[Host CI](../.github/workflows/host-checks.yml) checks source and host tests.
+Use the [build guide](BUILD.md) for the separate firmware checks.

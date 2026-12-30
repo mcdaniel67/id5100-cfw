@@ -73,10 +73,53 @@ These do not block a release.
 
 ## Later
 
+**Movable APRS shortcut**
+
+- [x] Implement the [Home key trial](APRS-UI.md#home-key-trial) and host tests for
+      the editor, storage, label and input paths. Release builds keep F-3 position 5.
+- [x] Cycle all three F pages on the bench and compare free and occupied labels to the picker.
+- [ ] Verify reassignment and physical touches on each page and both sides on a bench radio.
+      Check stock assignments, mode changes, reboot and return to the original frequency.
+- [x] Move from pin selection directly to explicit save confirmation. Exercise the controls through simulated restart.
+- [x] Build the [APRS swap trial](APRS-UI.md#aprs-swap-trial) with a named preview and restore option.
+- [x] Verify F-1/3 APRS and F-3/5 MW labels on the bench and preview another pin.
+- [x] Build the [multiple-swap picker](APRS-UI.md#multiple-swaps) and exercise persistence on the host.
+- [ ] Qualify multiple swaps on the bench.
+      Preview the displaced function. Keep labels, tap and hold actions together,
+      honor mode restrictions and check remote access against the resulting action.
+- [ ] Investigate offering APRS directly in the stock function editor.
+
+**Next goal — DMR receive monitor**
+
+- [x] Find repeater sync candidates and repeated timing in synthetic dibits.
+      Run `python3 -m tools.aprs.dmr_bursts < sliced.txt` with digits 0–3
+      in air order and ? for a missing symbol. Both polarity interpretations
+      remain possible. No audio or caller is inferred.
+- [x] Decode repeated color codes and data types from synthetic discriminator
+      WAV snapshots with exact slot-type parity checks. Run
+      `python3 -m tools.aprs.dmr_slice < clip.wav | python3 -m tools.aprs.dmr_slot`.
+      Test one continuous clip at a time. A 1024-sample snapshot at 9600 Hz
+      covers 107 ms and can miss both syncs.
+- [x] Read group voice headers and terminators marked clear in synthetic
+      repeater clips. See [offline call decoder](DMR.md) for commands and limits.
+- [x] Add bounded continuous clips to the integrated receiver. Check for
+      overruns and torn reads. See [bench setup](DMR.md#receive-bench).
+- [x] Verify side A tuning, two complete clip downloads and return to APRS
+      through the dial counter on hardware. Confirm saved settings survived.
+- [x] Exercise optional single-bit payload repair against synthetic bursts.
+- [ ] Check the physical dial, DMR label and return to APRS on the front panel.
+- [ ] Trigger on the receiver with pre-roll to catch headers before the
+      serial host can respond. Measure missed calls between clips.
+- [ ] Capture clear conventional repeater group calls on side A. Compare
+      offline decoder output with independently labelled samples. Cover both
+      slots, gaps, noise and a missed header. Sync alone must never identify a caller.
+- [ ] Show slot, color code, source and talkgroup only when validated.
+      Exercise call expiry, return to FM, APRS ownership and PTT handling
+      before enabling a live monitor. Evaluate speaker audio separately.
+
 **Radio features**
 - Ship names (AIS messages 5 and 24).
 - Band scope with a waterfall on the phone page.
-- DMR receive monitor. On hold.
 - Message ACK, retry and QSY. Sending an ACK needs its own authorization rules.
 - Beacon on B while A has focus.
 - Traffic graph as an APRS page.

@@ -41,6 +41,16 @@ EXE**, without running it.
 - APRS map and heard list, and a Ships tab for AIS.
 - **APRSdroid** over Bluetooth, receiving always and transmitting only when switched on at the radio.
 
+### Bench options
+
+- [Custom F-list](notes/APRS-UI.md#multiple-swaps) starts with APRS in F-1
+  position 3 and MW in F-3 position 5. Use **Swap keys** to change assignments.
+  Standard builds keep APRS in F-3 position 5.
+- [DMR receive](notes/DMR.md) records short discriminator clips on side A.
+  A computer checks for group call IDs. Capture and return to APRS worked on
+  hardware. Caller identification has been verified with synthetic signals only.
+  There is no DMR speaker audio or live call display.
+
 **Experimental:** 9600-baud APRS receive and AIS ships. One position packet is confirmed heard by an independent
 internet gateway, and the owner has driven with it for days. The full
 [release checks](notes/ROADMAP.md#release-checks) are still open.

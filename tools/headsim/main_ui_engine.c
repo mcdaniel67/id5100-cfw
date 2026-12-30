@@ -66,7 +66,8 @@ uint32_t aprs_ui_test_menu_page(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
 
 void aprs_ui_test_pop(void) { test_stock_pop(&stock_model, aprs_ui_test_ram); }
 
-void aprs_home_badge(char band) { badge_mark = band; }
+uint8_t aprs_test_home_keys[5];
+void aprs_home_badge_at(char band, unsigned key) { (void)key; badge_mark = band; }
 
 uint32_t aprs_ui_test_map(uint32_t event)
 {
@@ -142,6 +143,8 @@ void eui_reset(void)
     aprs_ui_test_ram[BEACON_STATUS_ADDR + offsetof(struct beacon_status, rev) + 1] = BEACON_STATUS_TIMED_REV;
     aprs_ui_test_ram[0xce9] = 3;
     memcpy(aprs_ui_test_ram + 0xe28, "F-3  ", 5);
+    memset(aprs_ui_test_ram + 0xe2d, ' ', 25);
+    memset(aprs_test_home_keys, 0, sizeof aprs_test_home_keys);
     aprs_ui_test_ram[0x1397b] = 0x80;
     aprs_channel = 0;
     w32_ram(A_WORK, 144390000u);

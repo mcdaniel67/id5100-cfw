@@ -15,6 +15,7 @@
 
 #define LINK_COMP_ADDR 0x0001e7c0u
 #define LINK_COMP_MAGIC 0x4c434231u   /* "LCB1" */
+#define LINK_COMP_DIAGNOSTICS 1u
 #define LINK_COMP_REVOKE 0xffffffffu  /* request: end the remote-control grant */
 #define LINK_LIST_ADDR 0x0001e6e0u    /* 32 B between the TX buffer and the message box */
 #define LINK_COMP_NEVER 0xffffffffu   /* peer_age before any accepted reply */
@@ -29,7 +30,7 @@ struct link_companion {
     uint32_t passes;      /* module pass counter: the resident checks it moves */
     uint32_t grant_left;  /* passes left in the remote-control grant, 0 = off */
     uint32_t peer_age;    /* passes since the XIAO last answered, or NEVER */
-    uint8_t version;      /* 0 in rx7; the magic names the layout */
+    uint8_t version;      /* older modules may leave this untouched */
     uint8_t link;         /* enum link_comp_link: is SCI4 running */
     uint8_t phone;        /* a phone is subscribed (last reply) */
     uint8_t info;         /* 1: ip and xver came from the XIAO */
@@ -48,7 +49,10 @@ struct link_companion {
      * The module sends it and zeroes this; the resident then fills the next. */
     uint8_t list_len;
     uint8_t list_type;    /* LINK_LIST_*; set before list_len */
-    uint8_t reserved2[14];
+    /* Require version 1 and diagnostics_pass tracking the low half of passes
+     * across advancing samples. Older modules can leave stale bytes here. */
+    uint16_t diagnostics_pass;
+    uint32_t accepted, errors, invalid; /* replies, UART faults, rejected frames */
 };
 
 typedef char link_companion_size[sizeof(struct link_companion) == 64u ? 1 : -1];
